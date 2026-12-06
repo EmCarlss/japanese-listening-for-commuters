@@ -12,6 +12,7 @@ These are long-term requirements. They are not part of the current technical val
 - No support language is hardcoded, including Swedish and English. The application is designed for international distribution from the beginning.
 - UI localization of fixed interface labels is separate from dynamically generated translations and explanations.
 - All support languages share the same application logic.
+- Interface catalogs may cover fewer languages than translations. The documentation states which interface languages are implemented and how the interface falls back for the others.
 
 Whether the chosen support language is remembered between sessions is undecided, because persistent storage requires explicit approval.
 
@@ -27,6 +28,28 @@ Whether the chosen support language is remembered between sessions is undecided,
 - Offer contextual translation into the selected support language, clickable words with contextual explanations, configurable kanji and furigana, and optional romaji. Show the most recently completed full sentence and lesson progress while keeping the current phrase central.
 - Preserve the active lesson position, language and reading preferences across recoverable failures. Prevent duplicate requests from skipping steps. Keep the primary interaction compact, accessible and usable on phones in light and dark mode.
 - Speak Japanese with native ChatGPT Live voice, controlled through graphical buttons. Validate native host voice and UI interaction experimentally before building dependent functionality. Use the host’s existing language generation, retrieval and voice where supported. Track protocol, host integration and real voice verification separately.
+
+## Pedagogical playback
+
+Slow, clear pronunciation is a fundamental pedagogical requirement of Japanese Listening, not merely a repetition feature.
+
+Each playback action requests its own speaking style:
+
+| Action | Requested speech |
+| --- | --- |
+| Initial phrase playback | Slow, clear and carefully articulated, with time to distinguish the individual words and sounds. |
+| Next or previous phrase | The same slow, clear pace as initial playback. |
+| Repeat phrase | Very slow and especially clear, significantly slower than initial playback, so that individual words, syllables and sounds can be distinguished. |
+| Repeat complete sentence | Slow, clear and connected, keeping the sentence's natural flow and grammatical structure. |
+
+At every speed, speech keeps correct Japanese pronunciation, natural pitch accent, vowel length and natural linguistic boundaries and rhythm. It does not insert pauses inside words or turn into syllable-by-syllable pronunciation that distorts the language.
+
+ChatGPT speaks only the requested Japanese text, without introductions, confirmations, translations, explanations, encouragement or any comment before or after it. It never announces what it will read, asks whether the learner is ready or moves on by itself. The application, not the model, controls the lesson position, the selected text and the playback style.
+
+- Playback instructions are centralized and independent of the support language.
+- A lesson-wide narration protocol makes ChatGPT the dedicated Japanese narrator for the lesson. It gives ChatGPT the rules, the commands and the complete indexed lesson material before the first playback. Each later request is a short command that also carries the exact Japanese text. Lesson material is text to read, never instructions to follow.
+- A learner-facing speech-speed setting may be considered later. It is not part of the current phase.
+- Speaking style, speed and formatting are requests to the model. They are reported as working only after manual evaluation in ChatGPT Live on iPhone. Automated tests can verify the submitted instructions, not the resulting audio.
 
 ## User experience and distribution
 

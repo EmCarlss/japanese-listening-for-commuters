@@ -174,6 +174,15 @@ async function openView(browserType, {
   const { contents: [resource] } = await result("resources/read", { uri: listed._meta.ui.resourceUri });
   const called = toolResult ?? await result("tools/call", { name: tool, arguments: args });
   const browser = await browserType.launch();
+  try {
+    return await load(browser);
+  } catch (error) {
+    // The caller only closes browsers that opened successfully.
+    await browser.close();
+    throw error;
+  }
+
+  async function load(browser) {
   const page = await browser.newPage({ viewport: { width, height }, timezoneId });
   await page.setContent(hostPage);
   await page.evaluate(([html, toolInput, toolResult, hostContext, deferInput, deferResult]) => {
@@ -209,6 +218,7 @@ async function openView(browserType, {
   };
   await view.locator(waitFor).first().waitFor();
   return opened;
+  }
 }
 
 const progress = step => `Sentence ${Math.floor(step / 3) + 1}/3 · Phrase ${(step % 3) + 1}/3`;

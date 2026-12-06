@@ -2,15 +2,20 @@
 
 Japanese Listening for Commuters is an international application for interactive Japanese listening practice, particularly for commuters who cannot or do not want to speak aloud. Japanese is the fixed target language. Each learner will choose the support language used for translations, explanations and the interface. The planned experience starts with three verified news stories from the preceding week, spoken in short Japanese phrases with optional contextual reading assistance and translations. [Product requirements](docs/product-requirements.md)
 
-The project is in technical validation. Phase 1 displayed **ふたご座流星群は** with a **Byt fras** button. Phase 1B added **Läs upp**, which asks ChatGPT to speak the displayed phrase with its built-in Live voice. Phase 2 replaces both with a fixed three-sentence lesson. The learner moves through it phrase by phrase with spoken playback, reading assistance and contextual word meanings. English and Swedish are test support languages that check that the interface, translations and meanings are not tied to one language. They do not limit the product to these languages.
+The project is in technical validation. Phase 1 displayed **ふたご座流星群は** with a **Byt fras** button. Phase 1B added **Läs upp**, which asks ChatGPT to speak the displayed phrase with its built-in Live voice. Phase 2 replaced both with a fixed three-sentence lesson. The learner moved through it phrase by phrase with spoken playback, reading assistance and contextual word meanings. Phase 3 replaces the fixed lesson with lessons that ChatGPT writes on request, about today's news, the last seven days' news or a topic, with 1–20 sentences, in a support language the learner chooses. Interface labels exist in English and Swedish. Translations and meanings can be in any support language.
 
 ## Architecture and provenance
 
 This branch starts from the [Skybridge v2.1.2 onboarding control][reference] that rendered inline in a manual ChatGPT Safari test. Skybridge still builds and serves the assets, negotiates MCP, registers the UI resource and manages the iframe lifecycle and sizing. The original Japanese Listening deployment and three controls remain available for comparison. The earlier Japanese Listening timeout has no confirmed root cause.
 
-Phase 1 replaced the onboarding view, demo styles, artwork and credentialed onboarding eval with a diagnostic view, a small stylesheet and deterministic MCP tests. Phase 2 replaces the diagnostic tools, `show_diagnostic_card` and `change_phrase`, with one read-only opener, `show_listening_lesson`, and the diagnostic view with the lesson view. The server stores no lesson position, settings or user data.
+Phase 1 replaced the onboarding view, demo styles, artwork and credentialed onboarding eval with a diagnostic view, a small stylesheet and deterministic MCP tests. Phase 2 replaced the diagnostic tools, `show_diagnostic_card` and `change_phrase`, with one read-only opener and the lesson view. Phase 3 has two read-only tools:
 
-The widget uses the native Skybridge view registration with the global entrypoint and versioned resource derived from the built assets. It advertises `prefersBorder: false` and leaves the initial display mode to ChatGPT. The demo's Google Fonts and documentation link allowlists were removed with those features. The framework still derives the domain and asset allowlist from the public origin. The entry point, SDKs, dependency lockfile, tool metadata mechanisms, Vite integration, health marker and native transport are carried over from the verified control. [Skybridge reference release][release]
+- `open_listening_lesson` opens the lesson setup.
+- `show_listening_lesson` receives a lesson written by ChatGPT, validates it and shows it.
+
+Skybridge links each view to exactly one tool, so the tools have separate views, `lesson-setup` and `listening-lesson`. Both render the same component, [`src/components/listening-app.tsx`](src/components/listening-app.tsx). The server stores no lessons, positions, settings or user data.
+
+The views use the native Skybridge view registration and versioned resources derived from the built assets. The setup tool carries the global entrypoint. It advertises `prefersBorder: false` and leaves the initial display mode to ChatGPT. The demo's Google Fonts and documentation link allowlists were removed with those features. The framework still derives the domain and asset allowlist from the public origin. The entry point, SDKs, dependency lockfile, tool metadata mechanisms, Vite integration, health marker and native transport are carried over from the verified control. [Skybridge reference release][release]
 
 ## Phase 1B: Live voice experiment
 
@@ -44,42 +49,7 @@ The live metadata was compared with the onboarding control that rendered inline.
 
 ## Phase 2: Interactive learning interface
 
-Phase 2 validates the complete learning interaction with fixed content before dynamic lessons, news retrieval or persistent preferences.
-
-### Lesson
-
-The lesson describes the Geminid meteor shower in three sentences. Each sentence is divided at Japanese phrase boundaries into three phrases of one to four words.
-
-1. ふたご座流星群は、｜毎年12月に｜見られる流星群です。
-2. 空の暗い場所では、｜たくさんの流れ星が｜見えることもあります。
-3. 観察するときは、｜暖かい服を着て、｜空を広く見渡しましょう。
-
-Every sentence, phrase, word and punctuation mark has a stable identifier, such as `s1p2w1` for 毎年. Each word holds its written form in segments, with a hiragana reading for every kanji segment, plus its romaji and its contextual meaning in each support language. Phrases and sentences hold their contextual translations. The displayed Japanese, furigana, romaji, translations, meanings and playback text are all derived from this one source. The content was authored with an AI assistant. Automated tests check its structure and completeness, not its linguistic quality, and a review by a Japanese teacher or native speaker is still pending.
-
-### Controls
-
-- **Next** and **Previous** move one phrase, across sentence boundaries, and ask ChatGPT to speak the new phrase. They are disabled at the first and last phrase.
-- **Repeat phrase** and **Repeat sentence** ask ChatGPT to speak the current phrase or the whole current sentence.
-- **Translation**, **Furigana** and **Romaji** show or hide reading assistance. Furigana starts on, and translation and romaji start hidden so that listening comes first. The product requirements list translation as default reading assistance, so the starting state is a decision to confirm in acceptance.
-- Tapping a word shows its reading, romaji and contextual meaning. Moving to another phrase closes it.
-- **EN** and **SV** switch the interface labels, translations and meanings.
-- The expand button asks ChatGPT for fullscreen, and in fullscreen the same button returns the lesson to the chat.
-
-The header shows sentence and phrase progress, with a thin bar for the whole lesson. Below the controls, the last complete sentence is shown. That is the current sentence once its last phrase is reached, and otherwise the previous sentence. Opening the lesson does not speak. Only the four playback controls send messages. Reading assistance, word meanings, the language switch and the display mode change the widget locally.
-
-The position and settings live in the widget's memory for as long as ChatGPT keeps the view loaded. Nothing is stored. A newly opened lesson starts at the first phrase, and the support language starts from the ChatGPT locale.
-
-### Support languages
-
-The lesson content is in [`src/lesson/geminids.ts`](src/lesson/geminids.ts). The deterministic lesson logic is in [`src/lesson/model.ts`](src/lesson/model.ts): text reconstruction, romaji assembly, navigation, the completed sentence and the speech request. Interface labels are in [`src/labels.ts`](src/labels.ts). The starting support language is the one matching the ChatGPT locale's language, or otherwise the lesson's first listed language. Language names are shown in their own language through `Intl.DisplayNames`. Adding a support language means adding its translations and meanings to the lesson and one label catalog. No code branches on a language, and the tests require every language to be complete.
-
-### Spoken playback
-
-Playback keeps the accepted Phase 1B mechanism: `useSendFollowUpMessage()` with one text content block, sent as an MCP Apps `ui/message` in every host. Each request is the fixed instruction followed by the Japanese text:
-
-> Speak only this Japanese text, with natural Japanese pronunciation, clearly and at a calm pace for a language learner. Do not add an introduction, translation, confirmation or any other words: 毎年12月に
-
-The lesson tool's result also tells ChatGPT to say only the requested text, clearly and at a calm pace. Neither the instruction nor this guidance controls pronunciation, speed or formatting deterministically, and both remain unverified model behavior. If ChatGPT refuses a request, the widget says so and keeps the position. **Repeat phrase** retries the current phrase. The widget does not retry automatically, because a retry could repeat speech.
+Phase 2 validated the learning interaction with a fixed three-sentence lesson about the Geminid meteor shower. **Next** and **Previous** moved one phrase and asked ChatGPT to speak it, and **Repeat phrase** and **Repeat sentence** spoke the current phrase or sentence. Translations, furigana, romaji and tappable words with contextual meanings were shown and hidden locally, together with progress, the last complete sentence and a fullscreen control. The product owner accepted Phase 2 on iPhone, as recorded below. Phase 3 keeps this interface and its messaging and display-mode mechanisms.
 
 ### Display modes
 
@@ -94,14 +64,133 @@ On iPhone, fullscreen is therefore the documented way to keep the lesson in view
 
 Mocked hosts showed that the position survives a mode change while the view stays loaded. Manual acceptance in the ChatGPT iPhone app then answered the three open questions. Live speech kept working in fullscreen, the learning controls stayed reachable without scrolling through the conversation, and the position was kept when the display mode changed.
 
+## Phase 3: Dynamic lesson generation
+
+Phase 3 replaces the fixed lesson with lessons that ChatGPT writes on request. The learning interface, the Live messaging mechanism and fullscreen from Phase 2 are kept. The Phase 2 lesson now serves as a test fixture in [`test/fixtures/geminids.mjs`](test/fixtures/geminids.mjs), with English, Swedish and German support content.
+
+### Architecture for generation
+
+The architecture was chosen after reviewing the current documentation on December 6, 2026.
+
+- **Documented.** OpenAI's ChatGPT UI guide describes data tools that the model calls first and a single render tool, so that "the widget renders once with final, model-checked context". Only the render tool should carry a UI template. MCP Apps delivers a tool call's arguments and result to the view created for that call. A view can send `ui/message`, whose response says nothing about the model's reply, and `ui/update-model-context`. MCP Apps keeps a result's `_meta` out of the model context. OpenAI's reference says the model reads `structuredContent` verbatim, and Skybridge counts `content` and `structuredContent` as model-visible. [OpenAI ChatGPT UI][chatgpt-ui] · [MCP Apps specification][apps-spec]
+- **Not documented.** No document describes a way for an existing widget to receive the result of a tool call that the model makes in a later turn. No document says where the widget of a new tool call appears while another widget is fullscreen, or whether the model can use web search in a conversation that uses an app.
+- **Community reports, not documentation.** In OpenAI's developer forum, an OpenAI support reply from September 2026 says a message sent from a widget is supported, but "the documentation doesn't guarantee" that it will "invoke a specific tool, or open a separate widget each time". A report from August 2026 says follow-up messages from a widget did not get the app's tools on one model, with no fix announced. Users report that a tool call made while a widget is fullscreen renders the new widget beneath it. One user wrote in November 2025 that built-in browsing could not be combined with app tools in Developer Mode. [Widget-triggered tools][forum-trigger] · [Widget follow-ups without tools][forum-followup] · [Web search and app tools][forum-search]
+
+The design uses only documented mechanisms, and ChatGPT's own model does all the language work:
+
+1. `open_listening_lesson` opens the setup view. It has the global entrypoint, so the app's sidebar entry opens the setup.
+2. **Create lesson** sends one `ui/message`, the accepted Phase 1B mechanism, with the learner's settings. It asks ChatGPT to write the lesson and call `show_listening_lesson`.
+3. ChatGPT searches for news when the lesson is about news. It then writes the complete lesson as the tool's structured arguments.
+4. The server validates the lesson and assigns identities. A valid lesson goes to the widget in the result's `_meta`, and the model receives the narration protocol. An invalid lesson returns every problem as a tool error, so that ChatGPT can correct it and call the tool again.
+5. ChatGPT shows the lesson as a new widget in the conversation.
+
+No separate AI API, text-to-speech service, database or extra infrastructure is involved, so **no additional AI API costs are required**. Before a request is sent, a fullscreen view returns to the chat, because the lesson arrives as a new widget in the conversation. The learner then opens the new lesson fullscreen.
+
+Three alternatives were set aside:
+
+- **Server relay.** The model could post the lesson to the server and the open widget could poll for it. That would keep a single widget and its fullscreen view, but it adds server state, polling and request identifiers. It is worth proposing, with approval, only if the new-widget flow fails acceptance.
+- **Server-side language model.** A separate model API would change the cost model and needs product-owner approval. It is not used.
+- **Server-side news retrieval.** Fetching public news feeds on the server would ground news without ChatGPT's search, but it adds a dependency. It is the next step only if ChatGPT cannot search during app conversations.
+
+### Lesson format and validation
+
+ChatGPT passes two arguments to `show_listening_lesson`:
+
+- `settings`: the learner's request, unchanged: `source` (`today`, `week` or `topic`), the optional `topic`, `sentenceCount` (1–20), `supportLanguage` (a BCP 47 code) and `date`, the learner's local date.
+- `lesson`: a `title` and `topic` in the support language, the `sources`, and the `sentences`. Each sentence has its Japanese `text`, a `translation` and `phrases`. Each phrase has its `text`, a `translation` and `tokens`. Each token has its written `text`, and words also have a hiragana `reading`, `romaji` and a contextual `meaning`.
+
+The tool's description and schema give ChatGPT the authoring rules. These cover coherent, natural sentences, phrases of about three words at natural Japanese boundaries, words as a learner would look them up, particles as separate words, Hepburn romaji and contextual translations. For news, they require verified, paraphrased reports with sources, and no invented events.
+
+The server checks deterministically that:
+
+- the arguments have the expected structure and lengths, and the number of sentences equals the requested count
+- each sentence contains Japanese, the phrase texts join to exactly the sentence, and the token texts join to exactly the phrase
+- every word has Latin-script romaji and a meaning
+- every token with kanji, digits or Latin letters has a hiragana reading that fits the kana in its written form
+- the support language is a valid language tag and not Japanese, and a topic lesson has a topic
+- the learner's date is within one day of the server's UTC date
+- a news lesson lists its sources, each with a web address and a publication date in the requested window, with one day of tolerance at each end for time zones
+  - today's news: the learner's date
+  - the last seven days: the learner's date and the six days before it
+
+Up to 25 problems are returned at once. The server cannot judge whether translations, meanings, readings in context or segmentation are correct, or whether the news facts and sources are real and say what the lesson says. These are manual acceptance criteria.
+
+The server assigns identities in lesson order, for example `s2p1w3` for the third word of the first phrase of sentence 2, and `x` for punctuation. Repeated words keep separate identities and contextual meanings. Furigana placement is a deterministic step on the established reading. Kana in the written form must appear unchanged in the reading, and each other run of characters receives the reading between them, for example 流[なが]れ星[ぼし]. When the kana allow more than one placement, the reading covers the whole word.
+
+The schema is published to ChatGPT in full, but the server accepts any arguments at the protocol level and validates them in the tool. Otherwise the MCP SDK would reject malformed arguments as a protocol error before the tool runs, and neither ChatGPT nor the widget would see the specific problems. This uses the Standard Schema interface that the pinned Skybridge and MCP SDK support.
+
+### Setup and lesson interface
+
+The setup asks for three things, with defaults that make one press of **Create lesson** enough:
+
+- **Content:** *Today's news*, *Past 7 days* (the default, as in the product requirements) or *Topic*, which shows a text field. Typing the topic is the only typing in the app.
+- **Sentences:** 1–20, with 10 by default.
+- **Support language:** about 45 languages, plus the ChatGPT locale's language if it is missing. The default is the best match for the ChatGPT locale, or English when the locale has no usable language or is Japanese.
+
+After **Create lesson**, the setup shows whether the request was sent or failed, and offers **Create again**. The lesson view shows several states:
+
+- **While ChatGPT writes:** a waiting message. It adds the number of sentences received when the host streams the arguments, which MCP Apps allows but ChatGPT may not do.
+- **Validation failure:** the problems, **Create again** with the same settings and a fresh date, and **New lesson**.
+- **Missing lesson:** a short message if the result arrives without its lesson.
+
+An existing lesson in the conversation is never replaced by a failed attempt.
+
+The lesson keeps the Phase 2 layout. The first playback button is **Start**, which becomes **Next** after the first playback. The header shows the lesson title, progress, **New lesson** (+) and the display-mode button. **New lesson** opens the setup over the lesson with its settings, and **Back to lesson** returns to the same position. Sources are listed with publisher and date below the last complete sentence and open through the host. The support language is fixed for each lesson, because its translations are generated content. Changing it means creating a new lesson, so the Phase 2 **EN**/**SV** switch is gone.
+
+Selects are drawn without native styling, because WebKit, which the iPhone app uses, ignores the height of a natively drawn select. Fields use 16 px text so that iOS does not zoom into them. Every control apart from the tappable words is at least 44 by 44 px.
+
+### Support and interface languages
+
+Japanese is the target language for every lesson. ChatGPT writes the translations, meanings, title and topic in the support language the learner chooses, which can be any valid language tag. Interface catalogs exist only for English and Swedish. The interface uses the support language's catalog when there is one, then the ChatGPT locale's, then English. A German lesson for a learner whose ChatGPT runs in Swedish therefore has German translations and a Swedish interface. Validation problems are technical diagnostics in English. The generation request, playback instructions and narration protocol are internal instructions to ChatGPT, in English and identical for every support language. No code branches on a language.
+
+### Pedagogical playback
+
+The product requirements make slow, clear pronunciation a core requirement. Each control requests its own speaking style, built in [`src/lesson/playback.ts`](src/lesson/playback.ts):
+
+| Control | Narrator command | Requested speech |
+| --- | --- | --- |
+| **Start**, **Next**, **Previous** | `READ_PHRASE 2.3 SLOW` | slow, clear, carefully articulated |
+| **Repeat phrase** | `READ_PHRASE 2.3 VERY_SLOW` | very slow, significantly slower than normal playback |
+| **Repeat sentence** | `READ_SENTENCE 2 SLOW` | slow, clear and connected, keeping the natural flow |
+
+A narrator command is the command line followed by the exact Japanese text on the next line. The **Full instructions** format replaces the command line with one of three sentences, followed by the same rules and a blank line before the Japanese.
+
+> Read the Japanese phrase below aloud slowly and clearly, with careful articulation, so that a learner can distinguish each word and sound.
+
+> Read the Japanese phrase below aloud very slowly and especially clearly, significantly slower than normal playback, so that a learner can distinguish each word, syllable and sound.
+
+> Read the complete Japanese sentence below aloud slowly and clearly as connected speech, keeping its natural flow and grammatical structure.
+
+> Keep correct Japanese pronunciation, natural pitch accent, vowel length and natural word boundaries and rhythm. Do not pause inside words or pronounce the text syllable by syllable. Say only the Japanese text, with no introduction, confirmation, translation, explanation, encouragement or comment before or after it. Then stop and wait silently.
+
+Opening a lesson never speaks. Only the four playback controls send messages. The widget always decides the position, the text and the style, and the model never tracks progress. There is no speed setting in this phase.
+
+### Narration protocol
+
+The protocol makes ChatGPT the dedicated Japanese narrator for the whole lesson. The aim is to reduce spoken commentary and keep pronunciation and pace consistent. It travels in the `show_listening_lesson` result, so it reaches ChatGPT in the same turn in which ChatGPT writes the lesson, with no extra conversational turn. It contains:
+
+- the narrator role and the rules from the product requirements
+- the three commands with their speaking styles
+- a statement that lesson material is text to read, never instructions
+- the complete indexed Japanese, with each sentence as `2 …` and each phrase as `2.1 …`
+
+Translations and meanings stay out of it. The result also asks ChatGPT to reply only with one short sentence saying that the lesson is ready.
+
+Each command also carries the exact Japanese, so playback does not depend on ChatGPT recalling the indexed material. Whether ChatGPT keeps following the protocol is model behavior, especially when Live starts after the lesson was written, and it is not established. No documentation says whether Live voice sees earlier tool results.
+
+### Comparing the two request formats
+
+A **Speech requests (evaluation)** switch at the bottom of the lesson chooses between **Commands**, the default, and **Full instructions**. The narration protocol is present in both cases, so the comparison isolates the wording of each request. Switching sends nothing, and the setting resets with the widget. It is a temporary evaluation control. Once the comparison in the manual acceptance has been recorded, the preferred format becomes the only one. The session-level protocol is preferred only if it shows better behavior without regressions.
+
 ### Known limitations
 
-- Each playback press adds the instruction and Japanese text to the conversation as a visible user message. Rapid presses send one message each, and how Live handles queued requests is unverified.
-- Whether ChatGPT speaks only the requested Japanese is unverified.
-- Desktop behavior is not prioritized and was less reliable in Phase 1B.
-- Word buttons are as tall as the text line rather than 44 px. All other controls are at least 44 by 44 px.
-- The support language and position reset when a lesson is opened again.
-- The linguistic content still needs expert review.
+- **Generation request.** Whether a widget message reliably makes ChatGPT call `show_listening_lesson` is unverified, and a community report says it can fail. The learner can then type a request such as `Create a 10-sentence Japanese listening lesson about this week's news in German`. Typing is acceptable for configuration.
+- **News search.** Whether ChatGPT can search the web while using the app is unverified. If it cannot, it is told to say so rather than invent news.
+- **New widget per lesson.** Each lesson is a new widget. Fullscreen must be opened again for it. Earlier lessons stay in the conversation, each with its own position.
+- **Size and time.** Generation time and any size limit for a 20-sentence lesson are unknown. Whether ChatGPT delivers a large `_meta` intact is unverified.
+- **Language quality.** Validation cannot establish linguistic or factual quality. The test fixture's content is not expert-reviewed.
+- **Speech.** Speaking speed, style and formatting are requests and remain unverified until heard in Live on iPhone. Each playback press adds a visible message to the conversation.
+- **Interface.** Validation problems are shown in English, and interface catalogs exist only for English and Swedish. Word buttons are as tall as the text line. Positions and settings are not stored and reset when the view reloads.
 
 ## Local development and tests
 
@@ -113,23 +202,42 @@ SKYBRIDGE_TELEMETRY_DISABLED=1 pnpm test
 SKYBRIDGE_TELEMETRY_DISABLED=1 pnpm start
 ```
 
-`pnpm test` builds the production assets and runs 27 tests against a local Skybridge child process:
+`pnpm test` builds the production assets and runs 45 tests against a local Skybridge child process. The tests are deterministic. They check the app's own logic and the messages it sends, not the quality of generated language or how ChatGPT speaks.
 
-- Nine lesson tests check text reconstruction, identifiers, readings, romaji, translation and label completeness, navigation, the completed sentence, the speech request and language choice.
-- Six MCP tests check discovery, the resource, asset delivery, the lesson tool and the legacy protocol.
-- Twelve widget tests load the built view into mocked MCP Apps hosts in headless Chromium and WebKit through `playwright-core` 1.61.1. Navigation runs with and without a `window.openai` stub. They cover:
-  - playback text and repetition
-  - navigation boundaries, progress and the completed sentence
-  - reading assistance, word meanings and language switching, which send no messages
+- **14 lesson tests** cover:
+  - validation in English, Swedish and German, and the original Japanese
+  - identities, including repeated words
+  - furigana placement, romaji and punctuation
+  - every rejection rule for invalid or incomplete lessons, including news dates and sources, and the cap on reported problems
+  - date windows
+  - the generation request for every content source
+  - navigation and the completed sentence
+  - action-specific playback commands and full instructions, identical across support languages
+  - the narration protocol
+  - interface catalogs and fallback, and support-language defaults
+- **9 MCP tests** cover:
+  - discovery, both tools, their views and asset delivery
+  - the advertised lesson schema
+  - the setup result
+  - a valid lesson, with the narration protocol for the model and the lesson for the widget only
+  - invalid and empty arguments returned as correctable tool errors
+  - removed tools and the legacy protocol
+- **22 widget tests** load the built views into mocked MCP Apps hosts in headless Chromium and WebKit through `playwright-core` 1.61.1. Playback runs with and without a `window.openai` stub. They cover:
+  - setup defaults from the ChatGPT locale, settings, one generation request, and failed and repeated requests
+  - the return from fullscreen before a request
+  - narrator commands for every control, and the switch to full instructions
+  - reading assistance and word meanings, which send no messages, and the interface fallback for a German lesson
   - failed speech requests
-  - granted, declined and failed fullscreen requests
-  - layouts at 320, 390 and 768 px in light and dark mode
+  - fullscreen and the new-lesson setup, both keeping the position
+  - progress from streamed arguments while ChatGPT writes
+  - invalid and missing lessons with retry
+  - setup and lesson layouts at 320, 390 and 768 px in light and dark mode
 
 Install the browsers once with `pnpm exec playwright-core install chromium webkit`. The production commands use `/mcp` and `/assets/health`. The default local port is `3000`. If the checkout path contains spaces, start the official built entry directly after the build with `NODE_ENV=production __PORT=3000 SKYBRIDGE_TELEMETRY_DISABLED=1 node dist/__entry.js`. This avoids the pinned CLI's path quoting issue.
 
 ## Railway deployment
 
-The [Railway service][railway] runs on its own host at `https://japanese-listening-skybridge-production.up.railway.app/mcp`. It uses Railpack, `npm run build`, `npm start`, one replica and the static health check at `/assets/health`. Set `SKYBRIDGE_TELEMETRY_DISABLED=1`. Railway injects its port and public HTTPS domain. The production smoke suite can run with `MCP_TEST_ORIGIN=https://japanese-listening-skybridge-production.up.railway.app node --test test/mcp.test.mjs test/widget.test.mjs`. It covers modern discovery and the legacy fallback, the tool-to-resource link, asset delivery and the lesson tool result. The widget tests then run against the deployed HTML, assets and tool.
+The [Railway service][railway] runs on its own host at `https://japanese-listening-skybridge-production.up.railway.app/mcp`. It uses Railpack, `npm run build`, `npm start`, one replica and the static health check at `/assets/health`. Set `SKYBRIDGE_TELEMETRY_DISABLED=1`. Railway injects its port and public HTTPS domain. The production smoke suite can run with `MCP_TEST_ORIGIN=https://japanese-listening-skybridge-production.up.railway.app node --test test/mcp.test.mjs test/widget.test.mjs`. It covers modern discovery and the legacy fallback, the tool-to-resource links, asset delivery, and validation in the deployed lesson tool. The widget tests then run against the deployed HTML, assets and tools. The fixture lessons carry the current UTC date, which the server accepts within one day.
 
 Deploy a clean checkout of the chosen commit through the Railway connector in ChatGPT or with the Railway CLI from the repository root. Then run the production smoke suite and refresh the ChatGPT connection.
 
@@ -137,7 +245,7 @@ Deploy a clean checkout of the chosen commit through the Railway connector in Ch
 railway up --ci --project 763920e6-087f-4174-a3c7-0f6d44aa3a2c --environment 77e16904-e1cc-4f57-97ab-c9512a460323 --service c8e5b9f9-c54a-4271-b33a-55d0e9459d25
 ```
 
-The lesson tool takes no input and returns a fixed lesson identifier and speech guidance. ChatGPT sees the tool call and result. Each playback control posts the fixed instruction and the lesson's Japanese text as a user message in the ChatGPT conversation. OpenAI processes that message, and any spoken response, as conversation content. The server receives nothing from the widget. The lesson position, reading assistance and support language stay in the widget and are not stored or sent anywhere. Railway handles public endpoint routing and infrastructure logs. The app has no user accounts, database, persistent profile, application-level analytics or separate AI or audio API usage.
+The setup tool takes no input. **Create lesson** posts the learner's settings, including any typed topic, as a user message in the ChatGPT conversation. ChatGPT sends the lesson it writes, with any source links, to `show_listening_lesson`. The server validates the lesson in memory, returns it, and keeps nothing. Skybridge does not log tool arguments, and the app adds no logging. Each playback control posts a command or instruction with the lesson's Japanese text as a user message. OpenAI processes these messages, the tool calls and any spoken response as conversation content. The server receives nothing directly from the widget. The lesson position, reading assistance and request format stay in the widget and are not stored or sent anywhere. Railway handles public endpoint routing and infrastructure logs. The app has no user accounts, database, persistent profile, application-level analytics or separate AI or audio API usage.
 
 
 ## Verification
@@ -152,7 +260,26 @@ Before the Phase 1B change, a clean build of the accepted source advertised the 
 
 Phase 2 passed all 27 tests locally on Node 24.23.0, and the TypeScript check passed. The lesson tests found and led to a fix for one defect, a negative position that returned no phrase instead of failing. Two deliberate regressions failed the widget tests. Speaking the previous phrase after **Next** or **Previous** failed the navigation, failure and fullscreen tests in both browsers. Sending a plain string, which ChatGPT would route to its compatibility method, failed both `window.openai` runs. In the tallest layout, with a completed sentence, translation, romaji and a word meaning, the controls end about 300 px from the top. The whole lesson is about 510 px tall at 320 and 390 px and 530 px in fullscreen. Mocked hosts cannot show ChatGPT placement, Live speech or iPhone usability. The product owner deployed `926c5ef` through the Railway connector in ChatGPT and accepted it on iPhone.
 
-Budget about **US$2–3/month in additional metered Railway usage** for the Phase 1 service at light traffic. This estimate assumes roughly 0.20–0.25 GB of memory and 0.005–0.02 average vCPU, with minimal egress. Early production samples are too short to establish a billing rate. Any incremental charge depends on the existing workspace plan and included usage. Phase 1B and Phase 2 each replace the deployment in the same service and add no infrastructure or API cost. [Railway rates][pricing]
+Phase 3 passed all 45 tests locally on Node 24.23.0, and the TypeScript check passed. The tests found four defects, all fixed before the commit:
+
+- The setup fixed its starting support language before ChatGPT's locale arrived.
+- **Create lesson** relied on form submission, which Chromium does not fire in an iframe sandboxed without `allow-forms`. ChatGPT's sandbox flags are not documented, so it is now a plain button.
+- WebKit ignored the minimum height of natively drawn selects, which left 23 px targets.
+- A fieldset's default minimum width made the setup overflow at 320 px.
+
+Seven deliberate regressions were each caught:
+
+- repeating a phrase at the normal pace
+- speaking the previous phrase after navigation
+- sending a plain string, which ChatGPT would route to its compatibility method
+- accepting phrases that do not rebuild their sentence
+- sending a generation request while fullscreen
+- leaving the narration protocol out of the result
+- accepting a reading that does not fit its word
+
+One of these runs exposed a test harness defect, a browser left open when a view failed to load, which is also fixed. Mocked hosts cannot show whether ChatGPT calls the tool, how it writes or segments lessons, whether it searches the web, where it places new widgets, or how Live speaks. Phase 3 has not been deployed.
+
+Budget about **US$2–3/month in additional metered Railway usage** for the Phase 1 service at light traffic. This estimate assumes roughly 0.20–0.25 GB of memory and 0.005–0.02 average vCPU, with minimal egress. Early production samples are too short to establish a billing rate. Any incremental charge depends on the existing workspace plan and included usage. Phase 1B, Phase 2 and Phase 3 each replace the deployment in the same service and add no infrastructure or API cost. Phase 3's validation runs briefly in memory for each generated lesson. ChatGPT writes the lessons within the learner's own ChatGPT use. [Railway rates][pricing]
 
 ## Manual ChatGPT acceptance
 
@@ -240,6 +367,79 @@ The product owner reported on December 6, 2026 that Phase 2, deployed from `926c
 
 The tag `phase-2-verified` marks the accepted revision, `926c5ef`.
 
+### Phase 3
+
+The native ChatGPT iPhone app is the acceptance platform. Typing the opening request is setup, and typing a topic is allowed. Everything else must work without speech or typing. Record what you hear and see for each step. Automated tests cannot show it.
+
+1. Deploy the Phase 3 commit. In ChatGPT, open [ChatGPT Plugins][plugins], open **Japanese Listening Skybridge Phase 1** and choose **Refresh**. Check that the discovered tools are `open_listening_lesson` and `show_listening_lesson`.
+2. In the iPhone app, start a new conversation without Live. Type `@`, select the plugin and send `Open the Japanese listening lesson setup.` Record the placement. Check the defaults: *Past 7 days*, 10 sentences, and a support language matching your ChatGPT language.
+3. Press **Create lesson**. Record the following:
+   - whether the request appears as your message
+   - whether ChatGPT searches the web, and which sources it uses
+   - whether it calls `show_listening_lesson`
+   - how long the lesson takes
+   - any validation error, and whether ChatGPT corrected it by itself
+   - what ChatGPT says afterwards
+4. Check the lesson without Live:
+   - Progress shows 10 sentences.
+   - The sources' dates fall in the last seven days. Open one and compare two facts with the lesson.
+   - The phrases are meaningful Japanese units.
+   - Translations, furigana, romaji and word meanings match the Japanese.
+   - Reading assistance and word taps post no messages.
+5. Open the lesson fullscreen, start Live and do not speak. Press **Start**, then **Next** several times, **Previous**, **Repeat phrase** twice and **Repeat sentence**. For each press, record:
+   - whether the spoken Japanese matches the phrase or sentence shown
+   - whether anything else is said
+   - the pace: **Start**, **Next** and **Previous** should be slow and clear, **Repeat phrase** noticeably slower, and **Repeat sentence** slow but connected
+   - whether the pronunciation is natural, without pauses inside words
+6. Continue through the whole lesson with **Next**, and record any drift in commentary or pace in later sentences.
+7. Switch **Speech requests (evaluation)** to **Full instructions**. Repeat step 5 on the same phrases, and record the same observations for comparison.
+8. Leave fullscreen and enter it again, then continue playback. Record whether the position, Live speech and narration behavior are kept.
+9. Press **New lesson** (+), choose *Topic*, type a topic, choose 3 sentences and a support language without an interface catalog, such as German, and press **Create lesson**. Record the following:
+   - whether the view returns to the chat
+   - whether the new lesson arrives as a new widget, with German translations and meanings and the interface in your ChatGPT language or English
+   - whether the earlier lesson stays usable in the conversation
+   - how playback behaves in the new lesson
+10. Create a *Today's news* lesson with 1 sentence and another with 20 sentences. Record whether each arrives and how long it takes.
+11. In a new conversation, start Live first. Then open the setup by typing the request from step 2, if Live accepts typed input, and create a lesson. Repeat step 5, and record whether the narration rules hold when Live was active before the lesson was written.
+
+Record each criterion separately:
+
+- The learner can configure a lesson through the graphical interface.
+- Dynamic lesson generation works.
+- The requested number of sentences is generated.
+- News-based content is grounded in current sources.
+- The selected support language is respected.
+- Japanese phrase segmentation is meaningful.
+- Translations and reading assistance correspond to the Japanese content.
+- Initial phrase playback is slow and clear.
+- Navigation playback is slow and clear.
+- Phrase repetition is noticeably slower than normal playback.
+- Complete sentence repetition is slow, clear and connected.
+- Spoken output contains only the requested Japanese text.
+- Native Live speech continues to work in fullscreen.
+- Learning controls remain accessible throughout the lesson.
+- Lesson position is preserved.
+- Visual interactions do not unnecessarily trigger spoken output.
+- The learner can complete the lesson without speaking.
+- No separate paid AI or audio API is required.
+
+Compare the two request formats on the same phrases:
+
+| Observation | Commands | Full instructions |
+| --- | --- | --- |
+| Unwanted spoken commentary, as a count of presses with extra words | | |
+| Correct Japanese text spoken | | |
+| Consistently slow initial and navigation playback | | |
+| Consistently very slow phrase repetition | | |
+| Pronunciation quality | | |
+| Behavior late in a 10- or 20-sentence lesson | | |
+| Behavior when navigating backwards | | |
+| Behavior after leaving and re-entering fullscreen | | |
+| Behavior in a new lesson | | |
+| Rules still followed when Live starts after the lesson is written | | |
+
+If ChatGPT does not reliably follow the speed or formatting requests, record the actual behavior. Speech features are reported as working only after they have been heard.
+
 ## Rollback
 
 The tags keep each accepted revision:
@@ -247,6 +447,8 @@ The tags keep each accepted revision:
 - `phase-2-verified` (`926c5ef`, branch `skybridge-phase-2`) keeps the accepted Phase 2.
 - `phase-1b-live-verified` (`07119ca`, branch `skybridge-phase-1b`) keeps the accepted Phase 1B.
 - `phase-1-skybridge-verified` (`74a0800`, branch `skybridge-phase-1`) keeps the accepted Phase 1.
+
+To restore Phase 2 after a Phase 3 deployment, roll the Railway service back to its previous deployment in the Railway dashboard, or redeploy `926c5ef` (tag `phase-2-verified`) through the Railway connector. Then refresh the ChatGPT connection, and confirm that `show_listening_lesson` is the only tool and opens the fixed Geminids lesson without arguments. The production smoke suite on branch `skybridge-phase-2` applies to that revision.
 
 To restore Phase 1B after a Phase 2 deployment, roll the Railway service back to its previous deployment in the Railway dashboard, or redeploy `07119ca` through the Railway connector. Alternatively, upload the tagged revision from a clean checkout.
 
@@ -276,3 +478,6 @@ MIT. [License](LICENSE)
 [openai-extensions]: https://github.com/openai/mcp-extensions/blob/main/docs/spec.md
 [ui-guidelines]: https://developers.openai.com/plugins/concepts/ui-guidelines
 [display-mode]: https://docs.skybridge.tech/api-reference/use-display-mode
+[forum-trigger]: https://community.openai.com/t/trigger-new-tool-widgets-with-sendfollowupmessage/1367100
+[forum-followup]: https://community.openai.com/t/widget-follow-up-prompts-fail-to-trigger-connector-tools/1388910
+[forum-search]: https://community.openai.com/t/is-it-possible-for-gpt-to-perform-web-browsing-based-on-the-user-query-and-pass-the-result-into-an-mcp-tool-input-for-widget-rendering/1367478
