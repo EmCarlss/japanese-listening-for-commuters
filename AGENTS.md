@@ -1,3 +1,9 @@
+# Product context
+
+Japanese Listening for Commuters is an international application for interactive Japanese listening practice, particularly for commuters who cannot or do not want to speak aloud. The long-term product vision is in [docs/product-requirements.md](docs/product-requirements.md).
+
+The project is in technical validation. Do not implement long-term product requirements prematurely. Build each requirement only after the technical assumptions it depends on have been verified (4.13).
+
 # Engineering principles
 
 These principles apply to all subsequent development.
@@ -97,6 +103,7 @@ The learner must never be required to speak to:
 - Navigate between news stories.
 - Reveal translations.
 - Change presentation settings.
+- Change the support language.
 - Request new learning material.
 
 The application must be usable in public environments where speaking aloud is inconvenient or inappropriate.
@@ -180,3 +187,16 @@ Avoid unrelated refactoring when implementing a specific feature or fixing a def
 Investigate the root cause of failures before modifying the architecture.
 
 Keep documentation, tests and implementation synchronized.
+
+## 4.17 International by design
+
+Japanese is the fixed target language. The learner selects the support language.
+
+- Translations, contextual word explanations, instructions and interface labels follow the selected support language.
+- The initial default may be inferred from the learner's ChatGPT language or locale, where available. The learner must be able to change it.
+- Do not hardcode Swedish, English or any other language as the support language.
+- Separate UI localization of fixed interface labels from dynamically generated translations and explanations.
+- Do not implement separate application logic for each support language.
+- Design for international distribution from the beginning.
+
+Fixed labels in technical validation diagnostics do not define a default support language.

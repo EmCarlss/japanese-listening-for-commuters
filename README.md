@@ -1,6 +1,8 @@
 # Japanese Listening for Commuters
 
-Japanese listening practice with graphical controls for commuters. Phase 1 displays **ふたご座流星群は** and a **Byt fras** button that toggles to **ふたご座流星群です。** and back. The planned experience starts with three verified news stories from the preceding week, spoken in short Japanese phrases with optional contextual reading assistance and Swedish translations. [Product requirements](docs/product-requirements.md)
+Japanese Listening for Commuters is an international application for interactive Japanese listening practice, particularly for commuters who cannot or do not want to speak aloud. Japanese is the fixed target language. Each learner will choose the support language used for translations, explanations and the interface. The planned experience starts with three verified news stories from the preceding week, spoken in short Japanese phrases with optional contextual reading assistance and translations. [Product requirements](docs/product-requirements.md)
+
+The project is in technical validation. Phase 1 displays **ふたご座流星群は** and a **Byt fras** button that toggles to **ふたご座流星群です。** and back. Its Swedish labels are fixed diagnostic strings. Phase 1 does not implement support-language selection or UI localization, and the labels do not set a default support language.
 
 ## Architecture and provenance
 
