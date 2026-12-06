@@ -4,6 +4,7 @@
   --fill: color-mix(in srgb, currentColor 8%, transparent);
   --fill-strong: color-mix(in srgb, currentColor 16%, transparent);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 4px 2px;
   color-scheme: light;
@@ -13,6 +14,10 @@
 
 .lesson[data-theme="dark"] {
   color-scheme: dark;
+}
+
+.lesson[hidden] {
+  display: none;
 }
 
 .lesson[data-mode="fullscreen"],
@@ -46,6 +51,20 @@
   gap: 8px;
 }
 
+.heading {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.heading h1 {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .progress-text {
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
@@ -73,6 +92,17 @@
 
 .segmented button[aria-pressed="true"] {
   background: var(--fill-strong);
+}
+
+.segmented.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.segmented.choices button {
+  padding-inline: 4px;
+  font-size: 0.8125rem;
+  line-height: 1.2;
 }
 
 .lesson .icon-button {
@@ -235,4 +265,131 @@
 
 .status {
   font-size: 0.875rem;
+}
+
+.setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.setup fieldset {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.setup legend,
+.row span,
+.sources h2,
+.evaluation > span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.setup legend {
+  margin-block-end: 6px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.row span {
+  font-size: 0.875rem;
+}
+
+/* 16px text keeps iOS from zooming into the field. */
+.lesson .field {
+  flex: 0 1 auto;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  max-inline-size: 70%;
+  padding-inline: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+
+.setup input.field {
+  max-inline-size: none;
+}
+
+/* WebKit ignores the height of natively drawn selects, so they are drawn here, with a chevron in the text color. */
+.lesson select.field {
+  appearance: none;
+  padding-inline-end: 32px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 19px) 55%, calc(100% - 14px) 55%;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+  text-overflow: ellipsis;
+}
+
+.lesson .control.create {
+  flex-direction: row;
+  inline-size: 100%;
+  font-size: 0.9375rem;
+}
+
+.notice {
+  display: grid;
+  gap: 6px;
+}
+
+.issues {
+  display: grid;
+  gap: 2px;
+  padding-inline-start: 1.1em;
+  font-size: 0.8125rem;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sources {
+  display: grid;
+  gap: 2px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.sources li {
+  display: grid;
+  font-size: 0.8125rem;
+}
+
+.sources li span {
+  opacity: 0.7;
+}
+
+.lesson .link {
+  justify-self: start;
+  border-radius: 8px;
+  font-weight: 500;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.evaluation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }

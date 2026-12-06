@@ -10,7 +10,7 @@
     "build": "skybridge build",
     "start": "skybridge start",
     "deploy": "alpic deploy",
-    "test": "npm run build && node --test"
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@alpic-ai/ui": "^1.155.0",

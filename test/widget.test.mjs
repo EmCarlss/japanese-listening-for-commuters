@@ -4,27 +4,31 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright-core";
+import { generationRequest } from "../src/lesson/request.ts";
+import { golden, lessonInput } from "./fixtures/geminids.mjs";
 
-// Mocked MCP Apps hosts for the built widget. They cannot establish ChatGPT, Live voice or iPhone behavior.
+// Mocked MCP Apps hosts for the built views. They cannot establish ChatGPT, Live voice or iPhone behavior.
 const modern = "2026-07-28";
-const phrases = [
-  "ふたご座流星群は、", "毎年12月に", "見られる流星群です。",
-  "空の暗い場所では、", "たくさんの流れ星が", "見えることもあります。",
-  "観察するときは、", "暖かい服を着て、", "空を広く見渡しましょう。",
-];
-const sentences = [
-  "ふたご座流星群は、毎年12月に見られる流星群です。",
-  "空の暗い場所では、たくさんの流れ星が見えることもあります。",
-  "観察するときは、暖かい服を着て、空を広く見渡しましょう。",
-];
-const speechRequest = text => ({
-  role: "user",
-  content: [{
-    type: "text",
-    text: "Speak only this Japanese text, with natural Japanese pronunciation, clearly and at a calm pace for a " +
-      "language learner. Do not add an introduction, translation, confirmation or any other words: " + text,
-  }],
-});
+const timezoneId = "Asia/Tokyo";
+const { phrases, sentences } = golden;
+const index = step => `${Math.floor(step / 3) + 1}.${(step % 3) + 1}`;
+
+// Independent copies of the playback wording, so that a changed instruction fails here.
+const command = (kind, place, style, text) => ({ role: "user", content: [{ type: "text", text: `${kind} ${place} ${style}\n${text}` }] });
+const phrase = (step, style = "SLOW") => command("READ_PHRASE", index(step), style, phrases[step]);
+const sentence = number => command("READ_SENTENCE", String(number + 1), "SLOW", sentences[number]);
+const rules = "Keep correct Japanese pronunciation, natural pitch accent, vowel length and natural word boundaries and " +
+  "rhythm. Do not pause inside words or pronounce the text syllable by syllable. Say only the Japanese text, with no " +
+  "introduction, confirmation, translation, explanation, encouragement or comment before or after it. Then stop and " +
+  "wait silently.";
+const instruction = (style, text) => ({ role: "user", content: [{ type: "text", text: `${style} ${rules}\n\n${text}` }] });
+const slowPhrase = "Read the Japanese phrase below aloud slowly and clearly, with careful articulation, so that a " +
+  "learner can distinguish each word and sound.";
+const verySlowPhrase = "Read the Japanese phrase below aloud very slowly and especially clearly, significantly " +
+  "slower than normal playback, so that a learner can distinguish each word, syllable and sound.";
+const slowSentence = "Read the complete Japanese sentence below aloud slowly and clearly as connected speech, keeping " +
+  "its natural flow and grammatical structure.";
+
 let origin = process.env.MCP_TEST_ORIGIN;
 let server;
 
@@ -84,9 +88,10 @@ async function result(method, params = {}) {
   return message.result;
 }
 
-// Answers the view's MCP Apps requests over postMessage and records every message. window.messageResult is
-// the host's ui/message reply. Display-mode requests are granted unless window.grantDisplayModes is false,
-// and fail when window.displayModeError is set.
+// Answers the view's MCP Apps requests over postMessage and records every message. After initialization it sends
+// window.toolInput and window.toolResult, unless window.deferInput or window.deferResult hold them back for the test
+// to send. window.messageResult is the host's ui/message reply. Display-mode requests are granted unless
+// window.grantDisplayModes is false, and fail when window.displayModeError is set.
 const hostPage = `<!doctype html>
 <meta charset="utf-8">
 <style>html, body { margin: 0; block-size: 100%; } iframe { display: block; inline-size: 100%; block-size: 100%; border: 0; }</style>
@@ -98,13 +103,16 @@ const hostPage = `<!doctype html>
   window.grantDisplayModes = true;
   window.currentMode = "inline";
   const post = message => iframe.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  window.sendPartial = args => post({ method: "ui/notifications/tool-input-partial", params: { arguments: args } });
+  window.sendInput = () => post({ method: "ui/notifications/tool-input", params: { arguments: window.toolInput } });
+  window.sendResult = () => post({ method: "ui/notifications/tool-result", params: window.toolResult });
   window.addEventListener("message", ({ source, data }) => {
     if (source !== iframe.contentWindow) return;
     window.received.push(data);
     if (data?.jsonrpc !== "2.0") return;
     if (data.method === "ui/notifications/initialized") {
-      post({ method: "ui/notifications/tool-input", params: { arguments: {} } });
-      post({ method: "ui/notifications/tool-result", params: window.toolResult });
+      if (!window.deferInput) window.sendInput();
+      if (!window.deferInput && !window.deferResult) window.sendResult();
     }
     if (data.id === undefined) return;
     if (data.method === "ui/initialize") {
@@ -144,20 +152,36 @@ const openaiStub = `<script>
   Object.defineProperty(window, "openai", { get: () => (window.openaiReads++, openai) });
 </script>`;
 
-async function openLesson(browserType, { chatgpt = false, locale = "en-US", theme = "light", width = 390, height = 800 } = {}) {
-  const { tools: [opener] } = await result("tools/list");
-  const { contents: [resource] } = await result("resources/read", { uri: opener._meta.ui.resourceUri });
-  const open = await result("tools/call", { name: opener.name, arguments: {} });
+/**
+ * Opens one view in a mocked host. `tool` is open_listening_lesson or show_listening_lesson, `args` its arguments,
+ * and `toolResult` replaces the server's result when given.
+ */
+async function openView(browserType, {
+  tool = "show_listening_lesson",
+  args = lessonInput(),
+  toolResult,
+  chatgpt = false,
+  locale = "en-US",
+  theme = "light",
+  width = 390,
+  height = 800,
+  deferInput = false,
+  deferResult = false,
+  waitFor = "main:not([hidden])",
+} = {}) {
+  const { tools } = await result("tools/list");
+  const listed = tools.find(item => item.name === tool);
+  const { contents: [resource] } = await result("resources/read", { uri: listed._meta.ui.resourceUri });
+  const called = toolResult ?? await result("tools/call", { name: tool, arguments: args });
   const browser = await browserType.launch();
-  const page = await browser.newPage({ viewport: { width, height } });
+  const page = await browser.newPage({ viewport: { width, height }, timezoneId });
   await page.setContent(hostPage);
-  await page.evaluate(([html, toolResult, hostContext]) => {
-    window.toolResult = toolResult;
-    window.hostContext = hostContext;
+  await page.evaluate(([html, toolInput, toolResult, hostContext, deferInput, deferResult]) => {
+    Object.assign(window, { toolInput, toolResult, hostContext, deferInput, deferResult });
     document.querySelector("iframe").srcdoc = html;
-  }, [(chatgpt ? openaiStub : "") + resource.text, open, {
+  }, [(chatgpt ? openaiStub : "") + resource.text, args, called, {
     theme, locale, platform: "mobile", availableDisplayModes: ["inline", "fullscreen"],
-  }]);
+  }, deferInput, deferResult]);
   const view = await (await page.$("iframe")).contentFrame();
   const withoutReadings = selector => view.evaluate(selector => {
     const element = document.querySelector(selector)?.cloneNode(true);
@@ -166,48 +190,124 @@ async function openLesson(browserType, { chatgpt = false, locale = "en-US", them
   }, selector);
   const requests = method => page.evaluate(
     method => window.received.filter(message => message.method === method).map(message => message.params), method);
-  const lesson = {
+  const opened = {
     browser,
     page,
     view,
     button: name => view.getByRole("button", { name, exact: true }),
-    phrase: () => withoutReadings("p.phrase"),
-    completed: () => withoutReadings(".completed p[lang=ja]"),
-    progress: () => view.locator(".progress-text").textContent(),
+    phrase: () => withoutReadings("main:not([hidden]) p.phrase"),
+    completed: () => withoutReadings("main:not([hidden]) .completed p[lang=ja]"),
+    progress: () => view.locator("main:not([hidden]) .progress-text").first().textContent(),
+    status: () => view.getByRole("status"),
     messages: () => requests("ui/message"),
     displayModeRequests: () => requests("ui/request-display-mode"),
     waitForRequests: (method, count) => page.waitForFunction(
       ([method, count]) => window.received.filter(message => message.method === method).length === count,
       [method, count]),
     host: values => page.evaluate(values => Object.assign(window, values), values),
+    call: (name, ...values) => page.evaluate(([name, values]) => window[name](...values), [name, values]),
   };
-  await view.locator("p.phrase").waitFor();
-  return lesson;
+  await view.locator(waitFor).first().waitFor();
+  return opened;
 }
 
 const progress = step => `Sentence ${Math.floor(step / 3) + 1}/3 · Phrase ${(step % 3) + 1}/3`;
+const learnerDate = () => new Intl.DateTimeFormat("sv-SE", { timeZone: timezoneId }).format(new Date());
+const generation = settings => ({
+  role: "user",
+  content: [{ type: "text", text: generationRequest({ ...settings, date: learnerDate() }) }],
+});
 
 for (const browserType of [chromium, webkit]) {
   const browserName = browserType.name();
 
+  test(`${browserName}: the setup starts from the ChatGPT locale and sends one generation request`, async () => {
+    const setup = await openView(browserType, { tool: "open_listening_lesson", args: {}, locale: "sv-SE" });
+    try {
+      const { view } = setup;
+      const select = name => view.getByRole("combobox", { name });
+      assert.equal(await view.locator("h1").textContent(), "Ny lektion");
+      assert.equal(await setup.button("Senaste 7 dagarna").getAttribute("aria-pressed"), "true");
+      assert.equal(await select("Meningar").inputValue(), "10");
+      assert.equal(await select("Stödspråk").inputValue(), "sv");
+      assert.equal(await select("Stödspråk").locator("option").count() >= 40, true);
+      assert.equal(await view.getByRole("textbox").count(), 0);
+
+      await setup.button("Ämne").click();
+      assert.ok(await setup.button("Skapa lektion").isDisabled());
+      await view.getByRole("textbox", { name: "Ämne" }).fill("Shinkansen");
+      await select("Meningar").selectOption("5");
+      await select("Stödspråk").selectOption("de");
+      assert.equal(await view.locator("h1").textContent(), "Ny lektion", "German has no catalog, so the locale's Swedish stays");
+      await select("Stödspråk").selectOption("en");
+      assert.equal(await view.locator("h1").textContent(), "New lesson");
+      assert.deepEqual(await setup.messages(), []);
+
+      await setup.button("Create lesson").click();
+      await setup.waitForRequests("ui/message", 1);
+      await setup.button("Create again").waitFor();
+      assert.equal(await setup.status().textContent(),
+        "Request sent. ChatGPT is writing the lesson, which appears in the chat when it is ready.");
+      const [message] = await setup.messages();
+      assert.deepEqual(message, generation({ source: "topic", topic: "Shinkansen", sentenceCount: 5, supportLanguage: "en" }));
+      assert.ok(message.content[0].text.includes(`"date":"${learnerDate()}"`));
+      assert.deepEqual(await setup.displayModeRequests(), []);
+    } finally {
+      await setup.browser.close();
+    }
+  });
+
+  test(`${browserName}: a failed generation request can be retried, and fullscreen returns to the chat first`, async () => {
+    const setup = await openView(browserType, { tool: "open_listening_lesson", args: {}, chatgpt: true });
+    try {
+      await setup.button("Open fullscreen").click();
+      await setup.button("Show in chat").waitFor();
+      await setup.host({ messageResult: { isError: true } });
+      await setup.button("Create lesson").click();
+      await setup.waitForRequests("ui/message", 1);
+      await setup.status().waitFor();
+      assert.equal(await setup.status().textContent(), "The request could not be sent. Try again.");
+      assert.ok(await setup.button("Open fullscreen").isVisible());
+
+      await setup.host({ messageResult: {} });
+      await setup.button("Create again").click();
+      await setup.waitForRequests("ui/message", 2);
+      const order = await setup.page.evaluate(() => window.received
+        .filter(message => message.method === "ui/request-display-mode" || message.method === "ui/message")
+        .map(message => message.method + (message.params.mode ? ":" + message.params.mode : "")));
+      assert.deepEqual(order, ["ui/request-display-mode:fullscreen", "ui/request-display-mode:inline", "ui/message", "ui/message"]);
+      const expected = generation({ source: "week", sentenceCount: 10, supportLanguage: "en" });
+      assert.deepEqual(await setup.messages(), [expected, expected]);
+      assert.equal(await setup.page.evaluate(() => window.received.some(message => message.openaiFollowUp)), false);
+      assert.ok(await setup.view.evaluate(() => window.openaiReads) > 0);
+    } finally {
+      await setup.browser.close();
+    }
+  });
+
   for (const chatgpt of [false, true]) {
     const host = chatgpt ? "a host with window.openai" : "an MCP Apps host";
-    test(`${browserName}: navigation and repetition speak the displayed Japanese through ui/message in ${host}`, async () => {
-      const lesson = await openLesson(browserType, { chatgpt });
+    test(`${browserName}: playback speaks the displayed Japanese with action-specific narrator commands in ${host}`, async () => {
+      const lesson = await openView(browserType, { chatgpt });
       try {
         const methods = await lesson.page.evaluate(() => window.received.map(message => message.method));
         assert.ok(methods.includes("ui/initialize"));
         assert.ok(methods.includes("ui/notifications/initialized"));
+        assert.equal(await lesson.view.locator("h1").textContent(), "The Geminids");
         assert.equal(await lesson.phrase(), phrases[0]);
         assert.equal(await lesson.progress(), progress(0));
         assert.ok(await lesson.button("Previous").isDisabled());
+        assert.equal(await lesson.button("Next").count(), 0);
         assert.equal(await lesson.view.locator(".completed").count(), 0);
-        assert.deepEqual(await lesson.messages(), []);
+        assert.deepEqual(await lesson.messages(), [], "opening the lesson does not speak");
 
-        const expected = [];
+        await lesson.button("Start").click();
+        const expected = [phrase(0)];
+        await lesson.waitForRequests("ui/message", 1);
+        assert.equal(await lesson.button("Start").count(), 0);
         for (let step = 1; step < phrases.length; step++) {
           await lesson.button("Next").click();
-          expected.push(speechRequest(phrases[step]));
+          expected.push(phrase(step));
           await lesson.waitForRequests("ui/message", expected.length);
           assert.equal(await lesson.phrase(), phrases[step]);
           assert.equal(await lesson.progress(), progress(step));
@@ -220,16 +320,16 @@ for (const browserType of [chromium, webkit]) {
         await lesson.button("Repeat Phrase").click();
         await lesson.button("Repeat Phrase").click();
         await lesson.button("Repeat Sentence").click();
-        expected.push(...[phrases[7], phrases[7], phrases[7], sentences[2]].map(speechRequest));
+        expected.push(phrase(7), phrase(7, "VERY_SLOW"), phrase(7, "VERY_SLOW"), sentence(2));
         await lesson.waitForRequests("ui/message", expected.length);
         assert.equal(await lesson.progress(), progress(7));
 
         for (let step = 6; step >= 0; step--) {
           await lesson.button("Previous").click();
-          expected.push(speechRequest(phrases[step]));
+          expected.push(phrase(step));
         }
         await lesson.button("Repeat Sentence").click();
-        expected.push(speechRequest(sentences[0]));
+        expected.push(sentence(0));
         await lesson.waitForRequests("ui/message", expected.length);
         assert.ok(await lesson.button("Previous").isDisabled());
         assert.equal(await lesson.phrase(), phrases[0]);
@@ -243,23 +343,51 @@ for (const browserType of [chromium, webkit]) {
     });
   }
 
-  test(`${browserName}: reading assistance, word meanings and the support language change without messages`, async () => {
-    const lesson = await openLesson(browserType, { locale: "sv-SE" });
+  test(`${browserName}: full instructions can replace narrator commands for evaluation`, async () => {
+    const lesson = await openView(browserType);
+    try {
+      const commands = lesson.button("Commands");
+      assert.equal(await commands.getAttribute("aria-pressed"), "true");
+      await lesson.button("Full instructions").click();
+      assert.equal(await lesson.button("Full instructions").getAttribute("aria-pressed"), "true");
+      assert.deepEqual(await lesson.messages(), []);
+
+      await lesson.button("Start").click();
+      await lesson.button("Repeat Phrase").click();
+      await lesson.button("Repeat Sentence").click();
+      await lesson.button("Next").click();
+      await commands.click();
+      await lesson.button("Repeat Phrase").click();
+      await lesson.waitForRequests("ui/message", 5);
+      assert.deepEqual(await lesson.messages(), [
+        instruction(slowPhrase, phrases[0]),
+        instruction(verySlowPhrase, phrases[0]),
+        instruction(slowSentence, sentences[0]),
+        instruction(slowPhrase, phrases[1]),
+        phrase(1, "VERY_SLOW"),
+      ]);
+    } finally {
+      await lesson.browser.close();
+    }
+  });
+
+  test(`${browserName}: reading assistance and word meanings follow the lesson's support language without messages`, async () => {
+    const lesson = await openView(browserType, { args: lessonInput({ language: "sv" }), locale: "en-US" });
     try {
       const { view } = lesson;
       assert.equal(await lesson.progress(), "Mening 1/3 · Fras 1/3");
-      assert.equal(await lesson.button("SV").getAttribute("aria-pressed"), "true");
       assert.equal(await view.locator(".current .translation").count(), 0);
       assert.equal(await view.locator(".romaji").count(), 0);
-      assert.deepEqual(await view.locator("p.phrase rt").allTextContents(), ["ざ", "りゅうせいぐん"]);
+      assert.deepEqual(await view.locator("p.phrase rt").allTextContents(), ["ざりゅうせいぐん"]);
 
       await lesson.button("Furigana").click();
       assert.equal(await view.locator("p.phrase rt").count(), 0);
       await lesson.button("Furigana").click();
-      assert.equal(await view.locator("p.phrase rt").count(), 2);
+      assert.equal(await view.locator("p.phrase rt").count(), 1);
 
       await lesson.button("Översättning").click();
       assert.equal(await view.locator(".current .translation").textContent(), "Geminiderna");
+      assert.equal(await view.locator(".current .translation").getAttribute("lang"), "sv");
       await lesson.button("Romaji").click();
       assert.equal(await view.locator(".romaji").textContent(), "futagoza ryūseigun wa,");
 
@@ -269,62 +397,66 @@ for (const browserType of [chromium, webkit]) {
         "ふたご座流星群 (ふたござりゅうせいぐん) futagoza ryūseigun: " +
           "Geminiderna, en meteorskur uppkallad efter stjärnbilden Tvillingarna",
       );
-
-      await lesson.button("EN").click();
-      assert.equal(await lesson.progress(), "Sentence 1/3 · Phrase 1/3");
-      assert.equal(await view.locator(".current .translation").textContent(), "The Geminids");
-      assert.match(await view.locator(".meaning p").textContent(), /: the Geminids, a meteor shower named after the constellation Gemini$/u);
-      assert.ok(await lesson.button("Next").isVisible());
-
       await view.locator("button.word").nth(1).click();
-      assert.match(await view.locator(".meaning p").textContent(), /^は wa: topic particle/u);
-      await lesson.button("Close").click();
+      assert.match(await view.locator(".meaning p").textContent(), /^は wa: temapartikel/u);
+      await lesson.button("Stäng").click();
       assert.equal(await view.locator(".meaning").count(), 0);
       assert.deepEqual(await lesson.messages(), []);
 
       await view.locator("button.word").first().click();
-      await lesson.button("Next").click();
-      await lesson.button("Next").click();
-      await lesson.waitForRequests("ui/message", 2);
+      await lesson.button("Starta").click();
+      await lesson.button("Nästa").click();
+      await lesson.button("Nästa").click();
+      await lesson.waitForRequests("ui/message", 3);
       assert.equal(await view.locator(".meaning").count(), 0);
-      assert.equal(await view.locator(".current .translation").textContent(), "are a meteor shower that can be seen.");
-      assert.equal(
-        await view.locator(".completed .translation").textContent(),
-        "The Geminids are a meteor shower that can be seen every December.",
-      );
+      assert.equal(await view.locator(".current .translation").textContent(), "är en meteorskur som kan ses.");
+      assert.equal(await view.locator(".completed .translation").textContent(),
+        "Geminiderna är en meteorskur som kan ses varje december.");
     } finally {
       await lesson.browser.close();
+    }
+
+    const german = await openView(browserType, { args: lessonInput({ language: "de" }), locale: "fr-FR" });
+    try {
+      assert.equal(await german.progress(), progress(0), "no German or French catalog, so the interface falls back");
+      await german.button("Translation").click();
+      assert.equal(await german.view.locator(".current .translation").textContent(), "Die Geminiden");
+      assert.equal(await german.view.locator("h1").getAttribute("lang"), "de");
+    } finally {
+      await german.browser.close();
     }
   });
 
   test(`${browserName}: a failed speech request is reported and the next request recovers`, async () => {
-    const lesson = await openLesson(browserType);
+    const lesson = await openView(browserType);
     try {
-      const status = lesson.view.getByRole("status");
       await lesson.host({ messageResult: { isError: true } });
-      await lesson.button("Next").click();
+      await lesson.button("Start").click();
       await lesson.waitForRequests("ui/message", 1);
-      await status.waitFor();
-      assert.equal(await status.textContent(), "The speech request could not be sent. Try again.");
+      await lesson.status().waitFor();
+      assert.equal(await lesson.status().textContent(), "The speech request could not be sent. Try again.");
+      await lesson.button("Next").click();
+      await lesson.waitForRequests("ui/message", 2);
       assert.equal(await lesson.phrase(), phrases[1]);
       assert.equal(await lesson.progress(), progress(1));
 
       await lesson.host({ messageResult: {} });
       await lesson.button("Repeat Phrase").click();
-      await lesson.waitForRequests("ui/message", 2);
-      await status.waitFor({ state: "detached" });
-      assert.deepEqual(await lesson.messages(), [speechRequest(phrases[1]), speechRequest(phrases[1])]);
+      await lesson.waitForRequests("ui/message", 3);
+      await lesson.status().waitFor({ state: "detached" });
+      assert.deepEqual(await lesson.messages(), [phrase(0), phrase(1), phrase(1, "VERY_SLOW")]);
     } finally {
       await lesson.browser.close();
     }
   });
 
-  test(`${browserName}: fullscreen requests follow the mode the host applies and keep the position`, async () => {
-    const lesson = await openLesson(browserType);
+  test(`${browserName}: fullscreen and the new-lesson setup keep the lesson position`, async () => {
+    const lesson = await openView(browserType);
     try {
       const { view } = lesson;
+      await lesson.button("Start").click();
       await lesson.button("Next").click();
-      await lesson.waitForRequests("ui/message", 1);
+      await lesson.waitForRequests("ui/message", 2);
 
       await lesson.host({ grantDisplayModes: false });
       await lesson.button("Open fullscreen").click();
@@ -339,7 +471,15 @@ for (const browserType of [chromium, webkit]) {
       assert.equal(await lesson.phrase(), phrases[1]);
       assert.equal(await lesson.progress(), progress(1));
       await lesson.button("Next").click();
-      await lesson.waitForRequests("ui/message", 2);
+      await lesson.waitForRequests("ui/message", 3);
+
+      await lesson.button("New lesson").click();
+      await view.getByRole("combobox", { name: "Support language" }).waitFor();
+      assert.equal(await view.getByRole("combobox", { name: "Sentences" }).inputValue(), "3");
+      assert.equal(await lesson.button("Topic").getAttribute("aria-pressed"), "true");
+      await lesson.button("Back to lesson").click();
+      assert.equal(await lesson.phrase(), phrases[2]);
+      assert.equal(await lesson.progress(), progress(2));
 
       await lesson.button("Show in chat").click();
       await lesson.button("Open fullscreen").waitFor();
@@ -348,52 +488,126 @@ for (const browserType of [chromium, webkit]) {
 
       await lesson.host({ displayModeError: true });
       await lesson.button("Open fullscreen").click();
-      const status = view.getByRole("status");
-      await status.waitFor();
-      assert.equal(await status.textContent(), "The display mode could not be changed.");
+      await lesson.status().waitFor();
+      assert.equal(await lesson.status().textContent(), "The display mode could not be changed.");
       assert.equal(await lesson.progress(), progress(2));
-      assert.deepEqual(await lesson.messages(), [speechRequest(phrases[1]), speechRequest(phrases[2])]);
+      assert.deepEqual(await lesson.messages(), [phrase(0), phrase(1), phrase(2)]);
     } finally {
       await lesson.browser.close();
     }
   });
 
-  test(`${browserName}: the lesson fits narrow and wide layouts in light and dark mode`, async () => {
+  test(`${browserName}: the lesson view reports progress while ChatGPT writes, then shows the checked lesson`, async () => {
+    const args = lessonInput({ source: "week" });
+    const lesson = await openView(browserType, { args, deferInput: true, waitFor: ".notice" });
+    try {
+      const { view } = lesson;
+      assert.equal(await view.locator(".notice p").first().textContent(), "ChatGPT is writing the lesson…");
+      await lesson.call("sendPartial", { settings: args.settings, lesson: { title: "The", sentences: args.lesson.sentences.slice(0, 2) } });
+      await view.getByText("2 of 3 sentences received").waitFor();
+      await lesson.call("sendInput");
+      await view.getByText("3 of 3 sentences received").waitFor();
+      assert.equal(await view.locator("p.phrase").count(), 0);
+      await lesson.call("sendResult");
+      await view.locator("p.phrase").waitFor();
+      assert.equal(await lesson.phrase(), phrases[0]);
+      assert.equal(await view.locator(".sources li button").textContent(), "Geminid meteor shower peaks this week");
+      assert.deepEqual(await lesson.messages(), []);
+    } finally {
+      await lesson.browser.close();
+    }
+  });
+
+  test(`${browserName}: an invalid or missing lesson is explained and can be requested again`, async () => {
+    const args = lessonInput({ language: "sv", source: "today", sentenceCount: 3 });
+    args.lesson.sentences[0].phrases[0].tokens[0].reading = "みれる";
+    const lesson = await openView(browserType, { args, waitFor: ".notice", locale: "en-US" });
+    try {
+      const { view } = lesson;
+      assert.match(await view.locator(".notice p").first().textContent(), /^Lektionen klarade inte valideringen/u);
+      assert.deepEqual(await view.locator(".issues li").allTextContents(),
+        ['lesson.sentences[0].phrases[0].tokens[0].reading: "みれる" does not match the kana in "ふたご座流星群"']);
+      assert.equal(await view.locator("p.phrase").count(), 0);
+
+      await lesson.button("Skapa igen").click();
+      await lesson.waitForRequests("ui/message", 1);
+      assert.deepEqual(await lesson.messages(), [generation({ source: "today", sentenceCount: 3, supportLanguage: "sv" })]);
+
+      await lesson.button("Ny lektion").click();
+      assert.equal(await lesson.button("Dagens nyheter").getAttribute("aria-pressed"), "true");
+      assert.equal(await view.getByRole("combobox", { name: "Stödspråk" }).inputValue(), "sv");
+    } finally {
+      await lesson.browser.close();
+    }
+
+    const shown = await result("tools/call", { name: "show_listening_lesson", arguments: lessonInput() });
+    const missing = await openView(browserType, {
+      toolResult: { ...shown, _meta: { viewUUID: shown._meta.viewUUID } },
+      waitFor: ".notice",
+    });
+    try {
+      assert.equal(await missing.view.locator(".notice p").first().textContent(), "The lesson did not reach the app. Create it again.");
+      assert.ok(await missing.button("Create again").isVisible());
+    } finally {
+      await missing.browser.close();
+    }
+  });
+
+  test(`${browserName}: setup and lesson fit narrow and wide layouts in light and dark mode`, async () => {
     for (const [width, theme, mode] of [[320, "light", "inline"], [390, "dark", "inline"], [390, "dark", "fullscreen"], [768, "light", "inline"]]) {
-      const lesson = await openLesson(browserType, { width, theme, height: 900 });
+      const context = `${width}px ${theme} ${mode}`;
+      const measure = opened => opened.view.evaluate(() => {
+        const main = document.querySelector("main:not([hidden])");
+        const box = element => element.getBoundingClientRect();
+        return {
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          height: box(main).bottom,
+          primaryBottom: box(main.querySelector(".controls, .create")).bottom,
+          colorScheme: getComputedStyle(main).colorScheme,
+          targets: [...main.querySelectorAll("button:not(.word), select, input")].map(control => ({
+            name: control.getAttribute("aria-label") ?? control.textContent,
+            width: box(control).width,
+            height: box(control).height,
+          })),
+        };
+      });
+      const check = (layout, kind, primaryLimit) => {
+        assert.equal(layout.overflow, 0, `${context} ${kind}`);
+        assert.equal(layout.colorScheme, theme, `${context} ${kind}`);
+        for (const target of layout.targets) {
+          assert.ok(target.width >= 44 && target.height >= 44, `${context} ${kind}: ${target.name} ${target.width}×${target.height}`);
+        }
+        assert.ok(layout.primaryBottom <= primaryLimit, `${context} ${kind}: controls end at ${layout.primaryBottom}px`);
+      };
+
+      const setup = await openView(browserType, { tool: "open_listening_lesson", args: {}, width, theme, height: 900 });
+      try {
+        if (mode === "fullscreen") {
+          await setup.button("Open fullscreen").click();
+          await setup.button("Show in chat").waitFor();
+        }
+        await setup.button("Topic").click();
+        check(await measure(setup), "setup", 420);
+      } finally {
+        await setup.browser.close();
+      }
+
+      const lesson = await openView(browserType, { args: lessonInput({ source: "week" }), width, theme, height: 900 });
       try {
         if (mode === "fullscreen") {
           await lesson.button("Open fullscreen").click();
           await lesson.button("Show in chat").waitFor();
         }
-        // The tallest state: a completed sentence, translation, romaji and a word meaning.
+        // The tallest state: a completed sentence, translation, romaji, a word meaning and a source.
+        await lesson.button("Start").click();
         await lesson.button("Next").click();
         await lesson.button("Next").click();
         await lesson.button("Translation").click();
         await lesson.button("Romaji").click();
         await lesson.view.locator("button.word").first().click();
-        const layout = await lesson.view.evaluate(() => {
-          const box = element => element.getBoundingClientRect();
-          return {
-            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            height: box(document.querySelector("main")).bottom,
-            controlsBottom: box(document.querySelector(".controls")).bottom,
-            colorScheme: getComputedStyle(document.querySelector("main")).colorScheme,
-            targets: [...document.querySelectorAll("main button:not(.word)")].map(button => ({
-              name: button.getAttribute("aria-label") ?? button.textContent,
-              width: box(button).width,
-              height: box(button).height,
-            })),
-          };
-        });
-        const context = `${width}px ${theme} ${mode}`;
-        assert.equal(layout.overflow, 0, context);
-        assert.equal(layout.colorScheme, theme, context);
-        for (const target of layout.targets) {
-          assert.ok(target.width >= 44 && target.height >= 44, `${context}: ${target.name} ${target.width}×${target.height}`);
-        }
-        assert.ok(layout.controlsBottom <= 360, `${context}: controls end at ${layout.controlsBottom}px`);
-        assert.ok(layout.height <= 640, `${context}: lesson height ${layout.height}px`);
+        const layout = await measure(lesson);
+        check(layout, "lesson", 380);
+        assert.ok(layout.height <= 900, `${context}: lesson height ${layout.height}px`);
       } finally {
         await lesson.browser.close();
       }

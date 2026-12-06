@@ -1,66 +1,77 @@
-// Lesson structure and deterministic operations on established lesson content. The linguistic content itself
-// (segmentation, readings, romanization, translations and meanings) is authored data, not derived here.
+// Lesson structure and deterministic operations on established lesson content. The linguistic content (Japanese
+// text, segmentation, readings, romanization, translations and meanings) comes from the language model. The server
+// validates it and assigns identities. Nothing linguistic is derived here.
 
-/** Written Japanese text and, when it contains kanji, its contextual reading in hiragana. */
+/** Written Japanese text and, when it needs one, its contextual reading in hiragana. */
 export type Segment = readonly [text: string, reading?: string];
-
-/** Text in each support language, keyed by language code. */
-export type Localized = Readonly<Record<string, string>>;
 
 export type Word = {
   readonly id: string;
   readonly kind: "word";
+  readonly text: string;
+  /** Hiragana reading of the whole word. Absent when the word is written only in kana. */
+  readonly reading?: string;
+  /** The written form split so that each reading sits over the characters it belongs to. */
   readonly segments: readonly Segment[];
   readonly romaji: string;
-  readonly meaning: Localized;
+  /** Contextual meaning in the lesson's support language. */
+  readonly meaning: string;
 };
 
 export type Punctuation = {
   readonly id: string;
   readonly kind: "punctuation";
   readonly text: string;
-  readonly romaji: string;
+  readonly romaji?: string;
 };
 
 export type Token = Word | Punctuation;
 
 export type Phrase = {
   readonly id: string;
+  readonly text: string;
+  readonly translation: string;
   readonly tokens: readonly Token[];
-  readonly translation: Localized;
 };
 
 export type Sentence = {
   readonly id: string;
+  readonly text: string;
+  readonly translation: string;
   readonly phrases: readonly Phrase[];
-  readonly translation: Localized;
 };
 
+export type Source = {
+  readonly title: string;
+  readonly publisher: string;
+  readonly url: string;
+  /** Publication date, YYYY-MM-DD. */
+  readonly published: string;
+};
+
+export type ContentSource = "today" | "week" | "topic";
+
 export type Lesson = {
-  readonly id: string;
-  readonly title: Localized;
-  readonly supportLanguages: readonly string[];
+  readonly title: string;
+  readonly topic: string;
+  /** BCP 47 code of the support language used by every translation and meaning in the lesson. */
+  readonly supportLanguage: string;
+  readonly source: ContentSource;
+  /** The learner's local date when the lesson was requested, YYYY-MM-DD. */
+  readonly date: string;
+  readonly sources: readonly Source[];
   readonly sentences: readonly Sentence[];
 };
 
-export function tokenText(token: Token) {
-  return token.kind === "word" ? token.segments.map(([text]) => text).join("") : token.text;
-}
-
 export function wordReading(word: Word) {
-  return word.segments.map(([text, reading]) => reading ?? text).join("");
-}
-
-export function phraseText(phrase: Phrase) {
-  return phrase.tokens.map(tokenText).join("");
-}
-
-export function sentenceText(sentence: Sentence) {
-  return sentence.phrases.map(phraseText).join("");
+  return word.reading ?? word.text;
 }
 
 export function phraseRomaji(phrase: Phrase) {
-  return phrase.tokens.map(token => (token.kind === "word" ? " " : "") + token.romaji).join("").trim();
+  return phrase.tokens
+    .map(token => (token.kind === "word" ? " " + token.romaji : token.romaji ?? ""))
+    .join("")
+    .trim();
 }
 
 /** Number of phrase positions in the lesson. Positions are numbered from 0 in lesson order. */
@@ -88,12 +99,4 @@ export function completedSentenceIndex(lesson: Lesson, step: number) {
   const { sentenceIndex, phraseIndex, sentence } = locate(lesson, step);
   if (phraseIndex === sentence.phrases.length - 1) return sentenceIndex;
   return sentenceIndex > 0 ? sentenceIndex - 1 : undefined;
-}
-
-export const speechInstruction =
-  "Speak only this Japanese text, with natural Japanese pronunciation, clearly and at a calm pace for a language learner. Do not add an introduction, translation, confirmation or any other words: ";
-
-/** The follow-up message content that asks ChatGPT to speak Japanese text. */
-export function speechRequest(text: string) {
-  return [{ type: "text" as const, text: speechInstruction + text }];
 }

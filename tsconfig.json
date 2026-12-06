@@ -2,6 +2,7 @@
   "extends": "skybridge/tsconfig",
 
   "compilerOptions": {
+    "rewriteRelativeImportExtensions": true,
     "paths": {
       "@/*": ["./src/*"]
     }
