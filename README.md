@@ -11,7 +11,8 @@ The Phase 1 production endpoint is `https://japanese-listening-mcp-production.up
 | Check | Result |
 | --- | --- |
 | TypeScript build and local HTTP integration | Eight automated tests passed on Node.js 22.12.0. |
-| Official MCP Apps Basic Host | The reference quickstart and corrected card initialized in Chrome and WebKit with zero CSP violations observed. The original card stayed waiting for initialization. |
+| Railway production and MCP Inspector 2.18.0 | Deployment of `214cf12` succeeded. The public endpoint passed initialization, tool invocation, resource metadata and retrieval, and `/health` checks. |
+| Official MCP Apps Basic Host | The reference quickstart and corrected production card initialized and rendered in Chrome and WebKit with zero CSP violations observed. The original card stayed waiting for initialization. |
 | ChatGPT rendering | Safari reported “The app did not respond in time” for the original card. The corrected card still needs a visual check in ChatGPT. |
 | ChatGPT Live and native playback | Deferred to the dedicated voice experiment. |
 
