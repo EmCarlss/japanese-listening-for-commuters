@@ -8,7 +8,12 @@ export type Labels = {
   readonly repeat: string;
   readonly phrase: string;
   readonly sentence: string;
+  readonly extraSlow: string;
+  readonly listeningMode: string;
+  readonly phraseMode: string;
+  readonly sentenceMode: string;
   readonly translation: string;
+  readonly readTranslation: string;
   readonly furigana: string;
   readonly romaji: string;
   readonly completedSentence: string;
@@ -50,7 +55,12 @@ export const labels: Readonly<Record<string, Labels>> = {
     repeat: "Repeat",
     phrase: "Phrase",
     sentence: "Sentence",
+    extraSlow: "Extra slow",
+    listeningMode: "Listening mode",
+    phraseMode: "Phrase by phrase",
+    sentenceMode: "Sentence by sentence",
     translation: "Translation",
+    readTranslation: "Read translation",
     furigana: "Furigana",
     romaji: "Romaji",
     completedSentence: "Last complete sentence",
@@ -89,7 +99,12 @@ export const labels: Readonly<Record<string, Labels>> = {
     repeat: "Upprepa",
     phrase: "Fras",
     sentence: "Mening",
+    extraSlow: "Extra långsamt",
+    listeningMode: "Lyssningsläge",
+    phraseMode: "Frasvis",
+    sentenceMode: "Meningsvis",
     translation: "Översättning",
+    readTranslation: "Läs upp översättning",
     furigana: "Furigana",
     romaji: "Romaji",
     completedSentence: "Senaste hela meningen",

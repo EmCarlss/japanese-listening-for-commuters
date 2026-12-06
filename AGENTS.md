@@ -90,6 +90,10 @@ Listening comprehension is the primary pedagogical objective.
 
 Reading assistance and contextual translations support listening comprehension rather than replacing it.
 
+Listening involves active interpretation. A translation is never spoken or shown automatically after Japanese playback. The learner requests it explicitly, and written and spoken translations are separate controls.
+
+The learner can adapt how much Japanese each playback step presents, phrase by phrase or sentence by sentence, at any time during a lesson. Both modes use the same lesson content and position.
+
 The application must not become primarily a reading, vocabulary testing or pronunciation assessment application.
 
 ## 4.8 Silent interaction

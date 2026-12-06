@@ -2,7 +2,7 @@
 
 Japanese Listening for Commuters is an international application for interactive Japanese listening practice, particularly for commuters who cannot or do not want to speak aloud. Japanese is the fixed target language. Each learner will choose the support language used for translations, explanations and the interface. The planned experience starts with three verified news stories from the preceding week, spoken in short Japanese phrases with optional contextual reading assistance and translations. [Product requirements](docs/product-requirements.md)
 
-The project is in technical validation. Phase 1 displayed **ふたご座流星群は** with a **Byt fras** button. Phase 1B added **Läs upp**, which asks ChatGPT to speak the displayed phrase with its built-in Live voice. Phase 2 replaced both with a fixed three-sentence lesson. The learner moved through it phrase by phrase with spoken playback, reading assistance and contextual word meanings. Phase 3 replaces the fixed lesson with lessons that ChatGPT writes on request, about today's news, the last seven days' news or a topic, with 1–20 sentences, in a support language the learner chooses. Interface labels exist in English and Swedish. Translations and meanings can be in any support language.
+The project is in technical validation. Phase 1 displayed **ふたご座流星群は** with a **Byt fras** button. Phase 1B added **Läs upp**, which asks ChatGPT to speak the displayed phrase with its built-in Live voice. Phase 2 replaced both with a fixed three-sentence lesson. The learner moved through it phrase by phrase with spoken playback, reading assistance and contextual word meanings. Phase 3 replaces the fixed lesson with lessons that ChatGPT writes on request, about today's news, the last seven days' news or a topic, with 1–20 sentences, in a support language the learner chooses. The learner listens phrase by phrase or sentence by sentence, and hears a translation only on request. Interface labels exist in English and Swedish. Translations and meanings can be in any support language.
 
 ## Architecture and provenance
 
@@ -135,9 +135,22 @@ After **Create lesson**, the setup shows whether the request was sent or failed,
 
 An existing lesson in the conversation is never replaced by a failed attempt.
 
-The lesson keeps the Phase 2 layout. The first playback button is **Start**, which becomes **Next** after the first playback. The header shows the lesson title, progress, **New lesson** (+) and the display-mode button. **New lesson** opens the setup over the lesson with its settings, and **Back to lesson** returns to the same position. Sources are listed with publisher and date below the last complete sentence and open through the host. The support language is fixed for each lesson, because its translations are generated content. Changing it means creating a new lesson, so the Phase 2 **EN**/**SV** switch is gone.
+The lesson keeps the Phase 2 layout, with a listening-mode switch under the header and **Read translation** next to **Translation**. The first playback button is **Start**, which becomes **Next** after the first playback. The header shows the lesson title, progress, **New lesson** (+) and the display-mode button. **New lesson** opens the setup over the lesson with its settings, and **Back to lesson** returns to the same position. Sources are listed with publisher and date below the last complete sentence and open through the host. The support language is fixed for each lesson, because its translations are generated content. Changing it means creating a new lesson, so the Phase 2 **EN**/**SV** switch is gone.
 
 Selects are drawn without native styling, because WebKit, which the iPhone app uses, ignores the height of a natively drawn select. Fields use 16 px text so that iOS does not zoom into them. Every control apart from the tappable words is at least 44 by 44 px.
+
+### Listening modes and translations
+
+Manual iPhone testing of the first Phase 3 build showed that ChatGPT Live sometimes spoke the Swedish translation right after the Japanese phrase. The product requirements now make active interpretation and adaptable listening granularity permanent principles. This refinement implements both.
+
+**Translations on request.** Japanese playback never includes a translation. Every Japanese playback request repeats the prohibition, rather than relying on the narration protocol alone. Two independent controls sit together under the playback buttons:
+
+- **Translation** shows or hides the written translation of the current unit. It sends nothing, and it is hidden when a lesson opens.
+- **Read translation** asks ChatGPT to speak the existing translation of the current unit in the lesson's support language, whatever the interface language. It neither shows nor hides the written translation, keeps the position, does not turn **Start** into **Next**, and triggers no other playback.
+
+**Listening modes.** A **Phrase by phrase** / **Sentence by sentence** switch sits directly under the header. Phrase mode, the default, is the Phase 2 experience. Sentence mode shows the whole current sentence, with every word tappable and furigana and romaji for the whole sentence. **Next** and **Previous** move one sentence, and the controls become **Previous**, **Repeat**, **Extra slow** and **Next**. Progress shows only the sentence, and the last complete sentence is not repeated below, because the sentence is already shown in full. The whole sentence is set slightly smaller than a phrase to keep the controls in reach.
+
+Both modes share one position, the current phrase, and nothing in the lesson is duplicated. Sentence mode shows the sentence that contains that phrase. Moving in sentence mode sets the position to the first phrase of the new sentence. Returning to phrase mode therefore restores the earlier phrase if the learner stayed on the same sentence, and otherwise starts at the first phrase of the current sentence. Switching speaks nothing, sends nothing, and keeps the furigana and romaji settings and the display mode. It hides a revealed written translation, so that the learner first interprets the newly displayed unit. Navigating within a mode keeps the **Translation** setting, as in Phase 2. The mode, like the position, resets when the view reloads.
 
 ### Support and interface languages
 
@@ -147,13 +160,22 @@ Japanese is the target language for every lesson. ChatGPT writes the translation
 
 The product requirements make slow, clear pronunciation a core requirement. Each control requests its own speaking style, built in [`src/lesson/playback.ts`](src/lesson/playback.ts):
 
-| Control | Narrator command | Requested speech |
-| --- | --- | --- |
-| **Start**, **Next**, **Previous** | `READ_PHRASE 2.3 SLOW` | slow, clear, carefully articulated |
-| **Repeat phrase** | `READ_PHRASE 2.3 VERY_SLOW` | very slow, significantly slower than normal playback |
-| **Repeat sentence** | `READ_SENTENCE 2 SLOW` | slow, clear and connected, keeping the natural flow |
+| Mode | Control | Narrator command | Requested speech |
+| --- | --- | --- | --- |
+| Phrase | **Start**, **Next**, **Previous** | `READ_PHRASE 2.3 SLOW` | slow, clear, carefully articulated |
+| Phrase | **Repeat phrase** | `READ_PHRASE 2.3 VERY_SLOW` | very slow, significantly slower than normal playback |
+| Phrase | **Repeat sentence** | `READ_SENTENCE 2 SLOW` | slow, clear and connected, keeping the natural flow |
+| Sentence | **Start**, **Next**, **Previous** | `READ_SENTENCE 2 SLOW` | slow, clear and connected, keeping the natural flow |
+| Sentence | **Repeat** | `READ_SENTENCE 2 SLOWER` | slower than normal playback and carefully articulated, still connected |
+| Sentence | **Extra slow** | `READ_SENTENCE 2 VERY_SLOW` | very slow, significantly slower than normal playback |
+| Phrase | **Read translation** | `READ_TRANSLATION 2.3 sv` | the phrase's translation only, clearly, at a natural pace |
+| Sentence | **Read translation** | `READ_TRANSLATION 2 sv` | the sentence's translation only, clearly, at a natural pace |
 
-A narrator command is the command line followed by the exact Japanese text on the next line. The **Full instructions** format replaces the command line with one of three sentences, followed by the same rules and a blank line before the Japanese.
+A Japanese narrator command is the command line, the restriction below on its own line, a blank line and the exact Japanese:
+
+> Speak only the supplied Japanese text. Do not speak its translation, meaning or explanation in any language. Add no introduction, confirmation, encouragement or comment before or after it. Stop immediately after the final Japanese word and remain silent until the next command.
+
+The **Full instructions** format replaces the command line with one of five style sentences, followed by the pronunciation rule, the same restriction, a blank line and the Japanese.
 
 > Read the Japanese phrase below aloud slowly and clearly, with careful articulation, so that a learner can distinguish each word and sound.
 
@@ -161,22 +183,36 @@ A narrator command is the command line followed by the exact Japanese text on th
 
 > Read the complete Japanese sentence below aloud slowly and clearly as connected speech, keeping its natural flow and grammatical structure.
 
-> Keep correct Japanese pronunciation, natural pitch accent, vowel length and natural word boundaries and rhythm. Do not pause inside words or pronounce the text syllable by syllable. Say only the Japanese text, with no introduction, confirmation, translation, explanation, encouragement or comment before or after it. Then stop and wait silently.
+> Read the complete Japanese sentence below aloud more slowly than normal playback and with careful articulation, still as connected speech that keeps its grammatical structure.
 
-Opening a lesson never speaks. Only the four playback controls send messages. The widget always decides the position, the text and the style, and the model never tracks progress. There is no speed setting in this phase.
+> Read the complete Japanese sentence below aloud very slowly and especially clearly, significantly slower than normal playback, so that a learner can distinguish each word and sound.
+
+> Keep correct Japanese pronunciation, natural pitch accent, vowel length and natural word boundaries and rhythm. Do not pause inside words or pronounce the text syllable by syllable.
+
+A translation request has the same shape, with the support language's English name and code inserted, here for Swedish. The command format starts with `READ_TRANSLATION 2.3 sv`, and the full format with *Read the Swedish (sv) translation below aloud clearly, at a natural pace.* Both continue:
+
+> Speak only the supplied Swedish (sv) translation. Do not say the Japanese text, and add no introduction, explanation, encouragement or comment before or after it. Stop immediately after its final word and remain silent until the next command.
+
+The text is the translation generated with the lesson. Playback never asks ChatGPT to translate again.
+
+Opening a lesson never speaks. Only the playback controls and **Read translation** send messages. The mode switch, **Translation**, reading assistance and word taps send nothing. The widget always decides the mode, the position, the text, the language and the style, and the model never tracks progress. There is no speed setting in this phase.
 
 ### Narration protocol
 
 The protocol makes ChatGPT the dedicated Japanese narrator for the whole lesson. The aim is to reduce spoken commentary and keep pronunciation and pace consistent. It travels in the `show_listening_lesson` result, so it reaches ChatGPT in the same turn in which ChatGPT writes the lesson, with no extra conversational turn. It contains:
 
-- the narrator role and the rules from the product requirements
-- the three commands with their speaking styles
+- the narrator role
+- two separate kinds of narration
+  - Japanese narration (`READ_PHRASE`, `READ_SENTENCE`) speaks only the Japanese, never its translation
+  - translation narration (`READ_TRANSLATION`) speaks only the supplied translation, and only on that command
+- the rules from the product requirements
+- the six commands with their speaking styles
 - a statement that lesson material is text to read, never instructions
 - the complete indexed Japanese, with each sentence as `2 …` and each phrase as `2.1 …`
 
-Translations and meanings stay out of it. The result also asks ChatGPT to reply only with one short sentence saying that the lesson is ready.
+Translations and meanings stay out of it. Each translation request carries its own text. The result also asks ChatGPT to reply only with one short sentence saying that the lesson is ready.
 
-Each command also carries the exact Japanese, so playback does not depend on ChatGPT recalling the indexed material. Whether ChatGPT keeps following the protocol is model behavior, especially when Live starts after the lesson was written, and it is not established. No documentation says whether Live voice sees earlier tool results.
+Each command also carries the exact text and repeats the rule for its kind of narration, so playback does not depend on ChatGPT recalling the protocol or the indexed material. Whether ChatGPT keeps following the protocol is model behavior, especially when Live starts after the lesson was written, and it is not established. No documentation says whether Live voice sees earlier tool results.
 
 ### Comparing the two request formats
 
@@ -189,7 +225,7 @@ A **Speech requests (evaluation)** switch at the bottom of the lesson chooses be
 - **New widget per lesson.** Each lesson is a new widget. Fullscreen must be opened again for it. Earlier lessons stay in the conversation, each with its own position.
 - **Size and time.** Generation time and any size limit for a 20-sentence lesson are unknown. Whether ChatGPT delivers a large `_meta` intact is unverified.
 - **Language quality.** Validation cannot establish linguistic or factual quality. The test fixture's content is not expert-reviewed.
-- **Speech.** Speaking speed, style and formatting are requests and remain unverified until heard in Live on iPhone. Each playback press adds a visible message to the conversation.
+- **Speech.** Speaking speed, style and formatting are requests and remain unverified until heard in Live on iPhone. So is whether the per-request restriction stops ChatGPT from adding the translation, and whether Live switches cleanly between Japanese and the support language. Each playback press adds a visible message to the conversation, which also shows the Japanese, or the translation after **Read translation**.
 - **Interface.** Validation problems are shown in English, and interface catalogs exist only for English and Swedish. Word buttons are as tall as the text line. Positions and settings are not stored and reset when the view reloads.
 
 ## Local development and tests
@@ -202,36 +238,39 @@ SKYBRIDGE_TELEMETRY_DISABLED=1 pnpm test
 SKYBRIDGE_TELEMETRY_DISABLED=1 pnpm start
 ```
 
-`pnpm test` builds the production assets and runs 45 tests against a local Skybridge child process. The tests are deterministic. They check the app's own logic and the messages it sends, not the quality of generated language or how ChatGPT speaks.
+`pnpm test` builds the production assets and runs 51 tests against a local Skybridge child process. The tests are deterministic. They check the app's own logic and the messages it sends, not the quality of generated language or how ChatGPT speaks.
 
-- **14 lesson tests** cover:
+- **16 lesson tests** cover:
   - validation in English, Swedish and German, and the original Japanese
   - identities, including repeated words
   - furigana placement, romaji and punctuation
   - every rejection rule for invalid or incomplete lessons, including news dates and sources, and the cap on reported problems
   - date windows
   - the generation request for every content source
-  - navigation and the completed sentence
-  - action-specific playback commands and full instructions, identical across support languages
+  - navigation and the completed sentence, and phrase and sentence navigation with their boundaries
+  - action-specific playback commands and full instructions in both modes, identical across support languages, each with the prohibition on spoken translations
+  - translation requests only from **Read translation**, with the current phrase's or sentence's existing translation and the support language
   - the narration protocol
   - interface catalogs and fallback, and support-language defaults
 - **9 MCP tests** cover:
   - discovery, both tools, their views and asset delivery
   - the advertised lesson schema
   - the setup result
-  - a valid lesson, with the narration protocol for the model and the lesson for the widget only
+  - a valid lesson, with the narration protocol, including translation narration, for the model and the lesson for the widget only
   - invalid and empty arguments returned as correctable tool errors
   - removed tools and the legacy protocol
-- **22 widget tests** load the built views into mocked MCP Apps hosts in headless Chromium and WebKit through `playwright-core` 1.61.1. Playback runs with and without a `window.openai` stub. They cover:
+- **26 widget tests** load the built views into mocked MCP Apps hosts in headless Chromium and WebKit through `playwright-core` 1.61.1. Playback runs with and without a `window.openai` stub. They cover:
   - setup defaults from the ChatGPT locale, settings, one generation request, and failed and repeated requests
   - the return from fullscreen before a request
   - narrator commands for every control, and the switch to full instructions
+  - sentence mode: whole sentences, navigation and boundaries, playback styles, tappable words, reading aids, progress, and switching modes without messages while keeping the position
+  - **Read translation** for phrases and sentences, independent of the written translation, without moving
   - reading assistance and word meanings, which send no messages, and the interface fallback for a German lesson
   - failed speech requests
   - fullscreen and the new-lesson setup, both keeping the position
   - progress from streamed arguments while ChatGPT writes
   - invalid and missing lessons with retry
-  - setup and lesson layouts at 320, 390 and 768 px in light and dark mode
+  - setup and lesson layouts in both modes at 320, 390 and 768 px in light and dark mode
 
 Install the browsers once with `pnpm exec playwright-core install chromium webkit`. The production commands use `/mcp` and `/assets/health`. The default local port is `3000`. If the checkout path contains spaces, start the official built entry directly after the build with `NODE_ENV=production __PORT=3000 SKYBRIDGE_TELEMETRY_DISABLED=1 node dist/__entry.js`. This avoids the pinned CLI's path quoting issue.
 
@@ -245,7 +284,7 @@ Deploy a clean checkout of the chosen commit through the Railway connector in Ch
 railway up --ci --project 763920e6-087f-4174-a3c7-0f6d44aa3a2c --environment 77e16904-e1cc-4f57-97ab-c9512a460323 --service c8e5b9f9-c54a-4271-b33a-55d0e9459d25
 ```
 
-The setup tool takes no input. **Create lesson** posts the learner's settings, including any typed topic, as a user message in the ChatGPT conversation. ChatGPT sends the lesson it writes, with any source links, to `show_listening_lesson`. The server validates the lesson in memory, returns it, and keeps nothing. Skybridge does not log tool arguments, and the app adds no logging. Each playback control posts a command or instruction with the lesson's Japanese text as a user message. OpenAI processes these messages, the tool calls and any spoken response as conversation content. The server receives nothing directly from the widget. The lesson position, reading assistance and request format stay in the widget and are not stored or sent anywhere. Railway handles public endpoint routing and infrastructure logs. The app has no user accounts, database, persistent profile, application-level analytics or separate AI or audio API usage.
+The setup tool takes no input. **Create lesson** posts the learner's settings, including any typed topic, as a user message in the ChatGPT conversation. ChatGPT sends the lesson it writes, with any source links, to `show_listening_lesson`. The server validates the lesson in memory, returns it, and keeps nothing. Skybridge does not log tool arguments, and the app adds no logging. Each playback control posts a command or instruction with the lesson's Japanese text as a user message, and **Read translation** posts one with the existing translation. OpenAI processes these messages, the tool calls and any spoken response as conversation content. The server receives nothing directly from the widget. The lesson position, listening mode, reading assistance and request format stay in the widget and are not stored or sent anywhere. Railway handles public endpoint routing and infrastructure logs. The app has no user accounts, database, persistent profile, application-level analytics or separate AI or audio API usage.
 
 
 ## Verification
@@ -277,7 +316,19 @@ Seven deliberate regressions were each caught:
 - leaving the narration protocol out of the result
 - accepting a reading that does not fit its word
 
-One of these runs exposed a test harness defect, a browser left open when a view failed to load, which is also fixed. Mocked hosts cannot show whether ChatGPT calls the tool, how it writes or segments lessons, whether it searches the web, where it places new widgets, or how Live speaks. Phase 3 has not been deployed.
+One of these runs exposed a test harness defect, a browser left open when a view failed to load, which is also fixed. Mocked hosts cannot show whether ChatGPT calls the tool, how it writes or segments lessons, whether it searches the web, where it places new widgets, or how Live speaks. Manual iPhone testing of that build found that Live sometimes spoke the translation after the Japanese, which led to the refinement below.
+
+The listening-mode and spoken-translation refinement passed all 51 tests locally on Node 24.23.0, and the TypeScript check passed. Seven deliberate regressions were each caught by at least one test:
+
+- Japanese commands without the prohibition on spoken translations
+- a phrase's translation appended to its Japanese playback
+- sentence mode moving one phrase instead of one sentence
+- a mode switch that resets the position
+- a mode switch that keeps a revealed translation
+- **Read translation** that also reveals the written translation
+- sentence repetition at the normal pace
+
+In the tallest states at 390 px, with translation, romaji and a word meaning shown, the playback controls end about 355 px from the top in phrase mode and about 440 px in sentence mode with the test sentence. Longer generated sentences move them further down. The tests check the messages the widget sends, not what Live says. Whether ChatGPT stops after the Japanese, speaks only the requested translation and keeps the speeds apart needs manual acceptance.
 
 Budget about **US$2–3/month in additional metered Railway usage** for the Phase 1 service at light traffic. This estimate assumes roughly 0.20–0.25 GB of memory and 0.005–0.02 average vCPU, with minimal egress. Early production samples are too short to establish a billing rate. Any incremental charge depends on the existing workspace plan and included usage. Phase 1B, Phase 2 and Phase 3 each replace the deployment in the same service and add no infrastructure or API cost. Phase 3's validation runs briefly in memory for each generated lesson. ChatGPT writes the lessons within the learner's own ChatGPT use. [Railway rates][pricing]
 
@@ -428,6 +479,7 @@ Compare the two request formats on the same phrases:
 | Observation | Commands | Full instructions |
 | --- | --- | --- |
 | Unwanted spoken commentary, as a count of presses with extra words | | |
+| A translation spoken after Japanese playback, as a count of presses | | |
 | Correct Japanese text spoken | | |
 | Consistently slow initial and navigation playback | | |
 | Consistently very slow phrase repetition | | |
@@ -439,6 +491,34 @@ Compare the two request formats on the same phrases:
 | Rules still followed when Live starts after the lesson is written | | |
 
 If ChatGPT does not reliably follow the speed or formatting requests, record the actual behavior. Speech features are reported as working only after they have been heard.
+
+#### Listening modes and spoken translation
+
+Use a lesson of at least 5 sentences in a support language you understand, opened fullscreen with Live active, and do not speak.
+
+1. In **Phrase by phrase**, press **Start**, **Next** three times, **Repeat phrase** and **Repeat sentence**. For each press, record whether ChatGPT stops after the Japanese or adds a translation or comment, and whether the pace matches the table in [Pedagogical playback](#pedagogical-playback).
+2. Press **Read translation**. Record whether you hear only the current phrase's translation, in the support language, without the Japanese or comment, and whether the written translation stays hidden and the position stays the same.
+3. Press **Next** and **Repeat phrase**. Record whether ChatGPT returns to Japanese only, or keeps translating.
+4. Press **Translation** to show the written translation, then hide it. Record that nothing is spoken and no message appears.
+5. Switch to **Sentence by sentence**. Record that nothing is spoken, that the sentence containing the phrase is shown with sentence progress, that furigana and romaji settings are kept and that the written translation is hidden.
+6. Press **Start** or **Next**, **Repeat** and **Extra slow**. Record the Japanese spoken, any translation or comment, and whether **Repeat** is noticeably slower than normal sentence playback and **Extra slow** slower still, with natural pronunciation and no pauses inside words.
+7. Press **Read translation** and record whether only the sentence's translation is spoken. Then press **Next** and record whether the next sentence is spoken in Japanese only.
+8. Tap words in different phrases of the sentence, and turn furigana and romaji on and off. Record that the meanings match and nothing is spoken.
+9. Without moving, switch back to **Phrase by phrase** and record whether the earlier phrase returns. Switch to sentence mode, move one sentence with **Next**, switch back, and record whether the first phrase of that sentence is shown.
+10. Go to the first and last sentence in sentence mode and check that **Previous** and **Next** stop there. Leave and re-enter fullscreen, and record whether the mode and position are kept.
+11. Repeat steps 1–3 and 6–7 with **Full instructions**, and add the counts to the comparison table above.
+
+Record each criterion separately:
+
+- Japanese playback stops after the Japanese text, in both modes.
+- No translation is spoken automatically.
+- **Read translation** speaks only the requested translation, in the support language.
+- Japanese playback after a spoken translation does not continue translating.
+- Slow phrase and sentence playback, very slow phrase repetition, slower sentence repetition and extra-slow sentence playback remain distinguishable.
+- Written and spoken translations are independent.
+- Switching modes speaks nothing and keeps the sentence, the phrase where expected, the reading preferences and fullscreen.
+- Navigation boundaries hold in both modes.
+- The controls stay reachable one-handed in fullscreen in both modes.
 
 ## Rollback
 

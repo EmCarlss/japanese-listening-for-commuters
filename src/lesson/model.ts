@@ -67,11 +67,19 @@ export function wordReading(word: Word) {
   return word.reading ?? word.text;
 }
 
-export function phraseRomaji(phrase: Phrase) {
-  return phrase.tokens
+function romaji(tokens: readonly Token[]) {
+  return tokens
     .map(token => (token.kind === "word" ? " " + token.romaji : token.romaji ?? ""))
     .join("")
     .trim();
+}
+
+export function phraseRomaji(phrase: Phrase) {
+  return romaji(phrase.tokens);
+}
+
+export function sentenceRomaji(sentence: Sentence) {
+  return romaji(sentence.phrases.flatMap(phrase => phrase.tokens));
 }
 
 /** Number of phrase positions in the lesson. Positions are numbered from 0 in lesson order. */
@@ -89,6 +97,36 @@ export function locate(lesson: Lesson, step: number) {
     remaining -= sentence.phrases.length;
   }
   throw new RangeError(`Step ${step} is outside the lesson.`);
+}
+
+/**
+ * The unit the learner listens to at each step: one phrase, or one complete sentence. Both modes share one lesson
+ * position, the phrase step. In sentence mode the current sentence is the one that contains that phrase.
+ */
+export type ListeningMode = "phrase" | "sentence";
+export const listeningModes = ["phrase", "sentence"] as const satisfies readonly ListeningMode[];
+
+/** The step of a sentence's first phrase. */
+export function sentenceStart(lesson: Lesson, sentenceIndex: number) {
+  if (!Number.isInteger(sentenceIndex) || sentenceIndex < 0 || sentenceIndex >= lesson.sentences.length) {
+    throw new RangeError(`Sentence ${sentenceIndex} is outside the lesson.`);
+  }
+  return lesson.sentences.slice(0, sentenceIndex).reduce((count, sentence) => count + sentence.phrases.length, 0);
+}
+
+/**
+ * The step after moving one unit forward (1) or back (-1), or undefined at the lesson boundary. In phrase mode the
+ * unit is a phrase. In sentence mode it is a sentence, and the new step is that sentence's first phrase, so that
+ * returning to phrase mode starts there. Changing the mode itself never changes the step.
+ */
+export function adjacentStep(lesson: Lesson, step: number, mode: ListeningMode, direction: 1 | -1) {
+  const { sentenceIndex } = locate(lesson, step);
+  if (mode === "phrase") {
+    const target = step + direction;
+    return target >= 0 && target < stepCount(lesson) ? target : undefined;
+  }
+  const target = sentenceIndex + direction;
+  return target >= 0 && target < lesson.sentences.length ? sentenceStart(lesson, target) : undefined;
 }
 
 /**

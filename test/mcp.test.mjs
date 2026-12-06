@@ -177,6 +177,7 @@ test("a valid lesson is shown with the narration protocol, and only the widget r
   const text = shown.content[0].text;
   assert.match(text, /^The Japanese listening lesson "Geminiderna" passed validation and is open in the widget/u);
   assert.ok(text.includes("You are the dedicated Japanese narrator for this interactive listening lesson."));
+  assert.ok(text.includes("- READ_TRANSLATION <sentence>.<phrase> <language> or READ_TRANSLATION <sentence> <language>: "));
   assert.ok(text.includes(`\n1 ${golden.sentences[0]}\n1.1 ${golden.phrases[0]}\n`));
   assert.ok(text.endsWith(`\n3.3 ${golden.phrases[8]}`));
   assert.ok(!text.includes("meteorskur"), "translations stay out of the model-visible result");

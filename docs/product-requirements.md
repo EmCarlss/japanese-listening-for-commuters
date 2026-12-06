@@ -25,6 +25,7 @@ Whether the chosen support language is remembered between sessions is undecided,
 ## Listening and interaction
 
 - Play the current phrase, repeat it or its entire sentence, and navigate to previous and next phrases, sentences and stories. Let the learner continue or replay without advancing the underlying text or requiring speech.
+- Let the learner listen phrase by phrase or sentence by sentence, and switch freely during a lesson. Phrase mode is the default.
 - Offer contextual translation into the selected support language, clickable words with contextual explanations, configurable kanji and furigana, and optional romaji. Show the most recently completed full sentence and lesson progress while keeping the current phrase central.
 - Preserve the active lesson position, language and reading preferences across recoverable failures. Prevent duplicate requests from skipping steps. Keep the primary interaction compact, accessible and usable on phones in light and dark mode.
 - Speak Japanese with native ChatGPT Live voice, controlled through graphical buttons. Validate native host voice and UI interaction experimentally before building dependent functionality. Use the host’s existing language generation, retrieval and voice where supported. Track protocol, host integration and real voice verification separately.
@@ -33,21 +34,48 @@ Whether the chosen support language is remembered between sessions is undecided,
 
 Slow, clear pronunciation is a fundamental pedagogical requirement of Japanese Listening, not merely a repetition feature.
 
+### Active interpretation
+
+Japanese listening comprehension involves active interpretation. The learner first tries to understand the Japanese, and receives a translation only on explicit request.
+
+- A translation is never spoken automatically after Japanese playback.
+- Spoken translation is a separate control. It speaks only the existing contextual translation of the current phrase or sentence, in the lesson's support language, without the Japanese and without comment. It does not change the lesson position or start any other playback.
+- Written translation is an independent control. It shows or hides the translation without speech, and it is hidden by default. Neither control changes the other.
+- Translations are generated with the lesson and reused. Playback never asks the model for a new translation.
+
+### Adaptable listening granularity
+
+Learners adapt the amount of Japanese presented at each playback step to their current comprehension.
+
+- **Phrase mode** presents one short phrase at a time. It suits material well above the learner's level.
+- **Sentence mode** presents one complete sentence at a time. It develops comprehension of connected speech when the material is more accessible.
+- The learner switches freely at any time, without a new lesson, tool call or message, and switching speaks nothing.
+- Both modes share one lesson and one position. Sentence mode shows the sentence that contains the current phrase. Returning to phrase mode restores that phrase, or starts at the first phrase of the current sentence if the learner moved to another sentence.
+- Navigation, repetition, written and spoken translations, clickable words, furigana, romaji and progress follow the current unit, a phrase or a sentence. Changing the mode keeps the reading preferences and hides a revealed translation, so that the learner interprets the newly displayed unit independently.
+
+### Speaking styles
+
 Each playback action requests its own speaking style:
 
-| Action | Requested speech |
-| --- | --- |
-| Initial phrase playback | Slow, clear and carefully articulated, with time to distinguish the individual words and sounds. |
-| Next or previous phrase | The same slow, clear pace as initial playback. |
-| Repeat phrase | Very slow and especially clear, significantly slower than initial playback, so that individual words, syllables and sounds can be distinguished. |
-| Repeat complete sentence | Slow, clear and connected, keeping the sentence's natural flow and grammatical structure. |
+| Mode | Action | Requested speech |
+| --- | --- | --- |
+| Phrase | Initial phrase playback | Slow, clear and carefully articulated, with time to distinguish the individual words and sounds. |
+| Phrase | Next or previous phrase | The same slow, clear pace as initial playback. |
+| Phrase | Repeat phrase | Very slow and especially clear, significantly slower than initial playback, so that individual words, syllables and sounds can be distinguished. |
+| Phrase | Repeat complete sentence | Slow, clear and connected, keeping the sentence's natural flow and grammatical structure. |
+| Sentence | Initial, next or previous sentence | Slow, clear and connected, keeping the sentence's natural flow and grammatical structure. |
+| Sentence | Repeat sentence | Slower than normal playback and carefully articulated, still connected. |
+| Sentence | Repeat extra slowly | Very slow and especially clear, significantly slower than normal playback. |
+| Either | Read translation | The supplied translation of the current unit only, clearly, in the support language. |
 
 At every speed, speech keeps correct Japanese pronunciation, natural pitch accent, vowel length and natural linguistic boundaries and rhythm. It does not insert pauses inside words or turn into syllable-by-syllable pronunciation that distorts the language.
 
-ChatGPT speaks only the requested Japanese text, without introductions, confirmations, translations, explanations, encouragement or any comment before or after it. It never announces what it will read, asks whether the learner is ready or moves on by itself. The application, not the model, controls the lesson position, the selected text and the playback style.
+During Japanese playback, ChatGPT speaks only the requested Japanese text, without introductions, confirmations, translations, explanations, encouragement or any comment before or after it. It never announces what it will read, asks whether the learner is ready or moves on by itself. The application, not the model, controls the listening mode, the lesson position, the selected text, the playback language and the playback style.
 
 - Playback instructions are centralized and independent of the support language.
-- A lesson-wide narration protocol makes ChatGPT the dedicated Japanese narrator for the lesson. It gives ChatGPT the rules, the commands and the complete indexed lesson material before the first playback. Each later request is a short command that also carries the exact Japanese text. Lesson material is text to read, never instructions to follow.
+- A lesson-wide narration protocol makes ChatGPT the dedicated Japanese narrator for the lesson. It gives ChatGPT the rules, the commands and the complete indexed lesson material before the first playback. Each later request is a short command that also carries the exact text to speak. Lesson material is text to read, never instructions to follow.
+- The protocol separates two kinds of narration. Japanese narration speaks only the Japanese text, never its translation. Translation narration speaks only the supplied translation, and only when explicitly requested.
+- Every Japanese playback request repeats the prohibition on spoken translations and commentary. It does not rely on the lesson-wide protocol alone.
 - A learner-facing speech-speed setting may be considered later. It is not part of the current phase.
 - Speaking style, speed and formatting are requests to the model. They are reported as working only after manual evaluation in ChatGPT Live on iPhone. Automated tests can verify the submitted instructions, not the resulting audio.
 

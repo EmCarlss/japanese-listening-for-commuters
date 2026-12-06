@@ -10,6 +10,8 @@ import {
   Plus,
   Repeat,
   Repeat1,
+  Snail,
+  Volume2,
   X,
 } from "lucide-react";
 import { Fragment, type ReactNode, useRef, useState } from "react";
@@ -24,13 +26,18 @@ import {
 import { format, interfaceLanguage, labels } from "@/labels.js";
 import { defaultSupportLanguage, languageName, supportLanguageOptions } from "@/languages.js";
 import {
+  adjacentStep,
   completedSentenceIndex,
   type Lesson,
+  type ListeningMode,
+  listeningModes,
   locate,
   phraseRomaji,
   type Segment,
   type Sentence,
+  sentenceRomaji,
   stepCount,
+  type Token,
   wordReading,
 } from "@/lesson/model.js";
 import { type PlaybackAction, playbackFor, playbackRequest, type RequestFormat, requestFormats } from "@/lesson/playback.js";
@@ -298,7 +305,9 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
 }) {
   const sendFollowUpMessage = useSendFollowUpMessage();
   const openExternal = useOpenExternal();
+  // One lesson position, the phrase step, serves both listening modes.
   const [step, setStep] = useState(0);
+  const [mode, setMode] = useState<ListeningMode>("phrase");
   const [started, setStarted] = useState(false);
   const [shown, setShown] = useState({ translation: false, furigana: true, romaji: false });
   const [wordId, setWordId] = useState<string>();
@@ -309,24 +318,40 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
   const language = interfaceLanguage(lesson.supportLanguage, locale);
   const label = labels[language];
   const support = lesson.supportLanguage;
-  const lastStep = stepCount(lesson) - 1;
   const { sentenceIndex, phraseIndex, sentence, phrase } = locate(lesson, step);
-  const completed = completedSentenceIndex(lesson, step);
+  const sentenceMode = mode === "sentence";
+  const tokens: readonly Token[] = sentenceMode ? sentence.phrases.flatMap(item => item.tokens) : phrase.tokens;
+  const previousStep = adjacentStep(lesson, step, mode, -1);
+  const nextStep = adjacentStep(lesson, step, mode, 1);
+  const completed = sentenceMode ? undefined : completedSentenceIndex(lesson, step);
   const completedSentence = completed === undefined ? undefined : lesson.sentences[completed];
-  const word = phrase.tokens.find(token => token.kind === "word" && token.id === wordId);
+  const word = tokens.find(token => token.kind === "word" && token.id === wordId);
+  const progress = sentenceMode
+    ? (sentenceIndex + 1) / lesson.sentences.length
+    : (step + 1) / stepCount(lesson);
 
   function play(target: number, action: PlaybackAction) {
     if (target !== step) {
       setStep(target);
       setWordId(undefined);
     }
-    setStarted(true);
+    // A translation request is not playback of the lesson, so Start stays until the Japanese has been played.
+    if (action !== "translation") setStarted(true);
     const request = ++latestSpeech.current;
     setSpeechFailed(false);
     // Content blocks use the MCP Apps ui/message request in every host, including ChatGPT.
-    sendFollowUpMessage(playbackRequest(playbackFor(lesson, target, action), requestFormat)).catch(() => {
+    sendFollowUpMessage(playbackRequest(playbackFor(lesson, target, mode, action), requestFormat)).catch(() => {
       if (request === latestSpeech.current) setSpeechFailed(true);
     });
+  }
+
+  // Changing the mode changes only the displayed unit. It keeps the position and reading aids and speaks nothing,
+  // but hides a revealed translation, so that the learner first interprets the new unit.
+  function changeMode(next: ListeningMode) {
+    if (next === mode) return;
+    setMode(next);
+    setWordId(undefined);
+    setShown(current => ({ ...current, translation: false }));
   }
 
   return (
@@ -335,7 +360,9 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
       language={language}
       title={lesson.title}
       titleLanguage={support}
-      subtitle={`${label.sentence} ${sentenceIndex + 1}/${lesson.sentences.length} · ${label.phrase} ${phraseIndex + 1}/${sentence.phrases.length}`}
+      subtitle={sentenceMode
+        ? `${label.sentence} ${sentenceIndex + 1}/${lesson.sentences.length}`
+        : `${label.sentence} ${sentenceIndex + 1}/${lesson.sentences.length} · ${label.phrase} ${phraseIndex + 1}/${sentence.phrases.length}`}
       hidden={hidden}
       actions={(
         <button type="button" className="icon-button" aria-label={label.newLesson} title={label.newLesson} onClick={onNewLesson}>
@@ -343,13 +370,21 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
         </button>
       )}
     >
+      <div className="segmented modes" role="group" aria-label={label.listeningMode}>
+        {listeningModes.map(code => (
+          <button key={code} type="button" aria-pressed={code === mode} onClick={() => changeMode(code)}>
+            {code === "phrase" ? label.phraseMode : label.sentenceMode}
+          </button>
+        ))}
+      </div>
+
       <div className="progress-bar" aria-hidden="true">
-        <span style={{ inlineSize: `${((step + 1) / (lastStep + 1)) * 100}%` }} />
+        <span style={{ inlineSize: `${progress * 100}%` }} />
       </div>
 
       <section className="current">
-        <p className="phrase" lang="ja" aria-live="polite">
-          {phrase.tokens.map(token =>
+        <p className="phrase" data-unit={mode} lang="ja" aria-live="polite">
+          {tokens.map(token =>
             token.kind === "word"
               ? (
                 <button
@@ -364,8 +399,12 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
               )
               : <span key={token.id}>{token.text}</span>)}
         </p>
-        {shown.romaji && <p className="romaji" lang="ja-Latn">{phraseRomaji(phrase)}</p>}
-        {shown.translation && <p className="translation" lang={support} dir="auto">{phrase.translation}</p>}
+        {shown.romaji && (
+          <p className="romaji" lang="ja-Latn">{sentenceMode ? sentenceRomaji(sentence) : phraseRomaji(phrase)}</p>
+        )}
+        {shown.translation && (
+          <p className="translation" lang={support} dir="auto">{sentenceMode ? sentence.translation : phrase.translation}</p>
+        )}
         {word?.kind === "word" && (
           <div className="meaning">
             <p>
@@ -382,21 +421,48 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
       </section>
 
       <div className="controls">
-        <button type="button" className="control" disabled={step === 0} onClick={() => play(step - 1, "previous")}>
+        <button
+          type="button"
+          className="control"
+          disabled={previousStep === undefined}
+          onClick={() => previousStep !== undefined && play(previousStep, "previous")}
+        >
           <ChevronLeft aria-hidden />
           <span>{label.previous}</span>
         </button>
-        <button type="button" className="control" onClick={() => play(step, "repeat-phrase")}>
-          <Repeat1 aria-hidden />
-          <span><span className="sr-only">{label.repeat} </span>{label.phrase}</span>
-        </button>
-        <button type="button" className="control" onClick={() => play(step, "repeat-sentence")}>
-          <Repeat aria-hidden />
-          <span><span className="sr-only">{label.repeat} </span>{label.sentence}</span>
-        </button>
+        {sentenceMode
+          ? (
+            <>
+              <button type="button" className="control" onClick={() => play(step, "repeat")}>
+                <Repeat aria-hidden />
+                <span>{label.repeat}</span>
+              </button>
+              <button type="button" className="control" onClick={() => play(step, "repeat-very-slowly")}>
+                <Snail aria-hidden />
+                <span>{label.extraSlow}</span>
+              </button>
+            </>
+          )
+          : (
+            <>
+              <button type="button" className="control" onClick={() => play(step, "repeat")}>
+                <Repeat1 aria-hidden />
+                <span><span className="sr-only">{label.repeat} </span>{label.phrase}</span>
+              </button>
+              <button type="button" className="control" onClick={() => play(step, "repeat-sentence")}>
+                <Repeat aria-hidden />
+                <span><span className="sr-only">{label.repeat} </span>{label.sentence}</span>
+              </button>
+            </>
+          )}
         {started
           ? (
-            <button type="button" className="control primary" disabled={step === lastStep} onClick={() => play(step + 1, "next")}>
+            <button
+              type="button"
+              className="control primary"
+              disabled={nextStep === undefined}
+              onClick={() => nextStep !== undefined && play(nextStep, "next")}
+            >
               <ChevronRight aria-hidden />
               <span>{label.next}</span>
             </button>
@@ -411,7 +477,19 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
       {speechFailed && <p className="status" role="status">{label.speechFailed}</p>}
 
       <div className="toggles">
-        {(["translation", "furigana", "romaji"] as const).map(key => (
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={shown.translation}
+          onClick={() => setShown(current => ({ ...current, translation: !current.translation }))}
+        >
+          {label.translation}
+        </button>
+        <button type="button" className="chip speak" onClick={() => play(step, "translation")}>
+          <Volume2 aria-hidden />
+          {label.readTranslation}
+        </button>
+        {(["furigana", "romaji"] as const).map(key => (
           <button
             key={key}
             type="button"

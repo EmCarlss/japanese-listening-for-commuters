@@ -94,12 +94,18 @@
   background: var(--fill-strong);
 }
 
-.segmented.choices {
+.segmented.choices,
+.segmented.modes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.segmented.choices button {
+.segmented.modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.segmented.choices button,
+.segmented.modes button {
   padding-inline: 4px;
   font-size: 0.8125rem;
   line-height: 1.2;
@@ -166,6 +172,12 @@
 
 .phrase rt {
   font-size: 0.45em;
+}
+
+/* A whole sentence is longer than a phrase, so it is smaller to keep the controls in reach. */
+.phrase[data-unit="sentence"] {
+  font-size: 1.3125rem;
+  line-height: 2.2;
 }
 
 .romaji,
@@ -237,6 +249,18 @@
 .lesson .chip[aria-pressed="true"] {
   border-color: transparent;
   background: var(--fill-strong);
+}
+
+.lesson .chip.speak {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 12px;
+}
+
+.chip.speak svg {
+  inline-size: 16px;
+  block-size: 16px;
 }
 
 .completed {
