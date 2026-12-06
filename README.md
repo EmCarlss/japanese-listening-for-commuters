@@ -4,7 +4,7 @@ Japanese listening practice with graphical controls for commuters. Phase 1 displ
 
 ## Architecture and provenance
 
-This branch starts from the [Skybridge v2.1.2 onboarding control][reference] that rendered inline in the user's manual ChatGPT Safari test. Skybridge still builds and serves the assets, negotiates MCP, registers the UI resource and manages the iframe lifecycle and sizing. The original Japanese Listening deployment and three controls remain available for comparison. The earlier Japanese Listening timeout has no confirmed root cause.
+This branch starts from the [Skybridge v2.1.2 onboarding control][reference] that rendered inline in a manual ChatGPT Safari test. Skybridge still builds and serves the assets, negotiates MCP, registers the UI resource and manages the iframe lifecycle and sizing. The original Japanese Listening deployment and three controls remain available for comparison. The earlier Japanese Listening timeout has no confirmed root cause.
 
 The branch changes the two demo tools to `show_diagnostic_card` and `change_phrase`. It replaces the onboarding view, demo styles, artwork and credentialed onboarding eval with the diagnostic view, a small stylesheet and deterministic MCP tests. The button uses Skybridge's typed `useCallTool` hook and requests the desired phrase explicitly. It applies the server result and retains the current phrase after a failed request. The server stores neither the selected phrase nor user data.
 
@@ -28,6 +28,17 @@ The [Phase 1 Railway service][railway] runs on its own host at `https://japanese
 
 This diagnostic processes an optional interactive tool call containing a Boolean and returns one of two fixed strings. ChatGPT sees the tool call and result. Railway handles public endpoint routing and infrastructure logs. The app has no user accounts, database, persistent profile, application-level analytics or separate AI API usage.
 
+
+## Verification
+
+Railway deployed `74a08003f2251431809e54e31dd9e8ac96707fdc` on December 6, 2026. All six MCP tests passed locally and against the public service. The original implementation's 15 tests passed separately. MCP Inspector recognized `show_diagnostic_card` as the UI tool, linked it to `ui://views/ext-apps/diagnostic-card.html?v=00771bd7` with MIME type `text/html;profile=mcp-app`, and discovered `change_phrase` separately.
+
+The official Basic Host ran the production build in Chrome light mode at 1280 px and WebKit dark mode at 390 px. Both observed `ui/initialize`, `ui/notifications/initialized` and a size notification. Both displayed the original phrase, the alternate phrase fetched by the button, and the original phrase fetched by a second click. No CSP violation was observed. The local browser test also checked that a failed tool call kept the original phrase and allowed a retry.
+
+The browser runner's direct public asset requests encountered a networking error. The production Basic Host run forwarded the endpoint's MCP and asset responses while preserving the URLs, response bytes, and sandbox CSP. Independent HTTPS checks verified asset delivery. ChatGPT rendering, placement, and button behavior on Safari and iPhone still need manual verification. [Official Basic Host][basic-host]
+
+Budget about **US$2–3/month in additional metered Railway usage** for the Phase 1 service at light traffic. This estimate assumes roughly 0.20–0.25 GB of memory and 0.005–0.02 average vCPU, with minimal egress. Early production samples are too short to establish a billing rate. Any incremental charge depends on the existing workspace plan and included usage. [Railway rates][pricing]
+
 ## Manual ChatGPT acceptance
 
 1. In Safari, use the same ChatGPT account and workspace as the successful onboarding control. Open [ChatGPT Plugins][plugins], select **+** and choose **Add custom MCP server**.
@@ -47,3 +58,5 @@ MIT. [License](LICENSE)
 [railway]: https://railway.com/project/763920e6-087f-4174-a3c7-0f6d44aa3a2c/service/c8e5b9f9-c54a-4271-b33a-55d0e9459d25?environmentId=77e16904-e1cc-4f57-97ab-c9512a460323
 [plugins]: https://chatgpt.com/plugins
 [connection]: https://developers.openai.com/plugins/deploy/connect-chatgpt
+[basic-host]: https://github.com/modelcontextprotocol/ext-apps/tree/87bcdc8cb626d214917f7485595169d1540db61d/examples/basic-host
+[pricing]: https://docs.railway.com/pricing/plans
