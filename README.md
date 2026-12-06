@@ -26,7 +26,7 @@ The widget uses the Quickstart's explicit `ui/initialize` → `ui/notifications/
 
 The Quickstart rebuild and the official control had identical versions and integrity hashes for every runtime dependency, including `@modelcontextprotocol/sdk` 1.32.2 and `@modelcontextprotocol/ext-apps` 1.7.5. Both used the same stateless JSON transport. Both negotiated `2025-11-25` in `initialize` and returned HTTP 400 for valid `2026-07-28` requests. The earlier `214cf12` revision successfully handled modern discovery and resource retrieval when replayed locally, so the protocol error does not establish the cause of the earlier timeout.
 
-The endpoint now uses the split v2 SDK with the official request classifier, Node adapter, and `createMcpHandler` for modern traffic. `2026-07-28` uses per-request metadata and matching routing headers, with optional `server/discover` and no `initialize` or MCP session. Legacy requests keep the Quickstart's JSON response mode. Both routes use the same tool and resource registrations. The iframe bridge is separate from the server protocol, and the HTML remains unchanged. [MCP Streamable HTTP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) · [SDK migration guide](https://ts.sdk.modelcontextprotocol.io/v2/migration/support-2026-07-28)
+The endpoint now uses the split v2 SDK with the official request classifier, Node adapter, and `createMcpHandler` for modern traffic. `2026-07-28` uses per-request metadata and matching routing headers, with optional `server/discover` and no `initialize` or MCP session. The standalone GET stream is replaced by request-scoped responses and explicit subscriptions for change notifications. Legacy requests keep the Quickstart's JSON response mode. Both routes use the same tool and resource registrations. The iframe bridge is separate from the server protocol, and the HTML remains unchanged. [MCP Streamable HTTP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) · [SDK migration guide](https://ts.sdk.modelcontextprotocol.io/v2/migration/support-2026-07-28)
 
 The two control apps remain available in the separate [ChatGPT MCP App Controls project](https://railway.com/project/88ba2f57-322d-4b07-a56d-00ab92b20ba6). The previous revisions are available for comparison. Re-pinning to `1a5fcb8` restores the Quickstart rebuild and its legacy-only protocol support. Refresh the ChatGPT connection after changing the deployed revision.
 
@@ -59,7 +59,7 @@ inspector "$mcp_url" --protocol-era modern --method tools/call --tool-name show_
 
 The resource MIME type is `text/html;profile=mcp-app`. The official Basic Host can check iframe initialization and the button's `tools/call` round trip. ChatGPT acceptance requires the separate tests below. [Official Basic Host](https://github.com/modelcontextprotocol/ext-apps/tree/main/examples/basic-host)
 
-Manual Safari and iPhone acceptance remains pending for the dual-version endpoint.
+Production deployment `782b745` passed `/health`, discovery, resource retrieval, and tool invocation in both protocol eras. The direct `2026-07-28` tool call succeeded without a session. The `2025-11-25` handshake returned JSON. All 15 automated tests passed from a clean install. The deployed widget also initialized and toggled in Basic Host in Chrome and a narrow WebKit viewport. Manual Safari and iPhone acceptance remains pending.
 
 ## Railway and self-hosting
 
