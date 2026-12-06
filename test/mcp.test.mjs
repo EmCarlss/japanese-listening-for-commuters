@@ -9,8 +9,7 @@ const legacy = "2025-11-25";
 const mimeType = "text/html;profile=mcp-app";
 const clientInfo = { name: "japanese-listening-tests", version: "1.0.0" };
 const capabilities = { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [mimeType] } } };
-const initial = { phrase: "ふたご座流星群は", alternate: false };
-const alternate = { phrase: "ふたご座流星群です。", alternate: true };
+const opened = { lessonId: "geminids" };
 let origin = process.env.MCP_TEST_ORIGIN;
 let server;
 
@@ -85,16 +84,16 @@ test("the native production server is healthy and discoverable over modern MCP",
   assert.ok(discovery.capabilities.resources);
 });
 
-test("only the opener links to the registered, versioned and borderless widget", async () => {
+test("the read-only opener links to the registered, versioned and borderless widget", async () => {
   const { tools } = await result("tools/list");
   const { resources } = await result("resources/list");
-  assert.deepEqual(tools.map(tool => tool.name), ["show_diagnostic_card", "change_phrase"]);
-  assert.ok(tools.every(tool => tool.annotations.readOnlyHint));
-  const [opener, changer] = tools;
+  assert.deepEqual(tools.map(tool => tool.name), ["show_listening_lesson"]);
+  const [opener] = tools;
+  assert.ok(opener.annotations.readOnlyHint);
+  assert.deepEqual(opener._meta["openai/ui"], { entrypoints: [{ type: "global" }] });
   const uri = opener._meta.ui.resourceUri;
   assert.equal(opener._meta["ui/resourceUri"], uri);
-  assert.equal(changer._meta?.ui?.resourceUri, undefined);
-  assert.match(uri, /^ui:\/\/views\/ext-apps\/diagnostic-card\.html\?v=[0-9a-f]{8}$/u);
+  assert.match(uri, /^ui:\/\/views\/ext-apps\/listening-lesson\.html\?v=[0-9a-f]{8}$/u);
   assert.equal(resources.length, 1);
   assert.equal(resources[0].uri, uri);
   assert.equal(resources[0]._meta.ui.domain, origin);
@@ -131,23 +130,18 @@ test("the production HTML loads both Skybridge assets from its advertised HTTPS 
   }
 });
 
-test("the button requests a specific phrase and retries do not advance shared state", async () => {
-  const open = await result("tools/call", { name: "show_diagnostic_card", arguments: {} });
-  assert.deepEqual(open.structuredContent, initial);
-  assert.deepEqual(open.content, [{ type: "text", text: initial.phrase }]);
-
-  for (const expected of [alternate, alternate, initial]) {
-    const change = await result("tools/call", { name: "change_phrase", arguments: { alternate: expected.alternate } });
-    assert.equal(change.isError, false);
-    assert.deepEqual(change.structuredContent, expected);
-    assert.deepEqual(change.content, [{ type: "text", text: expected.phrase }]);
+test("opening the lesson is stateless and gives the model the speech guidance", async () => {
+  for (let call = 0; call < 2; call++) {
+    const open = await result("tools/call", { name: "show_listening_lesson", arguments: {} });
+    assert.equal(open.isError, false);
+    assert.deepEqual(open.structuredContent, opened);
+    assert.equal(open.content.length, 1);
+    assert.match(open.content[0].text, /say only that text in natural Japanese/u);
   }
-  const fresh = await result("tools/call", { name: "show_diagnostic_card", arguments: {} });
-  assert.deepEqual(fresh.structuredContent, initial);
 });
 
-test("the change tool rejects a non-boolean phrase selection", async () => {
-  const message = await rpc("tools/call", { name: "change_phrase", arguments: { alternate: "true" } });
+test("the removed Phase 1B tools are no longer callable", async () => {
+  const message = await rpc("tools/call", { name: "change_phrase", arguments: { alternate: true } });
   assert.ok(message.error || message.result?.isError);
   assert.equal(message.result?.structuredContent, undefined);
 });
@@ -155,6 +149,6 @@ test("the change tool rejects a non-boolean phrase selection", async () => {
 test("legacy initialization and tool calls use Skybridge's native SSE responses", async () => {
   const init = await result("initialize", { protocolVersion: legacy, capabilities, clientInfo }, legacy);
   assert.equal(init.protocolVersion, legacy);
-  const change = await result("tools/call", { name: "change_phrase", arguments: { alternate: true } }, legacy);
-  assert.deepEqual(change.structuredContent, alternate);
+  const open = await result("tools/call", { name: "show_listening_lesson", arguments: {} }, legacy);
+  assert.deepEqual(open.structuredContent, opened);
 });

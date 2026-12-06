@@ -1,66 +1,44 @@
 import { Skybridge } from "skybridge/server";
-import { z } from "zod";
 
-const initialPhrase = "ふたご座流星群は";
-const alternatePhrase = "ふたご座流星群です。";
+const lessonId = "geminids";
 
-function phraseResult(alternate: boolean) {
-  const phrase = alternate ? alternatePhrase : initialPhrase;
-  return {
-    structuredContent: { phrase, alternate },
-    content: [{ type: "text" as const, text: phrase }],
-    isError: false,
-  };
-}
+// Shown to the model with the tool result. Speech formatting remains model behavior and is not guaranteed.
+const guidance =
+  "The learner's Japanese listening lesson is open in the widget, and the learner controls it with its buttons. " +
+  "When a message asks you to speak Japanese text, say only that text in natural Japanese, clearly and at a calm " +
+  "pace, with nothing before or after it.";
 
 export const app = new Skybridge({
   name: "japanese-listening-for-commuters",
-  version: "0.1.0",
+  version: "0.2.0",
   handler: (server) =>
-    server
-      .registerTool(
-        {
-          name: "show_diagnostic_card",
-          description: "Open the Japanese listening widget with its first phrase.",
-          annotations: {
-            title: "Show Japanese practice phrase",
-            readOnlyHint: true,
-            destructiveHint: false,
-            openWorldHint: false,
-          },
-          _meta: {
-            "openai/toolInvocation/invoking": "Opening the Japanese phrase…",
-            "openai/toolInvocation/invoked": "Japanese phrase ready.",
-          },
-          view: {
-            component: "diagnostic-card",
-            description: "Japanese practice phrase with a button to change it.",
-            prefersBorder: false,
-          },
-          openai: { entrypoints: [{ type: "global" }] },
+    server.registerTool(
+      {
+        name: "show_listening_lesson",
+        description: "Open the interactive Japanese listening lesson, a fixed example lesson about the Geminid meteor shower.",
+        annotations: {
+          title: "Show Japanese listening lesson",
+          readOnlyHint: true,
+          destructiveHint: false,
+          openWorldHint: false,
         },
-        async () => phraseResult(false),
-      )
-      .registerTool(
-        {
-          name: "change_phrase",
-          description: "Return the requested practice phrase for the widget's Byt fras button.",
-          inputSchema: {
-            alternate: z.boolean().describe("Whether to return the alternate phrase."),
-          },
-          annotations: {
-            title: "Change Japanese practice phrase",
-            readOnlyHint: true,
-            destructiveHint: false,
-            openWorldHint: false,
-          },
-          _meta: {
-            "openai/toolInvocation/invoking": "Changing the Japanese phrase…",
-            "openai/toolInvocation/invoked": "Japanese phrase changed.",
-          },
+        _meta: {
+          "openai/toolInvocation/invoking": "Opening the Japanese lesson…",
+          "openai/toolInvocation/invoked": "Japanese lesson ready.",
         },
-        async ({ alternate }) => phraseResult(alternate),
-      ),
+        view: {
+          component: "listening-lesson",
+          description: "Japanese listening lesson with spoken phrase navigation, repetition and reading assistance.",
+          prefersBorder: false,
+        },
+        openai: { entrypoints: [{ type: "global" }] },
+      },
+      async () => ({
+        structuredContent: { lessonId },
+        content: [{ type: "text" as const, text: guidance }],
+        isError: false,
+      }),
+    ),
 });
 
 export type AppType = typeof app;

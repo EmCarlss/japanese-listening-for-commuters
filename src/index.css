@@ -1,59 +1,238 @@
 @import "tailwindcss";
 
-.phrase-card {
+.lesson {
+  --fill: color-mix(in srgb, currentColor 8%, transparent);
+  --fill-strong: color-mix(in srgb, currentColor 16%, transparent);
+  display: grid;
+  gap: 10px;
+  padding: 4px 2px;
   color-scheme: light;
   color: var(--color-text-primary, CanvasText);
   font: 1rem/1.5 var(--font-sans, system-ui, sans-serif);
-  padding: 2px;
 }
 
-.phrase-card[data-theme="dark"] {
+.lesson[data-theme="dark"] {
   color-scheme: dark;
 }
 
-.phrase-row {
+.lesson[data-mode="fullscreen"],
+.lesson[data-mode="pip"] {
+  max-inline-size: 36rem;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+.lesson button {
+  min-block-size: 44px;
+  border-radius: var(--border-radius-full, 999px);
+  font-size: 0.875rem;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.lesson button:disabled {
+  opacity: 0.35;
+}
+
+.lesson button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.lesson-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-
-.phrase-row p {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-  font-size: 1.125rem;
-}
-
-.phrase-actions {
-  display: flex;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
-.phrase-row button {
-  min-block-size: 44px;
-  padding-inline: 14px;
+.progress-text {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.segmented {
+  display: flex;
+  padding: 2px;
   border-radius: var(--border-radius-full, 999px);
-  background: color-mix(in srgb, currentColor 8%, transparent);
-  font-size: 0.875rem;
+  background: var(--fill);
+}
+
+.segmented button {
+  min-inline-size: 44px;
+  padding-inline: 8px;
+  font-size: 0.75rem;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--fill-strong);
+}
+
+.lesson .icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: 44px;
+}
+
+.icon-button svg,
+.control svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.progress-bar {
+  block-size: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--fill);
+}
+
+.progress-bar span {
+  display: block;
+  block-size: 100%;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.current {
+  display: grid;
+  gap: 4px;
+}
+
+.phrase {
+  font-size: 1.625rem;
+  line-height: 2.1;
+  overflow-wrap: anywhere;
+}
+
+.lesson .word {
+  min-block-size: 0;
+  padding: 0 1px;
+  border-radius: 6px;
+  font: inherit;
+  text-decoration: underline dotted color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.3em;
+}
+
+.lesson .word[aria-pressed="true"] {
+  background: var(--fill-strong);
+}
+
+.lesson ruby {
+  ruby-align: center;
+}
+
+.lesson rt {
+  opacity: 0.8;
+}
+
+.phrase rt {
+  font-size: 0.45em;
+}
+
+.romaji,
+.translation,
+.meaning {
+  font-size: 0.9375rem;
+}
+
+.romaji {
+  opacity: 0.8;
+}
+
+.meaning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 12px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.meaning p {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.meaning-romaji {
+  opacity: 0.75;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.lesson .control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-block-size: 56px;
+  padding: 4px 2px;
+  border-radius: 16px;
+  background: var(--fill);
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.lesson .control.primary {
+  background: var(--color-text-primary, CanvasText);
+  color: var(--color-background-primary, Canvas);
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lesson .chip {
+  padding-inline: 14px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  font-size: 0.8125rem;
+}
+
+.lesson .chip[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--fill-strong);
+}
+
+.completed {
+  display: grid;
+  gap: 2px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 1rem;
+  line-height: 1.9;
+}
+
+.completed h2 {
+  font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1.5;
+  opacity: 0.7;
 }
 
-.phrase-row button:hover:not(:disabled) {
-  background: color-mix(in srgb, currentColor 14%, transparent);
+.completed rt {
+  font-size: 0.5em;
 }
 
-.phrase-row button:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
+.completed .translation {
+  line-height: 1.5;
 }
 
-.phrase-row button:disabled {
-  opacity: 0.65;
-}
-
-.phrase-error {
-  margin-block-start: 4px;
+.status {
   font-size: 0.875rem;
 }
