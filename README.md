@@ -6,11 +6,13 @@ An open-source listening practice project for commuters. The planned weekly less
 
 The server exposes one read-only tool, `show_diagnostic_card`, whose static card contains **ふたご座流星群は**. The card has no JavaScript and needs no external assets. Lessons, host messaging, and audio belong to later phases.
 
+The Phase 1 diagnostic is live at `https://japanese-listening-mcp-production.up.railway.app/mcp`. Railway production is pinned to source commit `be40dd8`.
+
 | Check | Result |
 | --- | --- |
 | TypeScript build and local HTTP integration | Seven automated tests passed on Node.js 22.12.0. |
-| MCP Inspector 2.18.0 | Tool and resource discovery, tool call, UI metadata probe, and HTML retrieval passed. |
-| Deployment settings | The public bind, configured hostname, and Railway health check were exercised locally. Public HTTPS reachability is pending deployment. |
+| MCP Inspector 2.18.0 | Initialization, tool and resource discovery, tool call, UI metadata probe, and HTML retrieval passed against the public endpoint. |
+| Railway production | Deployment succeeded with one service. Public HTTPS `/health` returned HTTP 200 and `ok` on December 6, 2026. |
 | ChatGPT rendering | Pending a visual check in ChatGPT. Phase 2 starts after the actual card is visible. |
 | ChatGPT Live and native playback | Deferred to the dedicated voice experiment. |
 
@@ -59,11 +61,11 @@ To self-host elsewhere, build with `npm ci` and `npm run build`. On the runtime 
 
 ## Verify the card in ChatGPT
 
-1. On the web, open **ChatGPT Plugins**, select **+** and **Add custom MCP server**. Name the connection `Japanese Listening for Commuters`, enter `https://<domain>/mcp`, and select **No authentication**. Create and install the plugin in a workspace that allows custom MCP servers. [OpenAI connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
+1. On the web, open **ChatGPT Plugins**, select **+** and **Add custom MCP server**. Name the connection `Japanese Listening for Commuters`, enter `https://japanese-listening-mcp-production.up.railway.app/mcp`, and select **No authentication**. Create and install the plugin in a workspace that allows custom MCP servers. [OpenAI connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
 2. Open a new chat, type `@`, select the installed plugin, and send `Use Japanese Listening for Commuters to show the Japanese diagnostic card.`
 3. Confirm that ChatGPT calls `show_diagnostic_card`. The visual pass condition is a distinct app card in the conversation showing exactly `ふたご座流星群は`. A phrase in a plain chat reply or in tool output does not satisfy this condition.
 4. Record the date, platform, browser or app version, and whether the card appeared. Test Safari on macOS and repeat on iOS if the installed plugin is available there. Record an unavailable plugin separately from a blank or missing card after a successful tool call.
-5. If the card is absent, recheck the deployed resource in Inspector. If you have updated the server metadata, refresh the plugin connection and retry in a new chat. Record any visible host error and whether the tool call succeeded. Keep Phase 1 open until the visual pass condition is observed.
+5. If the card is absent, recheck the deployed resource in Inspector. If you have updated the server metadata, refresh the plugin connection and retry in a new chat. Record any visible host error and whether the tool call succeeded. If the tool succeeds and the card still fails to render, compare with the official quickstart in the same ChatGPT client and workspace. Keep its MCP Apps initialization bridge intact and use the same test phrase. Keep Phase 1 open until the visual pass condition is observed.
 
 ## Architecture and dependencies
 
