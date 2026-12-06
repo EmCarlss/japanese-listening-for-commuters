@@ -3,8 +3,7 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { request } from "node:http";
 import { after, before, test } from "node:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHttpServer } from "../src/server.ts";
 
 const toolName = "show_diagnostic_card";
@@ -12,10 +11,13 @@ const resourceUri = "ui://japanese-listening/diagnostic-v3.html";
 const mimeType = "text/html;profile=mcp-app";
 const phrase = "ふたご座流星群は";
 const alternatePhrase = "ふたご座流星群です。";
+const modernVersion = "2026-07-28";
+const appCapabilities = { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [mimeType] } } };
 const publicHostname = "diagnostic.example";
 const server = createHttpServer(publicHostname);
 const client = new Client({ name: "diagnostic-tests", version: "1.0.0" }, {
-  capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [mimeType] } } },
+  capabilities: appCapabilities,
+  versionNegotiation: { mode: "legacy" },
 });
 let baseUrl;
 
@@ -106,18 +108,90 @@ test("the two prior card URIs are no longer registered", async () => {
 });
 
 test("initialization follows the Quickstart's stateless JSON response mode", async () => {
-  const response = await fetch(new URL("/mcp", baseUrl), {
-    method: "POST",
-    headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0", id: 1, method: "initialize",
-      params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } },
-    }),
+  for (const [offered, expected] of [
+    ["2025-11-25", "2025-11-25"],
+    ["2025-06-18", "2025-06-18"],
+    [modernVersion, "2025-11-25"],
+  ]) {
+    const response = await postMcp("initialize", {
+      protocolVersion: offered, capabilities: {}, clientInfo: { name: "test", version: "1" },
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /^application\/json/u);
+    assert.equal(response.headers.get("mcp-session-id"), null);
+    assert.equal((await response.json()).result.protocolVersion, expected);
+  }
+});
+
+test("the 2026-07-28 SDK client discovers, reads and calls the widget without falling back", async (t) => {
+  const modern = new Client({ name: "modern-diagnostic-test", version: "1.0.0" }, {
+    capabilities: appCapabilities,
+    versionNegotiation: { mode: { pin: modernVersion } },
   });
+  t.after(() => modern.close());
+  await modern.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseUrl)));
+
+  assert.equal(modern.getProtocolEra(), "modern");
+  assert.ok(modern.getServerCapabilities().tools);
+  const { tools } = await modern.listTools();
+  assert.equal(tools[0]._meta.ui.resourceUri, resourceUri);
+  const { resources } = await modern.listResources();
+  assert.equal(resources[0].mimeType, mimeType);
+  const { contents } = await modern.readResource({ uri: resourceUri });
+  assert.equal(contents[0]._meta.ui.prefersBorder, false);
+  assert.equal(contents[0].text, await readFile(new URL("../public/japanese-widget.html", import.meta.url), "utf8"));
+  const result = await modern.callTool({ name: toolName, arguments: { alternate: true } });
+  assert.deepEqual(result.structuredContent, { phrase: alternatePhrase, alternate: true });
+});
+
+test("a valid 2026-07-28 tool request needs no prior discovery or session", async () => {
+  const response = await postMcp("tools/call", {
+    name: toolName, arguments: {}, _meta: modernEnvelope(),
+  }, {
+    "MCP-Protocol-Version": modernVersion,
+    "Mcp-Method": "tools/call",
+    "Mcp-Name": toolName,
+  });
+
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type"), /^application\/json/u);
   assert.equal(response.headers.get("mcp-session-id"), null);
-  assert.equal((await response.json()).result.protocolVersion, "2025-11-25");
+  const { result } = await response.json();
+  assert.deepEqual(result.structuredContent, { phrase, alternate: false });
+});
+
+test("2026-07-28 validation rejects missing metadata and mismatched transport headers", async () => {
+  const versionHeader = { "MCP-Protocol-Version": modernVersion };
+  const headerOnly = await postMcp("tools/list", {}, versionHeader);
+  assert.equal(headerOnly.status, 400);
+  assert.equal((await headerOnly.json()).error.code, -32602);
+
+  const mismatchedVersion = await postMcp("tools/list", { _meta: modernEnvelope() }, {
+    "MCP-Protocol-Version": "2025-11-25", "Mcp-Method": "tools/list",
+  });
+  assert.equal(mismatchedVersion.status, 400);
+  assert.equal((await mismatchedVersion.json()).error.code, -32020);
+
+  const wrongName = await postMcp("resources/read", {
+    uri: resourceUri, _meta: modernEnvelope(),
+  }, { ...versionHeader, "Mcp-Method": "resources/read", "Mcp-Name": "ui://wrong/resource.html" });
+  assert.equal(wrongName.status, 400);
+  assert.equal((await wrongName.json()).error.code, -32020);
+});
+
+test("unsupported modern versions return the supported version without executing the tool", async () => {
+  const futureVersion = "2099-01-01";
+  const response = await postMcp("tools/call", {
+    name: toolName, arguments: {}, _meta: modernEnvelope(futureVersion),
+  }, {
+    "MCP-Protocol-Version": futureVersion,
+    "Mcp-Method": "tools/call",
+    "Mcp-Name": toolName,
+  });
+  assert.equal(response.status, 400);
+  const { error } = await response.json();
+  assert.equal(error.code, -32022);
+  assert.equal(error.data.requested, futureVersion);
+  assert.ok(error.data.supported.includes(modernVersion));
 });
 
 test("the health check is reachable and unrelated routes return 404", async () => {
@@ -136,6 +210,34 @@ test("MCP rejects an untrusted Origin and accepts the configured public hostname
   assert.equal(await mcpPreflightStatus(url, publicHostname), 204);
   assert.equal(await mcpPreflightStatus(url, "untrusted.example"), 403);
 });
+
+test("MCP preflight allows the required modern request headers", async () => {
+  const response = await fetch(new URL("/mcp", baseUrl), {
+    method: "OPTIONS", headers: { Origin: "https://chatgpt.com" },
+  });
+  assert.equal(response.status, 204);
+  const allowed = response.headers.get("access-control-allow-headers").split(/,\s*/u);
+  for (const header of ["mcp-protocol-version", "mcp-method", "mcp-name"]) {
+    assert.ok(allowed.includes(header));
+  }
+});
+
+function modernEnvelope(version = modernVersion) {
+  return {
+    "io.modelcontextprotocol/protocolVersion": version,
+    "io.modelcontextprotocol/clientInfo": { name: "wire-test", version: "1.0.0" },
+    "io.modelcontextprotocol/clientCapabilities": appCapabilities,
+  };
+}
+
+function postMcp(method, params, headers = {}) {
+  return fetch(new URL("/mcp", baseUrl), {
+    method: "POST",
+    headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    signal: AbortSignal.timeout(5000),
+  });
+}
 
 function mcpPreflightStatus(url, host) {
   return new Promise((resolve, reject) => {

@@ -5,8 +5,13 @@ import {
   registerAppTool,
   RESOURCE_MIME_TYPE,
 } from "@modelcontextprotocol/ext-apps/server";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import {
+  createMcpHandler,
+  isLegacyRequest,
+  McpServer,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 const mcpPath = "/mcp";
@@ -37,7 +42,7 @@ function createMcpServer() {
     title: "Show Japanese practice phrase",
     description: "Open the Japanese listening widget with its first phrase, or return the alternate phrase when requested.",
     inputSchema: z.strictObject({ alternate: z.boolean().optional() }),
-    outputSchema: { phrase: z.string(), alternate: z.boolean() },
+    outputSchema: z.object({ phrase: z.string(), alternate: z.boolean() }),
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     _meta: { ui: { resourceUri } },
   }, async ({ alternate = false }) => {
@@ -64,6 +69,28 @@ export function createHttpServer(publicHostname?: string) {
   const allowedHosts = new Set(localHostnames);
   if (publicHostname) allowedHosts.add(publicHostname);
   const allowedOrigins = new Set([...localHostnames, "chatgpt.com"]);
+  const reportError = (error: Error) => console.error(`MCP request failed (${error.name}).`);
+  const modern = createMcpHandler(createMcpServer, { legacy: "reject", onerror: reportError });
+  const handleMcp = toNodeHandler({
+    async fetch(request) {
+      // Route the Quickstart's legacy JSON exchanges using the SDK's era classifier.
+      if (request.method !== "POST" || !await isLegacyRequest(request)) {
+        return modern.fetch(request);
+      }
+
+      const server = createMcpServer();
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      try {
+        await server.connect(transport);
+        return await transport.handleRequest(request);
+      } finally {
+        await server.close();
+      }
+    },
+  }, { onerror: reportError });
 
   return createServer(async (req, res) => {
     const path = req.url?.split("?", 1)[0];
@@ -89,7 +116,7 @@ export function createHttpServer(publicHostname?: string) {
       res.writeHead(204, {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
-        "Access-Control-Allow-Headers": "content-type, mcp-session-id, mcp-protocol-version",
+        "Access-Control-Allow-Headers": "content-type, mcp-session-id, mcp-protocol-version, mcp-method, mcp-name",
         "Access-Control-Expose-Headers": "Mcp-Session-Id",
       }).end();
       return;
@@ -103,23 +130,6 @@ export function createHttpServer(publicHostname?: string) {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id");
 
-    const server = createMcpServer();
-    const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
-    });
-
-    res.on("close", () => {
-      void transport.close();
-      void server.close();
-    });
-
-    try {
-      await server.connect(transport);
-      await transport.handleRequest(req, res);
-    } catch (error) {
-      console.error(`MCP request failed (${error instanceof Error ? error.name : "unknown error"}).`);
-      if (!res.headersSent) res.writeHead(500).end("Internal server error");
-    }
+    await handleMcp(req, res);
   });
 }

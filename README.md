@@ -14,14 +14,21 @@ The widget requests inline mode and sets `_meta.ui.prefersBorder: false` on the 
 | --- | --- |
 | `be40dd8` · `phase-1-static-card-baseline` | The static HTML had no iframe handshake. Safari timed out after the tool call. |
 | `214cf12` · `phase-1-sdk-bridge-baseline` | The Vite-bundled `App.connect()` initialized in the official Basic Host. ChatGPT still timed out in Safari and the iPhone app. The server used the split v2 SDK and its HTTP adapter. |
+| `1a5fcb8` · Quickstart rebuild | The inline widget initialized in Basic Host. ChatGPT reported that `2026-07-28` was unsupported. The rebuild shared the official control's monolithic SDK and legacy HTTP transport. |
 | Verified OpenAI Quickstart control | The unmodified Todo sample rendered inline and its Add button worked in the user's Safari test. It uses a single HTML file with the explicit `postMessage` lifecycle, the monolithic TypeScript SDK, and stateless Streamable HTTP with JSON responses. |
 | Verified compatibility control | The Japanese phrase and button rendered in the Safari side panel. The phrase matched the alternate value. Widget state persistence remains unverified. |
 
 The missing handshake explains why the static revision could not initialize in the official Basic Host. The exact cause of the later ChatGPT timeout remains unverified. The successful controls are evidence that Safari and the Railway-hosted custom app setup can render an app in the user's environment.
 
-This revision adopts the Quickstart's pinned SDK versions, resource helpers, stateless JSON transport, and explicit `ui/initialize` → `ui/notifications/initialized` lifecycle. It replaces Todo state with two fixed read-only results and renders the selected result from `structuredContent`. The existing `/health` endpoint and MCP Host and Origin checks remain in use. The single HTML file has inline JavaScript and CSS, with no widget build step or external assets. [OpenAI Quickstart](https://developers.openai.com/plugins/build/app-quickstart)
+The widget uses the Quickstart's explicit `ui/initialize` → `ui/notifications/initialized` lifecycle. It renders two fixed read-only results from `structuredContent`. The single HTML file has inline JavaScript and CSS, with no widget build step or external assets. [OpenAI Quickstart](https://developers.openai.com/plugins/build/app-quickstart)
 
-The two control apps remain available in the separate [ChatGPT MCP App Controls project](https://railway.com/project/88ba2f57-322d-4b07-a56d-00ab92b20ba6). To roll back Japanese Listening, redeploy the existing service with its source pinned to `phase-1-sdk-bridge-baseline` (`214cf129f80177a527f3ea58624bec250d6e8d93`). The same Railway build, start, health check, and environment settings support that revision. Refresh the ChatGPT connection after a rollback.
+### MCP protocol compatibility
+
+The Quickstart rebuild and the official control had identical versions and integrity hashes for every runtime dependency, including `@modelcontextprotocol/sdk` 1.32.2 and `@modelcontextprotocol/ext-apps` 1.7.5. Both used the same stateless JSON transport. Both negotiated `2025-11-25` in `initialize` and returned HTTP 400 for valid `2026-07-28` requests. The earlier `214cf12` revision successfully handled modern discovery and resource retrieval when replayed locally, so the protocol error does not establish the cause of the earlier timeout.
+
+The endpoint now uses the split v2 SDK with the official request classifier, Node adapter, and `createMcpHandler` for modern traffic. `2026-07-28` uses per-request metadata and matching routing headers, with optional `server/discover` and no `initialize` or MCP session. Legacy requests keep the Quickstart's JSON response mode. Both routes use the same tool and resource registrations. The iframe bridge is separate from the server protocol, and the HTML remains unchanged. [MCP Streamable HTTP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) · [SDK migration guide](https://ts.sdk.modelcontextprotocol.io/v2/migration/support-2026-07-28)
+
+The two control apps remain available in the separate [ChatGPT MCP App Controls project](https://railway.com/project/88ba2f57-322d-4b07-a56d-00ab92b20ba6). The previous revisions are available for comparison. Re-pinning to `1a5fcb8` restores the Quickstart rebuild and its legacy-only protocol support. Refresh the ChatGPT connection after changing the deployed revision.
 
 ## Local development and tests
 
@@ -33,7 +40,7 @@ npm test
 npm start
 ```
 
-`npm test` type-checks the server and runs HTTP integration tests for the Quickstart transport, resource metadata, both phrase results, and request validation. The default endpoints are `http://127.0.0.1:8787/mcp` and `http://127.0.0.1:8787/health`.
+`npm test` type-checks the server and tests both protocol versions, including modern discovery, direct tool invocation without a session, malformed requests, and legacy negotiation and JSON responses. It also checks the resource metadata and phrase results. The default endpoints are `http://127.0.0.1:8787/mcp` and `http://127.0.0.1:8787/health`.
 
 With the server running, use MCP Inspector to check the advertised UI resource and tool result.
 
@@ -47,11 +54,12 @@ inspector "$mcp_url" --method resources/list
 inspector "$mcp_url" --method resources/read --uri ui://japanese-listening/diagnostic-v3.html
 inspector "$mcp_url" --method tools/call --tool-name show_diagnostic_card
 inspector "$mcp_url" --method tools/call --tool-name show_diagnostic_card --tool-arg alternate=true
+inspector "$mcp_url" --protocol-era modern --method tools/call --tool-name show_diagnostic_card
 ```
 
 The resource MIME type is `text/html;profile=mcp-app`. The official Basic Host can check iframe initialization and the button's `tools/call` round trip. ChatGPT acceptance requires the separate tests below. [Official Basic Host](https://github.com/modelcontextprotocol/ext-apps/tree/main/examples/basic-host)
 
-Production deployment `1a5fcb8` passed `/health` and the Inspector checks above. All ten automated tests passed from a clean install. The deployed widget initialized and toggled in the official Basic Host in Chrome and a narrow WebKit viewport, with no CSP errors observed. Manual Safari and iPhone acceptance remains pending.
+Manual Safari and iPhone acceptance remains pending for the dual-version endpoint.
 
 ## Railway and self-hosting
 
