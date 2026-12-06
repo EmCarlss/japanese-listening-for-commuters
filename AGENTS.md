@@ -4,6 +4,8 @@ Japanese Listening for Commuters is an international application for interactive
 
 The project is in technical validation. Do not implement long-term product requirements prematurely. Build each requirement only after the technical assumptions it depends on have been verified (4.13).
 
+The native ChatGPT iPhone app is the primary development and acceptance-testing platform. Retain cross-platform compatibility where practical, but do not prioritize desktop-specific troubleshooting.
+
 # Engineering principles
 
 These principles apply to all subsequent development.
