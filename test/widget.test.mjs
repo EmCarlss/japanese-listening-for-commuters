@@ -13,34 +13,30 @@ const timezoneId = "Asia/Tokyo";
 const { phrases, sentences } = golden;
 const index = step => `${Math.floor(step / 3) + 1}.${(step % 3) + 1}`;
 
-// Independent copies of the playback wording, so that a changed instruction fails here.
+// Independent copies of the playback wording, so that a changed request fails here.
 const message = text => ({ role: "user", content: [{ type: "text", text }] });
-const japaneseOnly = "Speak only the supplied Japanese text. Do not speak its translation, meaning or explanation in " +
-  "any language. Add no introduction, confirmation, encouragement or comment before or after it. Stop immediately " +
-  "after the final Japanese word and remain silent until the next command.";
-const command = (kind, place, style, text) => message(`${kind} ${place} ${style}\n${japaneseOnly}\n\n${text}`);
-const phrase = (step, style = "SLOW") => command("READ_PHRASE", index(step), style, phrases[step]);
-const sentence = (number, style = "SLOW") => command("READ_SENTENCE", String(number + 1), style, sentences[number]);
-const rules = "Keep correct Japanese pronunciation, natural pitch accent, vowel length and natural word boundaries and " +
-  "rhythm. Do not pause inside words or pronounce the text syllable by syllable. " + japaneseOnly;
-const instruction = (style, text) => message(`${style} ${rules}\n\n${text}`);
-const translationOnly = language => `Speak only the supplied ${language} translation. Do not say the Japanese text, ` +
-  "and add no introduction, explanation, encouragement or comment before or after it. Stop immediately after its " +
-  "final word and remain silent until the next command.";
-const translation = (place, code, name, text) =>
-  message(`READ_TRANSLATION ${place} ${code}\n${translationOnly(`${name} (${code})`)}\n\n${text}`);
-const spokenTranslation = (code, name, text) =>
-  message(`Read the ${name} (${code}) translation below aloud clearly, at a natural pace. ${translationOnly(`${name} (${code})`)}\n\n${text}`);
-const slowPhrase = "Read the Japanese phrase below aloud slowly and clearly, with careful articulation, so that a " +
-  "learner can distinguish each word and sound.";
-const verySlowPhrase = "Read the Japanese phrase below aloud very slowly and especially clearly, significantly " +
-  "slower than normal playback, so that a learner can distinguish each word, syllable and sound.";
-const slowSentence = "Read the complete Japanese sentence below aloud slowly and clearly as connected speech, keeping " +
-  "its natural flow and grammatical structure.";
-const slowerSentence = "Read the complete Japanese sentence below aloud more slowly than normal playback and with " +
-  "careful articulation, still as connected speech that keeps its grammatical structure.";
-const verySlowSentence = "Read the complete Japanese sentence below aloud very slowly and especially clearly, " +
-  "significantly slower than normal playback, so that a learner can distinguish each word and sound.";
+const careful = "keeping correct pronunciation, pitch accent and vowel length, without pausing inside words";
+const onlyThePhrase = "Read only this phrase, even if it is not a complete sentence, and do not continue with the rest of the sentence.";
+const wholeSentence = "Read the whole sentence from beginning to end in this one reply, without splitting it into phrases or " +
+  "stopping to wait for further instructions.";
+const onlyJapanese = "Speak only Japanese, with no translation, explanation or comments, and stop right after the last word.";
+const requests = {
+  "phrase slow": `Please read this Japanese phrase aloud once, in Japanese, slowly and clearly. ${onlyThePhrase}`,
+  "phrase very slow": "Please read this Japanese phrase aloud once, in Japanese, very slowly and with careful articulation, " +
+    `much slower than normal speech, ${careful}. ${onlyThePhrase}`,
+  "sentence slow": "Please read this complete Japanese sentence aloud once, in Japanese, slowly and clearly as natural " +
+    `connected speech. ${wholeSentence}`,
+  "sentence slower": "Please read this complete Japanese sentence aloud once, in Japanese, more slowly than normal speech " +
+    `and with careful articulation, still as connected speech. ${wholeSentence}`,
+  "sentence very slow": "Please read this complete Japanese sentence aloud once, in Japanese, very slowly and with careful " +
+    `articulation, much slower than normal speech, ${careful}. ${wholeSentence}`,
+};
+const japanese = (unit, pace, text) => message(`${requests[`${unit} ${pace}`]} ${onlyJapanese}\n\n${text}`);
+const phrase = (step, pace = "slow") => japanese("phrase", pace, phrases[step]);
+const sentence = (number, pace = "slow") => japanese("sentence", pace, sentences[number]);
+const translation = (language, text) => message(`Please read this ${language} translation aloud once, in ${language}, ` +
+  "clearly and at a natural pace. Read it word for word from beginning to end, without the Japanese, a new " +
+  `translation or comments, and stop right after the last word.\n\n${text}`);
 
 let origin = process.env.MCP_TEST_ORIGIN;
 let server;
@@ -310,7 +306,7 @@ for (const browserType of [chromium, webkit]) {
 
   for (const chatgpt of [false, true]) {
     const host = chatgpt ? "a host with window.openai" : "an MCP Apps host";
-    test(`${browserName}: playback speaks the displayed Japanese with action-specific narrator commands in ${host}`, async () => {
+    test(`${browserName}: playback speaks the displayed Japanese with action-specific requests in ${host}`, async () => {
       const lesson = await openView(browserType, { chatgpt });
       try {
         const methods = await lesson.page.evaluate(() => window.received.map(message => message.method));
@@ -343,7 +339,7 @@ for (const browserType of [chromium, webkit]) {
         await lesson.button("Repeat Phrase").click();
         await lesson.button("Repeat Phrase").click();
         await lesson.button("Repeat Sentence").click();
-        expected.push(phrase(7), phrase(7, "VERY_SLOW"), phrase(7, "VERY_SLOW"), sentence(2));
+        expected.push(phrase(7), phrase(7, "very slow"), phrase(7, "very slow"), sentence(2));
         await lesson.waitForRequests("ui/message", expected.length);
         assert.equal(await lesson.progress(), progress(7));
 
@@ -366,42 +362,70 @@ for (const browserType of [chromium, webkit]) {
     });
   }
 
-  test(`${browserName}: full instructions can replace narrator commands for evaluation`, async () => {
-    const lesson = await openView(browserType);
+  test(`${browserName}: every speech button sends one request for the displayed unit, also right after a mode switch or a translation`, async () => {
+    const input = lessonInput({ language: "sv" });
+    const swedish = input.lesson.sentences;
+    // Every Japanese and Swedish text in the lesson differs, so a request for the wrong unit, language or position
+    // shows up as a different text.
+    const allTexts = [...sentences, ...phrases, ...swedish.flatMap(item => [item.translation, ...item.phrases.map(part => part.translation)])];
+    const lesson = await openView(browserType, { args: input, locale: "en-US" });
     try {
-      const commands = lesson.button("Commands");
-      assert.equal(await commands.getAttribute("aria-pressed"), "true");
-      await lesson.button("Full instructions").click();
-      assert.equal(await lesson.button("Full instructions").getAttribute("aria-pressed"), "true");
-      assert.deepEqual(await lesson.messages(), []);
+      const { view } = lesson;
+      const press = async (name, expected) => {
+        const before = (await lesson.messages()).length;
+        await lesson.button(name).click();
+        await lesson.waitForRequests("ui/message", before + 1);
+        const sent = (await lesson.messages()).at(-1);
+        assert.deepEqual(sent, expected, name);
+        const text = sent.content[0].text;
+        const targets = allTexts.filter(candidate => text.split("\n\n")[1] === candidate);
+        assert.equal(targets.length, 1, `${name}: exactly one lesson text`);
+        for (const other of allTexts.filter(candidate => candidate !== targets[0] && !targets[0].includes(candidate))) {
+          assert.ok(!text.includes(other), `${name} also carries ${other}`);
+        }
+      };
 
-      await lesson.button("Start").click();
-      await lesson.button("Repeat Phrase").click();
-      await lesson.button("Repeat Sentence").click();
-      await lesson.button("Next").click();
-      await lesson.button("Read translation").click();
-      await lesson.button("Sentence by sentence").click();
-      await lesson.button("Next").click();
-      await lesson.button("Repeat").click();
-      await lesson.button("Extra slow").click();
-      await lesson.button("Read translation").click();
-      await commands.click();
-      await lesson.button("Phrase by phrase").click();
-      await lesson.button("Repeat Phrase").click();
-      await lesson.waitForRequests("ui/message", 10);
-      const english = lessonInput().lesson.sentences;
-      assert.deepEqual(await lesson.messages(), [
-        instruction(slowPhrase, phrases[0]),
-        instruction(verySlowPhrase, phrases[0]),
-        instruction(slowSentence, sentences[0]),
-        instruction(slowPhrase, phrases[1]),
-        spokenTranslation("en", "English", english[0].phrases[1].translation),
-        instruction(slowSentence, sentences[1]),
-        instruction(slowerSentence, sentences[1]),
-        instruction(verySlowSentence, sentences[1]),
-        spokenTranslation("en", "English", english[1].translation),
-        phrase(3, "VERY_SLOW"),
-      ]);
+      // Phrase mode, sentence 2, phrase 2.
+      await press("Starta", phrase(0));
+      for (let step = 1; step <= 4; step++) await press("Nästa", phrase(step));
+      await press("Föregående", phrase(3));
+      await press("Nästa", phrase(4));
+      await press("Upprepa Fras", phrase(4, "very slow"));
+      await press("Upprepa Mening", sentence(1));
+      await press("Läs upp översättning", translation("Swedish", swedish[1].phrases[1].translation));
+      // Japanese right after a spoken translation.
+      await press("Upprepa Fras", phrase(4, "very slow"));
+      await press("Läs upp översättning", translation("Swedish", swedish[1].phrases[1].translation));
+      await press("Nästa", phrase(5));
+
+      // Right after switching to sentence mode, every button addresses the whole current sentence.
+      await lesson.button("Meningsvis").click();
+      await press("Läs upp översättning", translation("Swedish", swedish[1].translation));
+      await press("Extra långsamt", sentence(1, "very slow"));
+      await press("Upprepa", sentence(1, "slower"));
+      await press("Läs upp översättning", translation("Swedish", swedish[1].translation));
+      await press("Extra långsamt", sentence(1, "very slow"));
+      await press("Nästa", sentence(2));
+      await press("Extra långsamt", sentence(2, "very slow"));
+      await press("Föregående", sentence(1));
+      assert.equal(await lesson.progress(), "Mening 2/3");
+
+      // Right after switching back, the buttons address phrases again, from the first phrase of the sentence.
+      await lesson.button("Frasvis").click();
+      await press("Upprepa Fras", phrase(3, "very slow"));
+      await press("Läs upp översättning", translation("Swedish", swedish[1].phrases[0].translation));
+      await press("Nästa", phrase(4));
+      await lesson.button("Meningsvis").click();
+      await lesson.button("Frasvis").click();
+      await press("Upprepa Fras", phrase(4, "very slow"));
+      assert.equal(await lesson.progress(), "Mening 2/3 · Fras 2/3");
+
+      // Visual controls send nothing.
+      const count = (await lesson.messages()).length;
+      for (const name of ["Översättning", "Furigana", "Romaji", "Meningsvis", "Frasvis", "Översättning"]) await lesson.button(name).click();
+      await view.locator("button.word").first().click();
+      await lesson.button("Stäng").click();
+      assert.equal((await lesson.messages()).length, count);
     } finally {
       await lesson.browser.close();
     }
@@ -521,7 +545,7 @@ for (const browserType of [chromium, webkit]) {
       await lesson.button("Repeat").click();
       await lesson.button("Extra slow").click();
       await lesson.button("Next").click();
-      expected.push(sentence(1, "SLOWER"), sentence(1, "VERY_SLOW"), sentence(2));
+      expected.push(sentence(1, "slower"), sentence(1, "very slow"), sentence(2));
       await lesson.waitForRequests("ui/message", expected.length);
       assert.equal(await lesson.phrase(), sentences[2]);
       assert.equal(await lesson.progress(), "Sentence 3/3");
@@ -564,7 +588,7 @@ for (const browserType of [chromium, webkit]) {
     try {
       const { view } = lesson;
       const written = view.locator(".current .translation");
-      const expected = [translation("1.1", "sv", "Swedish", swedish[0].phrases[0].translation)];
+      const expected = [translation("Swedish", swedish[0].phrases[0].translation)];
       await lesson.button("Läs upp översättning").click();
       await lesson.waitForRequests("ui/message", 1);
       assert.equal(await lesson.button("Starta").count(), 1, "a translation does not start the lesson");
@@ -574,7 +598,7 @@ for (const browserType of [chromium, webkit]) {
       await lesson.button("Starta").click();
       await lesson.button("Nästa").click();
       await lesson.button("Läs upp översättning").click();
-      expected.push(phrase(0), phrase(1), translation("1.2", "sv", "Swedish", swedish[0].phrases[1].translation));
+      expected.push(phrase(0), phrase(1), translation("Swedish", swedish[0].phrases[1].translation));
       await lesson.waitForRequests("ui/message", expected.length);
       assert.equal(await lesson.phrase(), phrases[1]);
       assert.equal(await lesson.progress(), "Mening 1/3 · Fras 2/3");
@@ -584,7 +608,7 @@ for (const browserType of [chromium, webkit]) {
       assert.equal(await written.textContent(), swedish[0].phrases[1].translation);
       assert.deepEqual(await lesson.messages(), expected, "revealing the written translation speaks nothing");
       await lesson.button("Läs upp översättning").click();
-      expected.push(translation("1.2", "sv", "Swedish", swedish[0].phrases[1].translation));
+      expected.push(translation("Swedish", swedish[0].phrases[1].translation));
       await lesson.waitForRequests("ui/message", expected.length);
       assert.equal(await written.textContent(), swedish[0].phrases[1].translation, "speaking does not hide it either");
       await lesson.button("Översättning").click();
@@ -596,8 +620,8 @@ for (const browserType of [chromium, webkit]) {
       await lesson.button("Läs upp översättning").click();
       await lesson.button("Nästa").click();
       await lesson.button("Läs upp översättning").click();
-      expected.push(translation("1", "sv", "Swedish", swedish[0].translation), sentence(1),
-        translation("2", "sv", "Swedish", swedish[1].translation));
+      expected.push(translation("Swedish", swedish[0].translation), sentence(1),
+        translation("Swedish", swedish[1].translation));
       await lesson.waitForRequests("ui/message", expected.length);
       assert.equal(await lesson.progress(), "Mening 2/3");
       assert.equal(await written.count(), 0);
@@ -624,7 +648,7 @@ for (const browserType of [chromium, webkit]) {
       await lesson.button("Repeat Phrase").click();
       await lesson.waitForRequests("ui/message", 3);
       await lesson.status().waitFor({ state: "detached" });
-      assert.deepEqual(await lesson.messages(), [phrase(0), phrase(1), phrase(1, "VERY_SLOW")]);
+      assert.deepEqual(await lesson.messages(), [phrase(0), phrase(1), phrase(1, "very slow")]);
     } finally {
       await lesson.browser.close();
     }

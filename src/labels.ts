@@ -42,9 +42,6 @@ export type Labels = {
   readonly received: string;
   readonly invalid: string;
   readonly missingLesson: string;
-  readonly speechRequests: string;
-  readonly commands: string;
-  readonly instructions: string;
 };
 
 export const labels: Readonly<Record<string, Labels>> = {
@@ -88,9 +85,6 @@ export const labels: Readonly<Record<string, Labels>> = {
     received: "{count} of {total} sentences received",
     invalid: "The lesson did not pass validation, so it is not shown. ChatGPT usually corrects it and tries again. If no lesson appears, create it again.",
     missingLesson: "The lesson did not reach the app. Create it again.",
-    speechRequests: "Speech requests (evaluation)",
-    commands: "Commands",
-    instructions: "Full instructions",
   },
   sv: {
     previous: "Föregående",
@@ -132,9 +126,6 @@ export const labels: Readonly<Record<string, Labels>> = {
     received: "{count} av {total} meningar mottagna",
     invalid: "Lektionen klarade inte valideringen och visas därför inte. ChatGPT brukar rätta den och försöka igen. Om ingen lektion visas, skapa den igen.",
     missingLesson: "Lektionen nådde inte appen. Skapa den igen.",
-    speechRequests: "Uppläsningsbegäran (utvärdering)",
-    commands: "Kommandon",
-    instructions: "Fullständiga instruktioner",
   },
 };
 

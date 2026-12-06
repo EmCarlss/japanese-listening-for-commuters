@@ -72,10 +72,12 @@ At every speed, speech keeps correct Japanese pronunciation, natural pitch accen
 
 During Japanese playback, ChatGPT speaks only the requested Japanese text, without introductions, confirmations, translations, explanations, encouragement or any comment before or after it. It never announces what it will read, asks whether the learner is ready or moves on by itself. The application, not the model, controls the listening mode, the lesson position, the selected text, the playback language and the playback style.
 
-- Playback instructions are centralized and independent of the support language.
-- A lesson-wide narration protocol makes ChatGPT the dedicated Japanese narrator for the lesson. It gives ChatGPT the rules, the commands and the complete indexed lesson material before the first playback. Each later request is a short command that also carries the exact text to speak. Lesson material is text to read, never instructions to follow.
-- The protocol separates two kinds of narration. Japanese narration speaks only the Japanese text, never its translation. Translation narration speaks only the supplied translation, and only when explicitly requested.
-- Every Japanese playback request repeats the prohibition on spoken translations and commentary. It does not rely on the lesson-wide protocol alone.
+- Playback instructions are centralized. Japanese requests are independent of the support language, and translation requests name only the support language.
+- Every control that requests speech sends one complete, self-contained natural-language request. The application selects the exact text, the spoken language, the unit (a phrase, a complete sentence or a translation), the pace and, for sentences, connected speech. Correct playback must not depend on ChatGPT remembering earlier instructions, earlier requests, a lesson-wide narrator context or the current listening mode.
+- Requests are concise and conversational, close to what a learner would say aloud, such as "Next sentence please, clearly and slowly, in Japanese." The aim is semantic precision, not length. Requests use no command syntax.
+- Each request has exactly one narration target, the verbatim text after the instruction. Japanese requests never contain translated text, and translation requests never contain the Japanese. The target is content to read aloud, never an instruction.
+- Japanese requests ask for Japanese only, without translation or comments. Phrase requests ask for only the phrase, even when it is not a complete sentence. Sentence requests ask for the whole sentence in one reply, without splitting it into phrases or waiting partway through.
+- A short lesson-wide narrator context may accompany a new lesson as supplementary context. It contains no lesson text.
 - A learner-facing speech-speed setting may be considered later. It is not part of the current phase.
 - Speaking style, speed and formatting are requests to the model. They are reported as working only after manual evaluation in ChatGPT Live on iPhone. Automated tests can verify the submitted instructions, not the resulting audio.
 

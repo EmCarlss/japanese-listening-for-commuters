@@ -40,7 +40,7 @@ import {
   type Token,
   wordReading,
 } from "@/lesson/model.js";
-import { type PlaybackAction, playbackFor, playbackRequest, type RequestFormat, requestFormats } from "@/lesson/playback.js";
+import { type PlaybackAction, playbackFor, playbackRequest } from "@/lesson/playback.js";
 import {
   contentSources,
   generationRequest,
@@ -311,7 +311,6 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
   const [started, setStarted] = useState(false);
   const [shown, setShown] = useState({ translation: false, furigana: true, romaji: false });
   const [wordId, setWordId] = useState<string>();
-  const [requestFormat, setRequestFormat] = useState<RequestFormat>("commands");
   const [speechFailed, setSpeechFailed] = useState(false);
   const latestSpeech = useRef(0);
 
@@ -339,8 +338,9 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
     if (action !== "translation") setStarted(true);
     const request = ++latestSpeech.current;
     setSpeechFailed(false);
-    // Content blocks use the MCP Apps ui/message request in every host, including ChatGPT.
-    sendFollowUpMessage(playbackRequest(playbackFor(lesson, target, mode, action), requestFormat)).catch(() => {
+    // Each request is self-contained: the text, language, unit and pace come from this press, not from earlier
+    // requests. Content blocks use the MCP Apps ui/message request in every host, including ChatGPT.
+    sendFollowUpMessage(playbackRequest(playbackFor(lesson, target, mode, action))).catch(() => {
       if (request === latestSpeech.current) setSpeechFailed(true);
     });
   }
@@ -525,17 +525,6 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
           </ul>
         </section>
       )}
-
-      <div className="evaluation" role="group" aria-label={label.speechRequests}>
-        <span>{label.speechRequests}</span>
-        <div className="segmented">
-          {requestFormats.map(code => (
-            <button key={code} type="button" aria-pressed={code === requestFormat} onClick={() => setRequestFormat(code)}>
-              {label[code]}
-            </button>
-          ))}
-        </div>
-      </div>
     </FrameView>
   );
 }

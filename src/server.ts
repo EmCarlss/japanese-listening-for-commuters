@@ -131,15 +131,15 @@ export const app = new Skybridge({
               sentenceCount: lesson.sentences.length,
               supportLanguage: lesson.supportLanguage,
             },
-            // The complete lesson goes only to the widget. The model already wrote it, and the narration protocol
-            // below gives it the indexed Japanese.
+            // The complete lesson goes only to the widget. The model already wrote it. Each playback request carries
+            // its own text, so the narrator context below holds no lesson text.
             _meta: { lesson },
             content: [{
               type: "text" as const,
               text: `The Japanese listening lesson ${JSON.stringify(lesson.title)} passed validation and is open in ` +
                 `the widget, where the learner controls it with buttons. Reply with at most one short sentence in the ` +
                 `support language saying that the lesson is ready. Do not read, summarize or translate it in the ` +
-                `chat.\n\n${narrationProtocol(lesson)}`,
+                `chat.\n\n${narrationProtocol()}`,
             }],
             isError: false,
           };
