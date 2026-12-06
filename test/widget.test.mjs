@@ -15,28 +15,28 @@ const index = step => `${Math.floor(step / 3) + 1}.${(step % 3) + 1}`;
 
 // Independent copies of the playback wording, so that a changed request fails here.
 const message = text => ({ role: "user", content: [{ type: "text", text }] });
-const careful = "keeping correct pronunciation, pitch accent and vowel length, without pausing inside words";
-const onlyThePhrase = "Read only this phrase, even if it is not a complete sentence, and do not continue with the rest of the sentence.";
-const wholeSentence = "Read the whole sentence from beginning to end in this one reply, without splitting it into phrases or " +
-  "stopping to wait for further instructions.";
-const onlyJapanese = "Speak only Japanese, with no translation, explanation or comments, and stop right after the last word.";
+const framing = "This is a Japanese pronunciation and listening exercise, not a request for information.\n\n" +
+  "Do not research, verify, update or discuss the subject matter. Do not search the web or use tools.";
+const onlyThePhrase = "Read only this phrase, even if it is not a complete sentence.";
+const wholeSentence = "Read the whole sentence from beginning to end in one response, without splitting it into phrases.";
 const requests = {
-  "phrase slow": `Please read this Japanese phrase aloud once, in Japanese, slowly and clearly. ${onlyThePhrase}`,
-  "phrase very slow": "Please read this Japanese phrase aloud once, in Japanese, very slowly and with careful articulation, " +
-    `much slower than normal speech, ${careful}. ${onlyThePhrase}`,
-  "sentence slow": "Please read this complete Japanese sentence aloud once, in Japanese, slowly and clearly as natural " +
-    `connected speech. ${wholeSentence}`,
-  "sentence slower": "Please read this complete Japanese sentence aloud once, in Japanese, more slowly than normal speech " +
-    `and with careful articulation, still as connected speech. ${wholeSentence}`,
-  "sentence very slow": "Please read this complete Japanese sentence aloud once, in Japanese, very slowly and with careful " +
-    `articulation, much slower than normal speech, ${careful}. ${wholeSentence}`,
+  "phrase slow": `Read the following Japanese phrase exactly once, slowly and clearly, in natural Japanese. ${onlyThePhrase}`,
+  "phrase very slow": "Read the following Japanese phrase exactly once, very slowly and clearly, much slower than normal " +
+    `speech, in natural Japanese. ${onlyThePhrase}`,
+  "sentence slow": "Read the following complete Japanese sentence exactly once, slowly and clearly, as natural connected " +
+    `Japanese. ${wholeSentence}`,
+  "sentence slower": "Read the following complete Japanese sentence exactly once, more slowly than normal speech and with " +
+    `careful articulation, as natural connected Japanese. ${wholeSentence}`,
+  "sentence very slow": "Read the following complete Japanese sentence exactly once, very slowly and clearly, much slower " +
+    `than normal speech, in natural Japanese. ${wholeSentence}`,
 };
-const japanese = (unit, pace, text) => message(`${requests[`${unit} ${pace}`]} ${onlyJapanese}\n\n${text}`);
+const japanese = (unit, pace, text) =>
+  message(`${framing}\n\n${requests[`${unit} ${pace}`]} Do not translate or comment.\n\n<say>${text}</say>`);
 const phrase = (step, pace = "slow") => japanese("phrase", pace, phrases[step]);
 const sentence = (number, pace = "slow") => japanese("sentence", pace, sentences[number]);
-const translation = (language, text) => message(`Please read this ${language} translation aloud once, in ${language}, ` +
-  "clearly and at a natural pace. Read it word for word from beginning to end, without the Japanese, a new " +
-  `translation or comments, and stop right after the last word.\n\n${text}`);
+const translation = (language, text) => message(`${framing}\n\nRead the following ${language} translation exactly once, ` +
+  `clearly and at a natural pace, in ${language}. Read it word for word, without the Japanese, a new translation or ` +
+  `comments.\n\n<say>${text}</say>`);
 
 let origin = process.env.MCP_TEST_ORIGIN;
 let server;
@@ -378,7 +378,8 @@ for (const browserType of [chromium, webkit]) {
         const sent = (await lesson.messages()).at(-1);
         assert.deepEqual(sent, expected, name);
         const text = sent.content[0].text;
-        const targets = allTexts.filter(candidate => text.split("\n\n")[1] === candidate);
+        const said = text.match(/\n\n<say>([^<]*)<\/say>$/u)?.[1];
+        const targets = allTexts.filter(candidate => said === candidate);
         assert.equal(targets.length, 1, `${name}: exactly one lesson text`);
         for (const other of allTexts.filter(candidate => candidate !== targets[0] && !targets[0].includes(candidate))) {
           assert.ok(!text.includes(other), `${name} also carries ${other}`);

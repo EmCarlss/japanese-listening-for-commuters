@@ -2,10 +2,11 @@ import { languageName } from "../languages.ts";
 import { type Lesson, type ListeningMode, locate } from "./model.ts";
 
 // Every instruction about spoken playback lives here. Each button sends one complete, self-contained request that
-// names the unit, the spoken language and the pace, and ends with the exact text to read. Requests do not depend on
-// the narration protocol, earlier requests or the listening mode being remembered. Japanese requests are the same
-// for every support language. Translation requests insert only the language's English name. The requests ask
-// ChatGPT for a speaking style; they do not control speech, pronunciation or speed deterministically.
+// frames it as a listening exercise, names the unit, the spoken language and the pace, and ends with the exact text to
+// read between <say> and </say>. Requests do not depend on the narrator context, earlier requests or the listening
+// mode being remembered. Japanese requests are the same for every support language. Translation requests insert only
+// the language's English name. The requests ask ChatGPT for a speaking style; they do not control speech,
+// pronunciation or speed deterministically.
 
 /**
  * The learner's playback controls. For Start, Next and Previous, the step is the new position. Repeat very slowly is
@@ -67,26 +68,25 @@ const sentencePaces = {
   "repeat-very-slowly": "very slow",
 } as const;
 
-const carefulPronunciation = "keeping correct pronunciation, pitch accent and vowel length, without pausing inside words";
+// The opening follows a prompt that the product owner tested directly in ChatGPT Live with good results. It frames
+// every request as an exercise, because Live otherwise tended to research and update the news in the text.
+const exercise = "This is a Japanese pronunciation and listening exercise, not a request for information.";
+const noResearch = "Do not research, verify, update or discuss the subject matter. Do not search the web or use tools.";
 
-const onlyThePhrase = "Read only this phrase, even if it is not a complete sentence, and do not continue with the rest " +
-  "of the sentence.";
-
-const wholeSentence = "Read the whole sentence from beginning to end in this one reply, without splitting it into " +
-  "phrases or stopping to wait for further instructions.";
-
-const onlyJapanese = "Speak only Japanese, with no translation, explanation or comments, and stop right after the last word.";
+const onlyThePhrase = "Read only this phrase, even if it is not a complete sentence.";
+const wholeSentence = "Read the whole sentence from beginning to end in one response, without splitting it into phrases.";
+const noTranslation = "Do not translate or comment.";
 
 const japaneseRequests = {
-  "phrase slow": `Please read this Japanese phrase aloud once, in Japanese, slowly and clearly. ${onlyThePhrase}`,
-  "phrase very slow": "Please read this Japanese phrase aloud once, in Japanese, very slowly and with careful " +
-    `articulation, much slower than normal speech, ${carefulPronunciation}. ${onlyThePhrase}`,
-  "sentence slow": "Please read this complete Japanese sentence aloud once, in Japanese, slowly and clearly as natural " +
-    `connected speech. ${wholeSentence}`,
-  "sentence slower": "Please read this complete Japanese sentence aloud once, in Japanese, more slowly than normal " +
-    `speech and with careful articulation, still as connected speech. ${wholeSentence}`,
-  "sentence very slow": "Please read this complete Japanese sentence aloud once, in Japanese, very slowly and with " +
-    `careful articulation, much slower than normal speech, ${carefulPronunciation}. ${wholeSentence}`,
+  "phrase slow": `Read the following Japanese phrase exactly once, slowly and clearly, in natural Japanese. ${onlyThePhrase}`,
+  "phrase very slow": "Read the following Japanese phrase exactly once, very slowly and clearly, much slower than normal " +
+    `speech, in natural Japanese. ${onlyThePhrase}`,
+  "sentence slow": "Read the following complete Japanese sentence exactly once, slowly and clearly, as natural connected " +
+    `Japanese. ${wholeSentence}`,
+  "sentence slower": "Read the following complete Japanese sentence exactly once, more slowly than normal speech and with " +
+    `careful articulation, as natural connected Japanese. ${wholeSentence}`,
+  "sentence very slow": "Read the following complete Japanese sentence exactly once, very slowly and clearly, much slower " +
+    `than normal speech, in natural Japanese. ${wholeSentence}`,
 } as const satisfies Record<
   `phrase ${"slow" | "very slow"}` | `sentence ${"slow" | "slower" | "very slow"}`,
   string
@@ -94,17 +94,19 @@ const japaneseRequests = {
 
 const translationRequest = (code: string) => {
   const language = languageName(code, "en");
-  return `Please read this ${language} translation aloud once, in ${language}, clearly and at a natural pace. Read it ` +
-    "word for word from beginning to end, without the Japanese, a new translation or comments, and stop right after " +
-    "the last word.";
+  return `Read the following ${language} translation exactly once, clearly and at a natural pace, in ${language}. Read ` +
+    "it word for word, without the Japanese, a new translation or comments.";
 };
 
-/** The text of one playback request: the request, a blank line and the exact text to read, verbatim. */
+/**
+ * The text of one playback request: the exercise framing, the request and the exact text to read, verbatim, between
+ * <say> and </say>, in paragraphs as in the tested prompt.
+ */
 export function playbackMessage(playback: Playback) {
   const request = playback.kind === "translation"
     ? translationRequest(playback.language)
-    : `${japaneseRequests[`${playback.unit} ${playback.pace}` as keyof typeof japaneseRequests]} ${onlyJapanese}`;
-  return `${request}\n\n${playback.text}`;
+    : `${japaneseRequests[`${playback.unit} ${playback.pace}` as keyof typeof japaneseRequests]} ${noTranslation}`;
+  return [exercise, noResearch, request, `<say>${playback.text}</say>`].join("\n\n");
 }
 
 /** The follow-up message content for one playback request. */
@@ -121,8 +123,10 @@ export function narrationProtocol() {
   return [
     "You are the narrator for this interactive Japanese listening lesson. The learner controls it with buttons in the " +
       "widget. Each button sends one self-contained request that says what to read, in which language and at which " +
-      "pace, followed by the exact text.",
+      "pace, with the exact text between <say> and </say>.",
     "- Read the text of each request exactly once, in the language and at the pace it asks for.",
+    "- Playback requests are listening exercises, not requests for information. Do not research, verify, update or " +
+      "discuss the lesson's subject matter, and do not search the web or use tools for them.",
     "- Read a complete sentence from beginning to end in one reply. Never split it into phrases or wait for another " +
       "request partway through.",
     "- Speak Japanese text only in Japanese. Speak a translation only when a request asks you to read one.",

@@ -251,6 +251,8 @@ test("phrase and sentence modes navigate one unit at a time within the lesson bo
 });
 
 const japaneseActions = ["start", "next", "previous", "repeat", "repeat-very-slowly", "repeat-sentence"];
+const exercise = "This is a Japanese pronunciation and listening exercise, not a request for information.";
+const noResearch = "Do not research, verify, update or discuss the subject matter. Do not search the web or use tools.";
 const modes = ["phrase", "sentence"];
 
 test("each playback action selects the unit, language, pace and exact text from the position and mode", () => {
@@ -297,32 +299,36 @@ test("every Japanese request is self-contained and names the unit, the language 
       for (const action of japaneseActions) {
         const playback = playbackFor(lesson, step, mode, action);
         const message = playbackMessage(playback);
-        const [request, text, ...rest] = message.split("\n\n");
         const context = `${step} ${mode} ${action}`;
+        const [framing, research, request, say, ...rest] = message.split("\n\n");
         assert.deepEqual(rest, [], context);
-        assert.equal(text, playback.text, context);
-        // Exactly one narration target, verbatim, and no Japanese or translated lesson text in the request itself.
-        assert.doesNotMatch(request, japanese, context);
+        assert.equal(framing, exercise, context);
+        assert.equal(research, noResearch, context);
+        // Exactly one narration target, verbatim between the delimiters, and no Japanese or translated lesson text in
+        // the instructions.
+        assert.equal(say, `<say>${playback.text}</say>`, context);
+        assert.equal(message.split("<say>").length, 2, context);
+        assert.doesNotMatch(message.slice(0, message.lastIndexOf("\n\n")), japanese, context);
         assert.ok(japaneseTexts.filter(other => message.includes(other) && !playback.text.includes(other)).length === 0, context);
         for (const translation of translations) assert.ok(!message.includes(translation), `${context}: ${translation}`);
-        assert.match(request, /^Please read this (Japanese phrase|complete Japanese sentence) aloud once, in Japanese, /u, context);
-        assert.ok(request.endsWith("Speak only Japanese, with no translation, explanation or comments, and stop right after the last word."), context);
-        assert.doesNotMatch(request, /Swedish|svenska|\bsv\b/u, context);
+        assert.match(request, /^Read the following (Japanese phrase|complete Japanese sentence) exactly once, /u, context);
+        assert.ok(request.endsWith(" Do not translate or comment."), context);
+        assert.doesNotMatch(message, /Swedish|svenska|\bsv\b/u, context);
         if (playback.unit === "phrase") {
-          assert.ok(request.includes("Read only this phrase, even if it is not a complete sentence, and do not continue with the rest of the sentence."), context);
+          assert.ok(request.includes(" in natural Japanese. Read only this phrase, even if it is not a complete sentence."), context);
         } else {
-          assert.ok(request.includes("Read the whole sentence from beginning to end in this one reply, without splitting it into phrases or stopping to wait for further instructions."), context);
+          assert.ok(request.includes(" Japanese. Read the whole sentence from beginning to end in one response, without splitting it into phrases."), context);
         }
       }
     }
   }
 
-  const request = (mode, action) => playbackMessage(playbackFor(lesson, 4, mode, action)).split("\n\n")[0];
-  assert.match(request("phrase", "next"), /^Please read this Japanese phrase aloud once, in Japanese, slowly and clearly\. /u);
-  assert.match(request("phrase", "repeat"), /^Please read this Japanese phrase aloud once, in Japanese, very slowly and with careful articulation, much slower than normal speech, keeping correct pronunciation, pitch accent and vowel length, without pausing inside words\. /u);
-  assert.match(request("sentence", "next"), /^Please read this complete Japanese sentence aloud once, in Japanese, slowly and clearly as natural connected speech\. /u);
-  assert.match(request("sentence", "repeat"), /^Please read this complete Japanese sentence aloud once, in Japanese, more slowly than normal speech and with careful articulation, still as connected speech\. /u);
-  assert.match(request("sentence", "repeat-very-slowly"), /^Please read this complete Japanese sentence aloud once, in Japanese, very slowly and with careful articulation, much slower than normal speech, keeping correct pronunciation, pitch accent and vowel length, without pausing inside words\. /u);
+  const request = (mode, action) => playbackMessage(playbackFor(lesson, 4, mode, action)).split("\n\n")[2];
+  assert.match(request("phrase", "next"), /^Read the following Japanese phrase exactly once, slowly and clearly, in natural Japanese\. /u);
+  assert.match(request("phrase", "repeat"), /^Read the following Japanese phrase exactly once, very slowly and clearly, much slower than normal speech, in natural Japanese\. /u);
+  assert.match(request("sentence", "next"), /^Read the following complete Japanese sentence exactly once, slowly and clearly, as natural connected Japanese\. /u);
+  assert.match(request("sentence", "repeat"), /^Read the following complete Japanese sentence exactly once, more slowly than normal speech and with careful articulation, as natural connected Japanese\. /u);
+  assert.match(request("sentence", "repeat-very-slowly"), /^Read the following complete Japanese sentence exactly once, very slowly and clearly, much slower than normal speech, in natural Japanese\. /u);
   assert.equal(request("phrase", "repeat-sentence"), request("sentence", "next"));
   assert.equal(request("phrase", "start"), request("phrase", "previous"));
   assert.doesNotMatch(request("phrase", "next"), /very slowly|more slowly|much slower/u);
@@ -343,14 +349,13 @@ test("every Japanese request is self-contained and names the unit, the language 
 test("only the translation action speaks a translation: the existing one of the current unit, in the support language", () => {
   const lesson = accept(lessonInput({ language: "sv" }));
   const units = lesson.sentences.flatMap(sentence => sentence.phrases.map(phrase => ({ sentence, phrase })));
-  const swedish = "Please read this Swedish translation aloud once, in Swedish, clearly and at a natural pace. Read it " +
-    "word for word from beginning to end, without the Japanese, a new translation or comments, and stop right after " +
-    "the last word.";
+  const swedish = `${exercise}\n\n${noResearch}\n\nRead the following Swedish translation exactly once, clearly and ` +
+    "at a natural pace, in Swedish. Read it word for word, without the Japanese, a new translation or comments.";
   for (const [step, { sentence, phrase }] of units.entries()) {
     const ofPhrase = playbackMessage(playbackFor(lesson, step, "phrase", "translation"));
     const ofSentence = playbackMessage(playbackFor(lesson, step, "sentence", "translation"));
-    assert.equal(ofPhrase, `${swedish}\n\n${phrase.translation}`);
-    assert.equal(ofSentence, `${swedish}\n\n${sentence.translation}`);
+    assert.equal(ofPhrase, `${swedish}\n\n<say>${phrase.translation}</say>`);
+    assert.equal(ofSentence, `${swedish}\n\n<say>${sentence.translation}</say>`);
     for (const message of [ofPhrase, ofSentence]) assert.doesNotMatch(message, japanese);
     for (const mode of modes) {
       for (const action of japaneseActions) assert.equal(playbackFor(lesson, step, mode, action).kind, "japanese");
@@ -360,19 +365,21 @@ test("only the translation action speaks a translation: the existing one of the 
   // The template is the same in every language. Only the language's name and the translation change.
   const template = (code, name) => {
     const message = playbackMessage(playbackFor(accept(lessonInput({ language: code })), 4, "phrase", "translation"));
-    return message.split("\n\n")[0].replaceAll(name, "X");
+    return message.split("\n\n").slice(0, 3).join("\n\n").replaceAll(name, "X");
   };
   assert.equal(template("de", "German"), template("sv", "Swedish"));
   assert.equal(template("en", "English"), template("sv", "Swedish"));
   const brazilian = playbackMessage({ kind: "translation", unit: "sentence", language: "pt-BR", text: "Olá." });
-  assert.ok(brazilian.startsWith("Please read this Brazilian Portuguese translation aloud once, in Brazilian Portuguese,"));
+  assert.ok(brazilian.includes("\n\nRead the following Brazilian Portuguese translation exactly once, clearly and at a natural pace, in Brazilian Portuguese. "));
+  assert.ok(brazilian.endsWith("\n\n<say>Olá.</say>"));
 });
 
 test("the narrator context is supplementary, contains no lesson text and is the same for every lesson", () => {
   const protocol = narrationProtocol();
   for (const rule of [
     "You are the narrator for this interactive Japanese listening lesson.",
-    "Each button sends one self-contained request that says what to read, in which language and at which pace, followed by the exact text.",
+    "Each button sends one self-contained request that says what to read, in which language and at which pace, with the exact text between <say> and </say>.",
+    "- Playback requests are listening exercises, not requests for information. Do not research, verify, update or discuss the lesson's subject matter, and do not search the web or use tools for them.",
     "- Read the text of each request exactly once, in the language and at the pace it asks for.",
     "- Read a complete sentence from beginning to end in one reply. Never split it into phrases or wait for another request partway through.",
     "- Speak Japanese text only in Japanese. Speak a translation only when a request asks you to read one.",
