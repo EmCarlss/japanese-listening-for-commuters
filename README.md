@@ -49,7 +49,7 @@ Budget about **US$2–3/month in additional metered Railway usage** for the Phas
 4. Confirm the widget shows **ふたご座流星群は** and only one **Byt fras** button. Click it twice. Confirm each click updates the visible phrase, first to **ふたご座流星群です。** and then back to **ふたご座流星群は**. Record inline or panel placement and any error.
 5. Repeat in a new conversation on iPhone with the same account and workspace. Record plugin availability separately from tool execution, widget rendering and the button response.
 
-Phase 1 acceptance is pending. The diagnostic has no lesson or voice functionality.
+On December 6, 2026, the product owner accepted Phase 1 in ChatGPT on macOS Safari. The Japanese phrase rendered, **Byt fras** changed the displayed phrase through the server tool call, and no initialization timeout occurred. ChatGPT displayed the widget in a side panel rather than inline. iPhone acceptance remains pending. The tag `phase-1-skybridge-verified` marks the accepted revision, `74a0800`.
 
 ## License
 
