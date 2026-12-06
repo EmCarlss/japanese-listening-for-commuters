@@ -1,0 +1,182 @@
+# Engineering principles
+
+These principles apply to all subsequent development.
+
+## 4.1 LLM-first
+
+Use language models for tasks requiring semantic, contextual or linguistic understanding, including:
+
+- News selection.
+- News summarization.
+- Text generation.
+- Contextual translation.
+- Linguistic segmentation.
+- Grammatical interpretation.
+- Context-dependent readings.
+- Context-dependent romanization.
+- Linguistic explanations.
+
+Do not attempt to replace semantic reasoning with simplistic deterministic heuristics.
+
+## 4.2 Determinism where appropriate
+
+Use deterministic code for tasks that do not require semantic reasoning, including:
+
+- Identity management.
+- State management.
+- Lesson navigation.
+- Playback position.
+- UI behavior.
+- Data validation.
+- Presentation settings.
+- Provenance and traceability.
+- Ordering and reconstruction of original text.
+
+Do not use LLM calls for operations that can be performed reliably and deterministically.
+
+Use deterministic transformations of already established linguistic information where appropriate and reliable.
+
+## 4.3 Semantic understanding over heuristics
+
+Avoid hardcoded linguistic rules, keyword lists, regular-expression-based linguistic classification and language-specific special cases that attempt to substitute for semantic understanding.
+
+Do not use fixed keyword lists or predefined topic categories to determine news significance.
+
+Deterministic validation, formatting and presentation logic are allowed and encouraged.
+
+The distinction is whether the task requires semantic judgment.
+
+## 4.4 Precision over coverage
+
+Prioritize accurate, contextually appropriate translations, readings, summaries and explanations over exhaustive but potentially misleading output.
+
+Never invent linguistic or factual information to fill missing data.
+
+Do not silently replace uncertainty with an apparently precise answer.
+
+## 4.5 Semantic identity
+
+Every news story, sentence and linguistic unit must have a stable identity within its lesson.
+
+The original written form, contextual reading, romanization, translation and playback representation of a linguistic unit must refer to the same linguistic entity.
+
+Repeated occurrences of the same word must retain their individual contextual identity.
+
+Identical written forms do not necessarily imply identical meanings or readings.
+
+Presentation changes must never alter underlying linguistic identity.
+
+## 4.6 Single source of truth
+
+Once generated and validated, the original lesson text must remain unchanged throughout the lesson.
+
+Repetition, translation, navigation and playback must reference the original lesson content.
+
+The AI must not silently regenerate, paraphrase or replace the text during playback or repetition.
+
+All alternative representations must derive from or refer to the same established original text.
+
+## 4.7 Listening-first
+
+Listening comprehension is the primary pedagogical objective.
+
+Reading assistance and contextual translations support listening comprehension rather than replacing it.
+
+The application must not become primarily a reading, vocabulary testing or pronunciation assessment application.
+
+## 4.8 Silent interaction
+
+All essential learning functions must be available through graphical controls.
+
+The learner must never be required to speak to:
+
+- Start a lesson.
+- Continue playback.
+- Repeat content.
+- Navigate between sentences.
+- Navigate between news stories.
+- Reveal translations.
+- Change presentation settings.
+- Request new learning material.
+
+The application must be usable in public environments where speaking aloud is inconvenient or inappropriate.
+
+## 4.9 Minimalism
+
+Prefer the simplest architecture that satisfies verified requirements.
+
+Avoid premature abstractions, unnecessary dependencies, databases, background services, microservices and persistent storage.
+
+Do not introduce infrastructure merely to anticipate hypothetical future requirements.
+
+Prefer removing unnecessary complexity over adding compensating complexity.
+
+## 4.10 Robustness and recoverability
+
+Recover gracefully from transient communication failures.
+
+Never silently skip linguistic content or change playback position because of a failed operation.
+
+Preserve the learner's position and settings during recoverable failures within the active session.
+
+Repeated commands must not accidentally advance the lesson multiple times.
+
+Do not discard an entire lesson because of a recoverable error affecting an individual operation.
+
+## 4.11 Test-driven reliability
+
+Protect established functionality with automated regression tests.
+
+Separate deterministic software tests from evaluations of AI-generated linguistic content.
+
+Use representative linguistic evaluation cases, including Japanese contextual readings, ambiguous words, grammatical particles and multi-word expressions.
+
+Do not weaken tests merely to accommodate incorrect behavior.
+
+Fix underlying causes rather than introducing narrow workarounds for individual test cases.
+
+## 4.12 Open standards and portability
+
+Prefer open standards and transparent implementations.
+
+Avoid unnecessary dependencies on individual hosting providers or AI vendors.
+
+Keep host-specific integration separate from the core lesson representation and navigation logic, without introducing unnecessary abstraction layers.
+
+The application should be possible to self-host.
+
+## 4.13 Evidence before expansion
+
+Verify critical technical capabilities through minimal end-to-end prototypes before implementing dependent functionality.
+
+Do not assume undocumented capabilities exist.
+
+Do not expand the product until its fundamental technical assumptions have been verified.
+
+## 4.14 No silent degradation
+
+Do not conceal unsupported capabilities, failed operations or incorrect linguistic output behind misleading fallbacks.
+
+Clearly distinguish requested functionality, successful execution and verified results.
+
+Never claim that a capability works solely because a server request succeeded.
+
+## 4.15 Privacy by design
+
+Do not collect unnecessary personal information.
+
+Do not introduce persistent storage or tracking unless explicitly required and approved.
+
+Document which information is processed by the application, hosting provider and AI host.
+
+Do not log complete user conversations or lesson content unnecessarily.
+
+## 4.16 Small, controlled changes
+
+Prefer small, independently testable changes.
+
+Avoid unrelated refactoring when implementing a specific feature or fixing a defect.
+
+Investigate the root cause of failures before modifying the architecture.
+
+Keep documentation, tests and implementation synchronized.
