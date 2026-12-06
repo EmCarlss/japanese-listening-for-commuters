@@ -25,6 +25,12 @@
   font-size: 1.125rem;
 }
 
+.phrase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .phrase-row button {
   min-block-size: 44px;
   padding-inline: 14px;
