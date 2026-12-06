@@ -18,8 +18,8 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-const resourceUri = "ui://japanese-listening/diagnostic-v1.html";
-const cardHtml = readFileSync(new URL("../public/diagnostic-card.html", import.meta.url), "utf8");
+const resourceUri = "ui://japanese-listening/diagnostic-v2.html";
+const cardHtml = readFileSync(new URL("./ui/diagnostic-card.html", import.meta.url), "utf8");
 
 function createMcpServer() {
   const server = new McpServer({ name: "japanese-listening-for-commuters", version: "0.1.0" });

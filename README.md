@@ -4,19 +4,18 @@ An open-source listening practice project for commuters. The planned weekly less
 
 ## Phase 1 status
 
-The server exposes one read-only tool, `show_diagnostic_card`, whose static card contains **ふたご座流星群は**. The card has no JavaScript and needs no external assets. Lessons, host messaging, and audio belong to later phases.
+The server exposes one read-only tool, `show_diagnostic_card`. The visible card contains **ふたご座流星群は**. Its bundled JavaScript initializes the MCP Apps bridge. The card loads its code and styles from the HTML resource itself.
 
-The Phase 1 diagnostic is live at `https://japanese-listening-mcp-production.up.railway.app/mcp`. Railway production is pinned to source commit `be40dd8`.
+The Phase 1 production endpoint is `https://japanese-listening-mcp-production.up.railway.app/mcp`. The corrected tool points to `ui://japanese-listening/diagnostic-v2.html`.
 
 | Check | Result |
 | --- | --- |
-| TypeScript build and local HTTP integration | Seven automated tests passed on Node.js 22.12.0. |
-| MCP Inspector 2.18.0 | Initialization, tool and resource discovery, tool call, UI metadata probe, and HTML retrieval passed against the public endpoint. |
-| Railway production | Deployment succeeded with one service. Public HTTPS `/health` returned HTTP 200 and `ok` on December 6, 2026. |
-| ChatGPT rendering | Pending a visual check in ChatGPT. Phase 2 starts after the actual card is visible. |
+| TypeScript build and local HTTP integration | Eight automated tests passed on Node.js 22.12.0. |
+| Official MCP Apps Basic Host | The reference quickstart and corrected card initialized in Chrome and WebKit with zero CSP violations observed. The original card stayed waiting for initialization. |
+| ChatGPT rendering | Safari reported “The app did not respond in time” for the original card. The corrected card still needs a visual check in ChatGPT. |
 | ChatGPT Live and native playback | Deferred to the dedicated voice experiment. |
 
-The earlier Sites rendering failure has no confirmed root cause. The official interactive example initializes a host bridge in JavaScript. This diagnostic intentionally uses static HTML so the visual check can establish whether ChatGPT displays a card without that handshake.
+The original resource served HTML and CSS without a script, so it could not send `ui/initialize` or `ui/notifications/initialized`. The comparison reproduced the missing lifecycle in the official Basic Host. The connection to the ChatGPT timeout remains a hypothesis until the corrected card is retested there. [MCP Apps App lifecycle](https://apps.extensions.modelcontextprotocol.io/api/classes/app.App.html#connect)
 
 ## Local development and tests
 
@@ -41,12 +40,16 @@ inspector() {
 mcp_url=http://127.0.0.1:8787/mcp
 inspector "$mcp_url" --method tools/list --strict
 inspector "$mcp_url" --method resources/list
-inspector "$mcp_url" --method resources/read --uri ui://japanese-listening/diagnostic-v1.html
+inspector "$mcp_url" --method resources/read --uri ui://japanese-listening/diagnostic-v2.html
 inspector "$mcp_url" --method tools/call --tool-name show_diagnostic_card
 inspector "$mcp_url" --protocol-era modern --method tools/list --advertise-apps --app-info
 ```
 
 Check that `_meta.ui.resourceUri` matches the listed and returned resource URI, the MIME type is `text/html;profile=mcp-app`, and the retrieved HTML contains the exact Japanese phrase. The tool result provides a short status message. These are protocol checks. [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
+
+### Browser initialization check
+
+The comparison used the upstream `quickstart` and `basic-host` examples at commit `87bcdc8`. Run Basic Host with its sandbox and point it at the MCP server through a same-origin test proxy. Call `show_diagnostic_card` and check for `MCP App initialized` in the host console and `[Japanese listening diagnostic] MCP Apps initialization complete` in the app frame console. The app frame logs when initialization starts or fails as well. Check the sandbox console for CSP errors and confirm that the card displays only the diagnostic phrase. [Official Basic Host](https://github.com/modelcontextprotocol/ext-apps/tree/main/examples/basic-host) · [OpenAI troubleshooting](https://developers.openai.com/plugins/deploy/troubleshooting)
 
 ## Railway deployment
 
@@ -57,19 +60,19 @@ Check that `_meta.ui.resourceUri` matches the listed and returned resource URI, 
 
 [Railway build configuration](https://docs.railway.com/builds/build-configuration) · [Public networking](https://docs.railway.com/networking/public-networking) · [Health checks](https://docs.railway.com/deployments/healthchecks)
 
-To self-host elsewhere, build with `npm ci` and `npm run build`. On the runtime machine, keep `dist/` and `public/` alongside `package.json` and `package-lock.json`, run `npm ci --omit=dev`, then `npm start`. Serve `/mcp` through a public HTTPS reverse proxy that preserves the configured hostname and supports streamed responses. Set `MCP_PUBLIC_HOSTNAME` to the public hostname. Set `HOST` and `PORT` for the network interface and port used by the proxy. The default loopback bind also works with a proxy on the same machine.
+To self-host elsewhere, build with `npm ci` and `npm run build`. On the runtime machine, keep `dist/` alongside `package.json` and `package-lock.json`, run `npm ci --omit=dev`, then `npm start`. Serve `/mcp` through a public HTTPS reverse proxy that preserves the configured hostname and supports streamed responses. Set `MCP_PUBLIC_HOSTNAME` to the public hostname. Set `HOST` and `PORT` for the network interface and port used by the proxy. The default loopback bind also works with a proxy on the same machine.
 
 ## Verify the card in ChatGPT
 
-1. On the web, open **ChatGPT Plugins**, select **+** and **Add custom MCP server**. Name the connection `Japanese Listening for Commuters`, enter `https://japanese-listening-mcp-production.up.railway.app/mcp`, and select **No authentication**. Create and install the plugin in a workspace that allows custom MCP servers. [OpenAI connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
-2. Open a new chat, type `@`, select the installed plugin, and send `Use Japanese Listening for Commuters to show the Japanese diagnostic card.`
-3. Confirm that ChatGPT calls `show_diagnostic_card`. The visual pass condition is a distinct app card in the conversation showing exactly `ふたご座流星群は`. A phrase in a plain chat reply or in tool output does not satisfy this condition.
-4. Record the date, platform, browser or app version, and whether the card appeared. Test Safari on macOS and repeat on iOS if the installed plugin is available there. Record an unavailable plugin separately from a blank or missing card after a successful tool call.
-5. If the card is absent, recheck the deployed resource in Inspector. If you have updated the server metadata, refresh the plugin connection and retry in a new chat. Record any visible host error and whether the tool call succeeded. If the tool succeeds and the card still fails to render, compare with the official quickstart in the same ChatGPT client and workspace. Keep its MCP Apps initialization bridge intact and use the same test phrase. Keep Phase 1 open until the visual pass condition is observed.
+1. In Safari, open **ChatGPT Plugins** in the workspace with the installed connection. Open **Japanese Listening for Commuters** and select **Refresh**. Confirm that `show_diagnostic_card` is still listed and check that its resource points to `diagnostic-v2.html` if the details show tool metadata. [OpenAI connection and refresh guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
+2. For a first installation, select **+ → Add custom MCP server**. Name the connection `Japanese Listening for Commuters`, enter `https://japanese-listening-mcp-production.up.railway.app/mcp`, and select **No authentication**. Create and install the plugin.
+3. Open a new chat, type `@`, select **Japanese Listening for Commuters**, and send `Call show_diagnostic_card to display the Japanese diagnostic card.`
+4. Confirm that ChatGPT calls `show_diagnostic_card` and that a distinct app card displays exactly `ふたご座流星群は`. Record the result in Safari on macOS and repeat on iOS if the plugin is available there. Keep Phase 1 open until the visual pass condition is observed.
+5. If the panel still times out, capture the app frame console in Safari Web Inspector. Look for messages beginning `[Japanese listening diagnostic]` and for CSP or script errors. Record the exact error, the browser version, and whether the tool call succeeded. [OpenAI troubleshooting](https://developers.openai.com/plugins/deploy/troubleshooting)
 
 ## Architecture and dependencies
 
-The design follows the [OpenAI TypeScript quickstart](https://developers.openai.com/plugins/build/app-quickstart) and [official MCP Apps reference server](https://github.com/modelcontextprotocol/ext-apps/blob/main/examples/quickstart/server.ts). `registerAppTool` and `registerAppResource` from `@modelcontextprotocol/ext-apps` link the tool and resource through the standard URI and MIME type. This project serves a single HTML file in place of the interactive widget in the examples. [MCP Apps specification](https://modelcontextprotocol.io/docs/extensions/apps)
+The design follows the official MCP Apps quickstart. `registerAppTool` and `registerAppResource` from `@modelcontextprotocol/ext-apps` link the tool and resource through the standard URI and MIME type. The view imports `App` and calls `App.connect()` using the SDK's default postMessage transport. Vite and `vite-plugin-singlefile` embed the bundle in the HTML returned by `resources/read`. The resource needs no external asset or connection allowlist. [MCP Apps quickstart](https://github.com/modelcontextprotocol/ext-apps/tree/main/examples/quickstart) · [OpenAI UI guide](https://developers.openai.com/plugins/build/chatgpt-ui)
 
 The HTTP entry point uses Node's built-in server and the split v2 SDK packages, `@modelcontextprotocol/server` and `@modelcontextprotocol/node`. The SDK handler serves stateless Streamable HTTP and supports the legacy handshake and the 2026-07-28 protocol. SDK middleware validates the MCP request's Host and Origin headers. `/health` supports deployment checks. [TypeScript SDK HTTP reference](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/serving/http.md)
 
@@ -77,7 +80,7 @@ The HTTP entry point uses Node's built-in server and the split v2 SDK packages, 
 
 ## Privacy
 
-The app receives MCP connection and request metadata and returns the fixed card and tool status. The tool takes no user input. The app keeps no user profiles or lesson state and has no analytics or tracking. It logs startup and the class of unexpected MCP errors without logging request bodies or conversations. The hosting provider may process traffic metadata and retain process logs. ChatGPT processes the conversation and the MCP exchange under its own policies.
+The app receives MCP connection and request metadata and returns the fixed card and tool status. The tool takes no user input. The app keeps no user profiles or lesson state and has no analytics or tracking. The server logs startup and the class of unexpected MCP errors without logging request bodies or conversations. Initialization diagnostics stay in the app frame's browser console. The hosting provider may process traffic metadata and retain process logs. ChatGPT processes the conversation and the MCP exchange under its own policies.
 
 ## License
 

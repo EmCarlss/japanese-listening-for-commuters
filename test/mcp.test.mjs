@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { get } from "node:http";
 import { after, before, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHttpServer } from "../dist/server.js";
 
 const toolName = "show_diagnostic_card";
-const resourceUri = "ui://japanese-listening/diagnostic-v1.html";
+const resourceUri = "ui://japanese-listening/diagnostic-v2.html";
 const mimeType = "text/html;profile=mcp-app";
 const phrase = "ふたご座流星群は";
 const publicHostname = "diagnostic.example";
@@ -44,14 +45,25 @@ test("the listed read-only tool links to the listed UI resource", async () => {
   assert.equal(resources[0].mimeType, mimeType);
 });
 
-test("resources/read returns the Japanese phrase in static HTML", async () => {
+test("resources/read returns the diagnostic phrase and a self-contained MCP Apps bundle", async () => {
   const { contents } = await client.readResource({ uri: resourceUri });
 
   assert.equal(contents.length, 1);
   assert.equal(contents[0].uri, resourceUri);
   assert.equal(contents[0].mimeType, mimeType);
-  assert.ok(contents[0].text.includes(`<main>${phrase}</main>`));
-  assert.doesNotMatch(contents[0].text, /<(?:script|button|a|form|input|textarea|select)\b|\bon\w+\s*=/iu);
+  const { text } = contents[0];
+  const builtHtml = await readFile(new URL("../dist/ui/diagnostic-card.html", import.meta.url), "utf8");
+  assert.equal(text, builtHtml);
+
+  const scripts = [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/giu)];
+  assert.equal(scripts.length, 1);
+  assert.doesNotMatch(scripts[0][0], /^<script[^>]*\bsrc\s*=/iu);
+  assert.match(scripts[0][1], /ui\/initialize/u);
+  assert.match(scripts[0][1], /ui\/notifications\/initialized/u);
+
+  const markup = text.replace(scripts[0][0], "");
+  assert.match(markup, new RegExp(`<body>\\s*<main>${phrase}</main>\\s*</body>`, "u"));
+  assert.doesNotMatch(markup, /<(?:link|iframe)\b|\bsrc\s*=/iu);
 });
 
 test("the tool call returns text independently of the card", async () => {
@@ -71,6 +83,10 @@ test("the tool rejects unexpected arguments", async () => {
 
 test("unregistered resources cannot be retrieved", async () => {
   await assert.rejects(client.readResource({ uri: "ui://japanese-listening/missing.html" }));
+});
+
+test("the original static card URI is no longer registered", async () => {
+  await assert.rejects(client.readResource({ uri: "ui://japanese-listening/diagnostic-v1.html" }));
 });
 
 test("the health check is reachable and unrelated routes return 404", async () => {
