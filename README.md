@@ -51,6 +51,8 @@ inspector "$mcp_url" --method tools/call --tool-name show_diagnostic_card --tool
 
 The resource MIME type is `text/html;profile=mcp-app`. The official Basic Host can check iframe initialization and the button's `tools/call` round trip. ChatGPT acceptance requires the separate tests below. [Official Basic Host](https://github.com/modelcontextprotocol/ext-apps/tree/main/examples/basic-host)
 
+Production deployment `1a5fcb8` passed `/health` and the Inspector checks above. All ten automated tests passed from a clean install. The deployed widget initialized and toggled in the official Basic Host in Chrome and a narrow WebKit viewport, with no CSP errors observed. Manual Safari and iPhone acceptance remains pending.
+
 ## Railway and self-hosting
 
 Reuse the [Japanese Listening Railway project](https://railway.com/project/763920e6-087f-4174-a3c7-0f6d44aa3a2c). The service uses Railpack, `npm run build`, `npm start`, and `/health` for the deployment health check. Set `HOST=0.0.0.0` and `MCP_PUBLIC_HOSTNAME` to the bare public hostname. Railway supplies `PORT`. For another host, use the same commands and serve `/mcp` through a public HTTPS reverse proxy that preserves the configured hostname. The project needs one Node process.
