@@ -2,28 +2,24 @@
   "name": "japanese-listening-for-commuters",
   "version": "0.1.0",
   "private": true,
-  "description": "An MCP Apps rendering diagnostic for Japanese Listening for Commuters",
+  "description": "Japanese Listening for Commuters Phase 1 widget",
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "22.x"
   },
   "scripts": {
-    "build": "tsc && tsc -p ui && vite build",
-    "start": "node dist/main.js",
-    "test": "npm run build && node --test"
+    "build": "tsc",
+    "start": "node --experimental-strip-types src/main.ts",
+    "test": "npm run build && node --experimental-strip-types --test"
   },
   "dependencies": {
-    "@modelcontextprotocol/ext-apps": "2.0.4",
-    "@modelcontextprotocol/node": "2.1.2",
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "22.20.7",
-    "typescript": "7.0.2",
-    "vite": "6.4.6",
-    "vite-plugin-singlefile": "2.3.4"
+    "typescript": "7.0.2"
   }
 }

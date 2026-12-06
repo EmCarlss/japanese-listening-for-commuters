@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Japanese Listening for Commuters</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        padding: 2px;
+        color: var(--color-text-primary, CanvasText);
+        font: 1rem/1.5 var(--font-sans, system-ui, sans-serif);
+      }
+      .phrase-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+      }
+      #phrase {
+        min-width: 0;
+        min-block-size: 1.5em;
+        margin: 0;
+        overflow-wrap: anywhere;
+        font-size: 1.125rem;
+      }
+      button {
+        min-block-size: 44px;
+        padding: 0 14px;
+        border: 1px solid var(--color-border-secondary, GrayText);
+        border-radius: var(--border-radius-full, 999px);
+        background: var(--color-background-secondary, ButtonFace);
+        color: inherit;
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+      button:disabled { opacity: 0.6; cursor: default; }
+      #status { margin: 4px 0 0; font-size: 0.875rem; }
+      #status:empty { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="phrase-row">
+        <p id="phrase" lang="ja" aria-live="polite"></p>
+        <button id="change-phrase" type="button" disabled>Byt fras</button>
+      </div>
+      <p id="status" role="status"></p>
+    </main>
+
+    <script type="module">
+      const phrase = document.querySelector("#phrase");
+      const button = document.querySelector("#change-phrase");
+      const status = document.querySelector("#status");
+      let alternate;
+      let connected = false;
+      let changing = false;
+
+      const updateFromResponse = (response) => {
+        const result = response?.structuredContent;
+        if (response?.isError || typeof result?.phrase !== "string" ||
+            typeof result?.alternate !== "boolean") return false;
+
+        phrase.textContent = result.phrase;
+        alternate = result.alternate;
+        status.textContent = "";
+        button.disabled = !connected || changing;
+        return true;
+      };
+
+      const applyHostContext = (context) => {
+        const root = document.documentElement;
+        if (context?.theme === "light" || context?.theme === "dark") {
+          root.style.colorScheme = context.theme;
+        }
+        const variables = context?.styles?.variables;
+        for (const name of ["--font-sans", "--color-text-primary", "--color-background-secondary",
+          "--color-border-secondary", "--border-radius-full"]) {
+          if (typeof variables?.[name] === "string") root.style.setProperty(name, variables[name]);
+        }
+      };
+
+      // Use the JSON-RPC postMessage bridge from the OpenAI Quickstart.
+      let rpcId = 0;
+      const pendingRequests = new Map();
+
+      const rpcNotify = (method, params) => {
+        window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+      };
+
+      const rpcRequest = (method, params) =>
+        new Promise((resolve, reject) => {
+          const id = ++rpcId;
+          pendingRequests.set(id, { resolve, reject });
+          window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+        });
+
+      window.addEventListener("message", (event) => {
+        if (event.source !== window.parent) return;
+        const message = event.data;
+        if (!message || message.jsonrpc !== "2.0") return;
+
+        if (typeof message.id === "number") {
+          const pending = pendingRequests.get(message.id);
+          if (!pending) return;
+          pendingRequests.delete(message.id);
+          if (message.error) {
+            pending.reject(message.error);
+            return;
+          }
+          pending.resolve(message.result);
+          return;
+        }
+
+        if (message.method === "ui/notifications/tool-result" && !changing) {
+          if (!updateFromResponse(message.params)) status.textContent = "Frasen kunde inte läsas in.";
+        }
+        if (message.method === "ui/notifications/host-context-changed") {
+          applyHostContext(message.params);
+        }
+      }, { passive: true });
+
+      const initializeBridge = async () => {
+        const result = await rpcRequest("ui/initialize", {
+          appInfo: { name: "japanese-listening-widget", version: "0.1.0" },
+          appCapabilities: { availableDisplayModes: ["inline"] },
+          protocolVersion: "2026-01-26",
+        });
+        rpcNotify("ui/notifications/initialized", {});
+        applyHostContext(result?.hostContext);
+        connected = true;
+        button.disabled = alternate === undefined;
+      };
+
+      const bridgeReady = initializeBridge().catch(() => {
+        status.textContent = "Appen kunde inte ansluta till ChatGPT.";
+        console.error("[Japanese Listening] MCP Apps initialization failed");
+      });
+
+      button.addEventListener("click", async () => {
+        if (button.disabled) return;
+        changing = true;
+        button.disabled = true;
+        status.textContent = "";
+        try {
+          await bridgeReady;
+          const result = await rpcRequest("tools/call", {
+            name: "show_diagnostic_card",
+            arguments: { alternate: !alternate },
+          });
+          if (!updateFromResponse(result)) status.textContent = "Frasen kunde inte bytas. Försök igen.";
+        } catch {
+          status.textContent = "Frasen kunde inte bytas. Försök igen.";
+        } finally {
+          changing = false;
+          button.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>
