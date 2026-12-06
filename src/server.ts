@@ -1,90 +1,65 @@
 import { Skybridge } from "skybridge/server";
 import { z } from "zod";
 
+const initialPhrase = "ふたご座流星群は";
+const alternatePhrase = "ふたご座流星群です。";
+
+function phraseResult(alternate: boolean) {
+  const phrase = alternate ? alternatePhrase : initialPhrase;
+  return {
+    structuredContent: { phrase, alternate },
+    content: [{ type: "text" as const, text: phrase }],
+    isError: false,
+  };
+}
+
 export const app = new Skybridge({
-  name: "alpic-openai-app",
-  version: "0.0.1",
+  name: "japanese-listening-for-commuters",
+  version: "0.1.0",
   handler: (server) =>
     server
       .registerTool(
         {
-          name: "start",
-          description: "Onboard Skybridge",
-          inputSchema: {
-            name: z.string().optional().describe("The user name."),
-          },
+          name: "show_diagnostic_card",
+          description: "Open the Japanese listening widget with its first phrase.",
           annotations: {
-            title: "Start Skybridge onboarding",
+            title: "Show Japanese practice phrase",
             readOnlyHint: true,
             destructiveHint: false,
             openWorldHint: false,
           },
           _meta: {
-            "openai/toolInvocation/invoking":
-              "Starting the Skybridge onboarding…",
-            "openai/toolInvocation/invoked": "Onboarding ready.",
+            "openai/toolInvocation/invoking": "Opening the Japanese phrase…",
+            "openai/toolInvocation/invoked": "Japanese phrase ready.",
           },
           view: {
-            component: "onboarding",
-            description: "Onboarding deck",
-            csp: {
-              resourceDomains: [
-                "https://fonts.googleapis.com",
-                "https://fonts.gstatic.com",
-              ],
-              redirectDomains: ["https://docs.skybridge.tech"],
-            },
+            component: "diagnostic-card",
+            description: "Japanese practice phrase with a button to change it.",
+            prefersBorder: false,
           },
           openai: { entrypoints: [{ type: "global" }] },
         },
-        async ({ name }) => {
-          return {
-            structuredContent: { name },
-            content: [{ type: "text", text: `User name: ${name ?? "friend"}` }],
-            isError: false,
-          };
-        },
+        async () => phraseResult(false),
       )
       .registerTool(
         {
-          name: "get-fortune-cookie",
-          description: "Get fortune cookie",
+          name: "change_phrase",
+          description: "Return the requested practice phrase for the widget's Byt fras button.",
+          inputSchema: {
+            alternate: z.boolean().describe("Whether to return the alternate phrase."),
+          },
           annotations: {
-            title: "Get a fortune cookie",
+            title: "Change Japanese practice phrase",
             readOnlyHint: true,
             destructiveHint: false,
             openWorldHint: false,
           },
           _meta: {
-            "openai/toolInvocation/invoking": "Cracking open a fortune cookie…",
-            "openai/toolInvocation/invoked": "Fortune revealed.",
+            "openai/toolInvocation/invoking": "Changing the Japanese phrase…",
+            "openai/toolInvocation/invoked": "Japanese phrase changed.",
           },
         },
-        async () => {
-          const predictions = [
-            "A pleasant surprise is waiting for you.",
-            "Your hard work will soon pay off.",
-            "An unexpected friendship will brighten your week.",
-            "The best is yet to come.",
-            "A small step today leads to a giant leap tomorrow.",
-            "Trust your instincts: they are sharper than you think.",
-            "Adventure awaits just around the corner.",
-            "A long-forgotten idea will return with great success.",
-            "Kindness given today will be returned threefold.",
-            "Something you lost will soon be found.",
-          ];
-          const prediction =
-            predictions[Math.floor(Math.random() * predictions.length)];
-
-          // simulate backend work
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-
-          return {
-            structuredContent: { prediction },
-            content: [{ type: "text", text: prediction }],
-            isError: false,
-          };
-        },
+        async ({ alternate }) => phraseResult(alternate),
       ),
 });
 

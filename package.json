@@ -10,8 +10,7 @@
     "build": "skybridge build",
     "start": "skybridge start",
     "deploy": "alpic deploy",
-    "evals": "vitest run evals",
-    "evals:types": "tsc --noEmit -p tsconfig.evals.json"
+    "test": "npm run build && node --test"
   },
   "dependencies": {
     "@alpic-ai/ui": "^1.155.0",
