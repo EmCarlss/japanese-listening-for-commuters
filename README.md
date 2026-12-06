@@ -92,11 +92,7 @@ The documentation conflicts on picture-in-picture, so these findings rely on the
 
 On iPhone, fullscreen is therefore the documented way to keep the lesson in view during a Live session. The widget requests it with Skybridge's `useDisplayMode()`, which sends the MCP Apps `ui/request-display-mode` request. It then follows the mode the host reports, because the host may grant, decline or substitute a request. There is no PiP control, because ChatGPT does not support PiP and on iPhone a PiP request would open fullscreen anyway. The resource metadata is unchanged. No ChatGPT DOM is touched. [OpenAI MCP extensions][openai-extensions] · [OpenAI UI guidelines][ui-guidelines] · [Skybridge display mode][display-mode]
 
-Mocked hosts showed that the position survives a mode change while the view stays loaded. Three questions remain open for ChatGPT on iPhone:
-
-- whether Live keeps playing and stays audible in fullscreen
-- whether the overlaid composer covers any controls
-- whether ChatGPT reloads the view when the mode changes, which would reset the position to the first phrase
+Mocked hosts showed that the position survives a mode change while the view stays loaded. Manual acceptance in the ChatGPT iPhone app then answered the three open questions. Live speech kept working in fullscreen, the learning controls stayed reachable without scrolling through the conversation, and the position was kept when the display mode changed.
 
 ### Known limitations
 
@@ -154,7 +150,7 @@ The browser runner's direct public asset requests encountered a networking error
 
 Before the Phase 1B change, a clean build of the accepted source advertised the same `?v=00771bd7` resource as production, and all six MCP tests passed against production. Phase 1B passed all ten tests locally on Node 24.23.0. In Chromium and WebKit, with and without the `window.openai` stub, the mocked host observed the handshake and received one `ui/message` per **Läs upp** press. Each message carried the displayed phrase before and after **Byt fras**, including repeated presses. A rejected request showed the error and kept the phrase, and the next accepted press cleared it. No message used the compatibility alias. Two deliberate regressions failed the widget tests. Sending the originally opened phrase failed all four runs, and sending a plain string failed both `window.openai` runs. The product owner deployed `07119ca` through the Railway connector in ChatGPT. Production advertises `?v=352e31b4`, while a local build of the same commit advertises `?v=0e9de8f7`. The deployed view JavaScript is byte-identical to the local build. The stylesheet contains two unused Tailwind utilities, `.isolate` and `.block`, that the local build lacks, most likely because Tailwind's automatic source detection scanned other files in Railway's build environment. The `?v=` value therefore depends on the build environment and does not identify a revision.
 
-Phase 2 passed all 27 tests locally on Node 24.23.0, and the TypeScript check passed. The lesson tests found and led to a fix for one defect, a negative position that returned no phrase instead of failing. Two deliberate regressions failed the widget tests. Speaking the previous phrase after **Next** or **Previous** failed the navigation, failure and fullscreen tests in both browsers. Sending a plain string, which ChatGPT would route to its compatibility method, failed both `window.openai` runs. In the tallest layout, with a completed sentence, translation, romaji and a word meaning, the controls end about 300 px from the top. The whole lesson is about 510 px tall at 320 and 390 px and 530 px in fullscreen. Mocked hosts cannot show ChatGPT placement, Live speech or iPhone usability, and the production deployment of Phase 2 is pending.
+Phase 2 passed all 27 tests locally on Node 24.23.0, and the TypeScript check passed. The lesson tests found and led to a fix for one defect, a negative position that returned no phrase instead of failing. Two deliberate regressions failed the widget tests. Speaking the previous phrase after **Next** or **Previous** failed the navigation, failure and fullscreen tests in both browsers. Sending a plain string, which ChatGPT would route to its compatibility method, failed both `window.openai` runs. In the tallest layout, with a completed sentence, translation, romaji and a word meaning, the controls end about 300 px from the top. The whole lesson is about 510 px tall at 320 and 390 px and 530 px in fullscreen. Mocked hosts cannot show ChatGPT placement, Live speech or iPhone usability. The product owner deployed `926c5ef` through the Railway connector in ChatGPT and accepted it on iPhone.
 
 Budget about **US$2–3/month in additional metered Railway usage** for the Phase 1 service at light traffic. This estimate assumes roughly 0.20–0.25 GB of memory and 0.005–0.02 average vCPU, with minimal egress. Early production samples are too short to establish a billing rate. Any incremental charge depends on the existing workspace plan and included usage. Phase 1B and Phase 2 each replace the deployment in the same service and add no infrastructure or API cost. [Railway rates][pricing]
 
@@ -229,10 +225,26 @@ Record each criterion separately:
 - The lesson needs no speech or typing after it is opened.
 - ChatGPT speaks only the requested Japanese.
 
+The product owner reported on December 6, 2026 that Phase 2, deployed from `926c5ef`, passed manual acceptance in the native ChatGPT iPhone app. Results by criterion:
+
+- **Verified:** correct widget rendering.
+- **Verified:** **Next** and **Previous** with automatic native Live speech. Disabling at the lesson boundaries was not reported separately.
+- **Verified:** **Repeat phrase** and **Repeat sentence**.
+- **Verified:** translations, word meanings, furigana and romaji. Whether these controls posted no messages was not reported separately.
+- **Verified:** support-language switching.
+- **Verified:** fullscreen presentation, and native Live speech in fullscreen.
+- **Verified:** the learning controls stay reachable without scrolling through the conversation.
+- **Verified:** the position is kept when the display mode changes.
+- **Not reported separately:** progress and the last complete sentence, one-handed use in light and dark mode, and the absence of speech or typing after opening.
+- **Unverified:** whether ChatGPT consistently speaks only the requested Japanese, without commentary. This does not block Phase 3.
+
+The tag `phase-2-verified` marks the accepted revision, `926c5ef`.
+
 ## Rollback
 
 The tags keep each accepted revision:
 
+- `phase-2-verified` (`926c5ef`, branch `skybridge-phase-2`) keeps the accepted Phase 2.
 - `phase-1b-live-verified` (`07119ca`, branch `skybridge-phase-1b`) keeps the accepted Phase 1B.
 - `phase-1-skybridge-verified` (`74a0800`, branch `skybridge-phase-1`) keeps the accepted Phase 1.
 
