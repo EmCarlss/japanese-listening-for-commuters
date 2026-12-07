@@ -19,14 +19,14 @@ Whether the chosen support language is remembered between sessions is undecided,
 ## Lesson creation
 
 - Default to the three most significant news stories from the preceding seven days, with 10–15 natural Japanese sentences per story. Use reliable, current sources and retain references for each story. Verify publication and event dates, explain significance and separate confirmed developments from speculation. Select for international significance by default and respect geographic preferences when specified.
-- Offer today's news, this week's news or a user-specified topic. Allow configuration of story and sentence counts, including up to 20 sentences per story or custom topic. Start with Japanese, a contextual translation into the selected support language and furigana as the default reading assistance. Start the default lesson with one graphical action or an ordinary request to ChatGPT. Interpret requests semantically, applying defaults to unspecified settings.
-- Give stories and sentences stable identities and preserve the original Japanese. Use AI for contextual translation, segmentation, readings, romanization and word explanations. All written, spoken and translated representations must refer to the same linguistic units, with distinct identities for repeated contextual occurrences. Prefer short, meaningful phrases of roughly three words without forcing a fixed count.
+- Offer today's news, this week's news or a user-specified topic. Allow configuration of story and sentence counts, including up to 20 sentences per story or custom topic. Start each lesson with the Japanese alone: the contextual translation into the selected support language is hidden, and no reading aid is active until the learner chooses one. Start the default lesson with one graphical action or an ordinary request to ChatGPT. Interpret requests semantically, applying defaults to unspecified settings.
+- Give stories and sentences stable identities and preserve the original Japanese. Use AI for contextual translation, segmentation, readings, romanization and word explanations. All written, spoken and translated representations must refer to the same linguistic units, with distinct identities for repeated contextual occurrences. Treat the complete sentence as the primary unit, and its phrases as meaningful subdivisions that make listening easier, as described in [Natural phrase segmentation](#natural-phrase-segmentation).
 
 ## Listening and interaction
 
 - Play the current phrase, repeat it or its entire sentence, and navigate to previous and next phrases, sentences and stories. Let the learner continue or replay without advancing the underlying text or requiring speech.
 - Let the learner listen phrase by phrase or sentence by sentence, and switch freely during a lesson. Phrase mode is the default.
-- Offer contextual translation into the selected support language, clickable words with contextual explanations, configurable kanji and furigana, and optional romaji. Show the most recently completed full sentence and lesson progress while keeping the current phrase central.
+- Offer contextual translation into the selected support language, clickable words with contextual explanations, and an on-demand pronunciation guide for the tapped word, as described in [On-demand reading aids](#on-demand-reading-aids). Show the most recently completed full sentence and lesson progress while keeping the current phrase central.
 - Preserve the active lesson position, language and reading preferences across recoverable failures. Prevent duplicate requests from skipping steps. Keep the primary interaction compact, accessible and usable on phones in light and dark mode.
 - Speak Japanese with native ChatGPT Live voice, controlled through graphical buttons. Validate native host voice and UI interaction experimentally before building dependent functionality. Use the host’s existing language generation, retrieval and voice where supported. Track protocol, host integration and real voice verification separately.
 
@@ -52,6 +52,26 @@ Learners adapt the amount of Japanese presented at each playback step to their c
 - The learner switches freely at any time, without a new lesson, tool call or message, and switching speaks nothing.
 - Both modes share one lesson and one position. Sentence mode shows the sentence that contains the current phrase. Returning to phrase mode restores that phrase, or starts at the first phrase of the current sentence if the learner moved to another sentence.
 - Navigation, repetition, written and spoken translations, clickable words, furigana, romaji and progress follow the current unit, a phrase or a sentence. Changing the mode keeps the reading preferences and hides a revealed translation, so that the learner interprets the newly displayed unit independently.
+
+### On-demand reading aids
+
+Reading aids support listening without replacing it, so the Japanese is shown in its original form and a pronunciation guide appears only for a word the learner taps.
+
+- A single selector offers **None**, **Furigana** and **Romaji**. Exactly one is active, and **None** is the default for every new lesson.
+- Tapping a word shows its contextual meaning in every mode. In **Furigana** or **Romaji** mode, the word's hiragana reading or romaji also appears directly above it, centered and at about half the text size. Furigana appears only for words with kanji, digits or Latin letters, since a word written in kana is its own reading.
+- Only one word is selected at a time. Tapping another word moves the guide and the meaning to it, and tapping the selected word again dismisses both.
+- Changing the reading aid clears the selection. Navigating to another phrase or sentence clears the selection and keeps the reading aid. Phrase and sentence modes behave the same.
+- Revealing, hiding or switching a guide never moves the Japanese words, line breaks, text height or playback controls. Each word always reserves the space of its widest guide, including in **None** mode.
+- Reading aids are local to the widget. They send no conversational message, trigger no speech and call no tool.
+
+### Natural phrase segmentation
+
+The complete sentence is the primary linguistic unit. Phrases are meaningful subdivisions that make it easier to follow by ear.
+
+- The model segments each sentence, prioritizing natural grammatical boundaries, semantic coherence, Japanese linguistic structure and natural spoken rhythm.
+- Particles stay in the same phrase as the words they belong to. Compound expressions and grammatical constructions stay together.
+- About three words per phrase is a loose guide. A short sentence can be a single phrase, and no sentence is divided merely to reach a word count or a number of phrases. Longer sentences get several phrases when that helps comprehension. For example, 日本の書道が / ユネスコの無形文化遺産に / 登録されました。, while 今日は寒いです。 can stay whole. These are illustrations, not rules in code.
+- The phrases rebuild the sentence exactly, in order, without omissions, duplication or paraphrase. Validation checks this deterministically and does not split sentences mechanically: a phrase may be as long as a sentence.
 
 ### Speaking styles
 

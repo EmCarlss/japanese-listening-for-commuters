@@ -67,20 +67,12 @@ export function wordReading(word: Word) {
   return word.reading ?? word.text;
 }
 
-function romaji(tokens: readonly Token[]) {
-  return tokens
-    .map(token => (token.kind === "word" ? " " + token.romaji : token.romaji ?? ""))
-    .join("")
-    .trim();
-}
-
-export function phraseRomaji(phrase: Phrase) {
-  return romaji(phrase.tokens);
-}
-
-export function sentenceRomaji(sentence: Sentence) {
-  return romaji(sentence.phrases.flatMap(phrase => phrase.tokens));
-}
+/**
+ * The pronunciation guide shown above a word the learner taps: none, its hiragana reading or its romaji. Only one is
+ * active at a time.
+ */
+export type ReadingAid = "none" | "furigana" | "romaji";
+export const readingAids = ["none", "furigana", "romaji"] as const satisfies readonly ReadingAid[];
 
 /** Number of phrase positions in the lesson. Positions are numbered from 0 in lesson order. */
 export function stepCount(lesson: Lesson) {

@@ -14,7 +14,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import {
   useDisplayMode,
   useOpenExternal,
@@ -32,13 +32,11 @@ import {
   type ListeningMode,
   listeningModes,
   locate,
-  phraseRomaji,
-  type Segment,
-  type Sentence,
-  sentenceRomaji,
+  type ReadingAid,
+  readingAids,
   stepCount,
   type Token,
-  wordReading,
+  type Word,
 } from "@/lesson/model.js";
 import { type PlaybackAction, playbackFor, playbackRequest } from "@/lesson/playback.js";
 import {
@@ -147,18 +145,31 @@ function FrameView({ frame, language, title, titleLanguage, subtitle, actions, h
   );
 }
 
-function Reading({ segments, furigana }: { segments: readonly Segment[]; furigana: boolean }) {
-  return segments.map(([text, reading], index) =>
-    furigana && reading
-      ? <ruby key={index}>{text}<rt>{reading}</rt></ruby>
-      : <Fragment key={index}>{text}</Fragment>);
-}
-
-function SentenceReading({ sentence, furigana }: { sentence: Sentence; furigana: boolean }) {
-  return sentence.phrases.flatMap(phrase => phrase.tokens).map(token =>
-    token.kind === "word"
-      ? <Reading key={token.id} segments={token.segments} furigana={furigana} />
-      : <Fragment key={token.id}>{token.text}</Fragment>);
+/**
+ * A tappable word. Its ruby annotation always holds both its hiragana reading and its romaji, stacked in one cell and
+ * hidden, so that every word keeps the space of its widest guide. Showing a guide only changes visibility, and never
+ * moves the text or the controls. Only the selected word shows the guide of the active reading aid.
+ */
+function WordButton({ word, selected, aid, onToggle }: {
+  word: Word;
+  selected: boolean;
+  aid: ReadingAid;
+  onToggle: () => void;
+}) {
+  const shown = (kind: ReadingAid) => (selected && aid === kind) || undefined;
+  return (
+    <button type="button" className="word" aria-pressed={selected} onClick={onToggle}>
+      <ruby>
+        {word.text}
+        <rt>
+          <span className="aids">
+            <span className="aid" lang="ja" data-shown={shown("furigana")}>{word.reading ?? ""}</span>
+            <span className="aid" lang="ja-Latn" data-shown={shown("romaji")}>{word.romaji}</span>
+          </span>
+        </rt>
+      </ruby>
+    </button>
+  );
 }
 
 function SetupScreen({ frame, locale, initial, requestLesson, onBack, hidden }: {
@@ -309,8 +320,10 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<ListeningMode>("phrase");
   const [started, setStarted] = useState(false);
-  const [shown, setShown] = useState({ translation: false, furigana: true, romaji: false });
+  const [translationShown, setTranslationShown] = useState(false);
+  const [aid, setAid] = useState<ReadingAid>("none");
   const [wordId, setWordId] = useState<string>();
+  const aidLabel = useId();
   const [speechFailed, setSpeechFailed] = useState(false);
   const latestSpeech = useRef(0);
 
@@ -345,13 +358,19 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
     });
   }
 
-  // Changing the mode changes only the displayed unit. It keeps the position and reading aids and speaks nothing,
+  // Changing the mode changes only the displayed unit. It keeps the position and the reading aid and speaks nothing,
   // but hides a revealed translation, so that the learner first interprets the new unit.
   function changeMode(next: ListeningMode) {
     if (next === mode) return;
     setMode(next);
     setWordId(undefined);
-    setShown(current => ({ ...current, translation: false }));
+    setTranslationShown(false);
+  }
+
+  function changeAid(next: ReadingAid) {
+    if (next === aid) return;
+    setAid(next);
+    setWordId(undefined);
   }
 
   return (
@@ -387,36 +406,18 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
           {tokens.map(token =>
             token.kind === "word"
               ? (
-                <button
+                <WordButton
                   key={token.id}
-                  type="button"
-                  className="word"
-                  aria-pressed={token.id === wordId}
-                  onClick={() => setWordId(id => (id === token.id ? undefined : token.id))}
-                >
-                  <Reading segments={token.segments} furigana={shown.furigana} />
-                </button>
+                  word={token}
+                  selected={token.id === wordId}
+                  aid={aid}
+                  onToggle={() => setWordId(id => (id === token.id ? undefined : token.id))}
+                />
               )
               : <span key={token.id}>{token.text}</span>)}
         </p>
-        {shown.romaji && (
-          <p className="romaji" lang="ja-Latn">{sentenceMode ? sentenceRomaji(sentence) : phraseRomaji(phrase)}</p>
-        )}
-        {shown.translation && (
+        {translationShown && (
           <p className="translation" lang={support} dir="auto">{sentenceMode ? sentence.translation : phrase.translation}</p>
-        )}
-        {word?.kind === "word" && (
-          <div className="meaning">
-            <p>
-              <span lang="ja">{word.text}</span>
-              {wordReading(word) !== word.text && <span lang="ja"> ({wordReading(word)})</span>}
-              {" "}<span lang="ja-Latn" className="meaning-romaji">{word.romaji}</span>:{" "}
-              <span lang={support} dir="auto">{word.meaning}</span>
-            </p>
-            <button type="button" className="icon-button" aria-label={label.close} onClick={() => setWordId(undefined)}>
-              <X aria-hidden />
-            </button>
-          </div>
         )}
       </section>
 
@@ -476,12 +477,24 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
       </div>
       {speechFailed && <p className="status" role="status">{label.speechFailed}</p>}
 
+      {/* Below the playback controls, so that tapping a word never moves them. */}
+      {word?.kind === "word" && (
+        <div className="meaning">
+          <p>
+            <span lang="ja">{word.text}</span>: <span lang={support} dir="auto">{word.meaning}</span>
+          </p>
+          <button type="button" className="icon-button" aria-label={label.close} onClick={() => setWordId(undefined)}>
+            <X aria-hidden />
+          </button>
+        </div>
+      )}
+
       <div className="toggles">
         <button
           type="button"
           className="chip"
-          aria-pressed={shown.translation}
-          onClick={() => setShown(current => ({ ...current, translation: !current.translation }))}
+          aria-pressed={translationShown}
+          onClick={() => setTranslationShown(current => !current)}
         >
           {label.translation}
         </button>
@@ -489,24 +502,24 @@ function LessonScreen({ frame, locale, lesson, onNewLesson, hidden }: {
           <Volume2 aria-hidden />
           {label.readTranslation}
         </button>
-        {(["furigana", "romaji"] as const).map(key => (
-          <button
-            key={key}
-            type="button"
-            className="chip"
-            aria-pressed={shown[key]}
-            onClick={() => setShown(current => ({ ...current, [key]: !current[key] }))}
-          >
-            {label[key]}
-          </button>
-        ))}
+      </div>
+
+      <div className="reading-aids" role="group" aria-labelledby={aidLabel}>
+        <span id={aidLabel}>{label.readingAid}</span>
+        <div className="segmented">
+          {readingAids.map(code => (
+            <button key={code} type="button" aria-pressed={code === aid} onClick={() => changeAid(code)}>
+              {code === "none" ? label.noReadingAid : label[code]}
+            </button>
+          ))}
+        </div>
       </div>
 
       {completedSentence && (
         <section className="completed">
           <h2>{label.completedSentence}</h2>
-          <p lang="ja"><SentenceReading sentence={completedSentence} furigana={shown.furigana} /></p>
-          {shown.translation && <p className="translation" lang={support} dir="auto">{completedSentence.translation}</p>}
+          <p lang="ja">{completedSentence.text}</p>
+          {translationShown && <p className="translation" lang={support} dir="auto">{completedSentence.translation}</p>}
         </section>
       )}
 

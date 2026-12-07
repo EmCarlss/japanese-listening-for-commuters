@@ -99,7 +99,7 @@ ChatGPT passes two arguments to `show_listening_lesson`:
 - `settings`: the learner's request, unchanged: `source` (`today`, `week` or `topic`), the optional `topic`, `sentenceCount` (1–20), `supportLanguage` (a BCP 47 code) and `date`, the learner's local date.
 - `lesson`: a `title` and `topic` in the support language, the `sources`, and the `sentences`. Each sentence has its Japanese `text`, a `translation` and `phrases`. Each phrase has its `text`, a `translation` and `tokens`. Each token has its written `text`, and words also have a hiragana `reading`, `romaji` and a contextual `meaning`.
 
-The tool's description and schema give ChatGPT the authoring rules. These cover coherent, natural sentences, phrases of about three words at natural Japanese boundaries, words as a learner would look them up, particles as separate words, Hepburn romaji and contextual translations. For news, they require verified, paraphrased reports with sources, and no invented events.
+The tool's description and schema give ChatGPT the authoring rules. These cover coherent, natural sentences, phrase segmentation as described in [Reading aids and phrase segmentation](#reading-aids-and-phrase-segmentation), words as a learner would look them up, particles as separate words, Hepburn romaji and contextual translations. For news, they require verified, paraphrased reports with sources, and no invented events.
 
 The server checks deterministically that:
 
@@ -115,7 +115,7 @@ The server checks deterministically that:
 
 Up to 25 problems are returned at once. The server cannot judge whether translations, meanings, readings in context or segmentation are correct, or whether the news facts and sources are real and say what the lesson says. These are manual acceptance criteria.
 
-The server assigns identities in lesson order, for example `s2p1w3` for the third word of the first phrase of sentence 2, and `x` for punctuation. Repeated words keep separate identities and contextual meanings. Furigana placement is a deterministic step on the established reading. Kana in the written form must appear unchanged in the reading, and each other run of characters receives the reading between them, for example 流[なが]れ星[ぼし]. When the kana allow more than one placement, the reading covers the whole word.
+The server assigns identities in lesson order, for example `s2p1w3` for the third word of the first phrase of sentence 2, and `x` for punctuation. Repeated words keep separate identities and contextual meanings. The reading is checked deterministically against the written form. Kana in the written form must appear unchanged in the reading, and each other run of characters receives the reading between them, for example 流[なが]れ星[ぼし]. A reading that does not fit is rejected. When the kana allow more than one placement, the reading covers the whole word. The widget shows the whole word's reading, centered above it.
 
 The schema is published to ChatGPT in full, but the server accepts any arguments at the protocol level and validates them in the tool. Otherwise the MCP SDK would reject malformed arguments as a protocol error before the tool runs, and neither ChatGPT nor the widget would see the specific problems. This uses the Standard Schema interface that the pinned Skybridge and MCP SDK support.
 
@@ -135,7 +135,7 @@ After **Create lesson**, the setup shows whether the request was sent or failed,
 
 An existing lesson in the conversation is never replaced by a failed attempt.
 
-The lesson keeps the Phase 2 layout, with a listening-mode switch under the header and **Read translation** next to **Translation**. The first playback button is **Start**, which becomes **Next** after the first playback. The header shows the lesson title, progress, **New lesson** (+) and the display-mode button. **New lesson** opens the setup over the lesson with its settings, and **Back to lesson** returns to the same position. Sources are listed with publisher and date below the last complete sentence and open through the host. The support language is fixed for each lesson, because its translations are generated content. Changing it means creating a new lesson, so the Phase 2 **EN**/**SV** switch is gone.
+The lesson keeps the Phase 2 layout, with a listening-mode switch under the header, **Read translation** next to **Translation** and a reading-aid selector below them. A tapped word's meaning appears below the playback controls. The first playback button is **Start**, which becomes **Next** after the first playback. The header shows the lesson title, progress, **New lesson** (+) and the display-mode button. **New lesson** opens the setup over the lesson with its settings, and **Back to lesson** returns to the same position. Sources are listed with publisher and date below the last complete sentence and open through the host. The support language is fixed for each lesson, because its translations are generated content. Changing it means creating a new lesson, so the Phase 2 **EN**/**SV** switch is gone.
 
 Selects are drawn without native styling, because WebKit, which the iPhone app uses, ignores the height of a natively drawn select. Fields use 16 px text so that iOS does not zoom into them. Every control apart from the tappable words is at least 44 by 44 px.
 
@@ -148,9 +148,29 @@ Manual iPhone testing of the first Phase 3 build showed that ChatGPT Live someti
 - **Translation** shows or hides the written translation of the current unit. It sends nothing, and it is hidden when a lesson opens.
 - **Read translation** asks ChatGPT to speak the existing translation of the current unit in the lesson's support language, whatever the interface language. It neither shows nor hides the written translation, keeps the position, does not turn **Start** into **Next**, and triggers no other playback.
 
-**Listening modes.** A **Phrase by phrase** / **Sentence by sentence** switch sits directly under the header. Phrase mode, the default, is the Phase 2 experience. Sentence mode shows the whole current sentence, with every word tappable and furigana and romaji for the whole sentence. **Next** and **Previous** move one sentence, and the controls become **Previous**, **Repeat**, **Extra slow** and **Next**. Progress shows only the sentence, and the last complete sentence is not repeated below, because the sentence is already shown in full. The whole sentence is set slightly smaller than a phrase to keep the controls in reach.
+**Listening modes.** A **Phrase by phrase** / **Sentence by sentence** switch sits directly under the header. Phrase mode, the default, is the Phase 2 experience. Sentence mode shows the whole current sentence, with every word tappable and the same on-demand reading aids. **Next** and **Previous** move one sentence, and the controls become **Previous**, **Repeat**, **Extra slow** and **Next**. Progress shows only the sentence, and the last complete sentence is not repeated below, because the sentence is already shown in full. The whole sentence is set slightly smaller than a phrase to keep the controls in reach.
 
-Both modes share one position, the current phrase, and nothing in the lesson is duplicated. Sentence mode shows the sentence that contains that phrase. Moving in sentence mode sets the position to the first phrase of the new sentence. Returning to phrase mode therefore restores the earlier phrase if the learner stayed on the same sentence, and otherwise starts at the first phrase of the current sentence. Switching speaks nothing, sends nothing, and keeps the furigana and romaji settings and the display mode. It hides a revealed written translation, so that the learner first interprets the newly displayed unit. Navigating within a mode keeps the **Translation** setting, as in Phase 2. The mode, like the position, resets when the view reloads.
+Both modes share one position, the current phrase, and nothing in the lesson is duplicated. Sentence mode shows the sentence that contains that phrase. Moving in sentence mode sets the position to the first phrase of the new sentence. Returning to phrase mode therefore restores the earlier phrase if the learner stayed on the same sentence, and otherwise starts at the first phrase of the current sentence. Switching speaks nothing, sends nothing, and keeps the reading aid and the display mode. It hides a revealed written translation, so that the learner first interprets the newly displayed unit. Navigating within a mode keeps the **Translation** setting, as in Phase 2. The mode, like the position, resets when the view reloads.
+
+### Reading aids and phrase segmentation
+
+**On-demand reading aids.** The Phase 2 **Furigana** and **Romaji** toggles, which annotated a whole phrase, are replaced by one **Reading aid** selector: **None**, **Furigana** or **Romaji**. **None** is the default for every lesson. The Japanese is always shown in its original form.
+
+- **Tapping a word** shows its contextual meaning in every mode. With **Furigana** or **Romaji**, the word's hiragana reading or romaji also appears directly above it, centered at half the text size. Words written only in kana have no furigana, because they are their own reading.
+- **Selection:** one word at a time. Tapping another word moves the guide and meaning to it, and tapping the selected word again dismisses both.
+- **Clearing:** changing the reading aid clears the selection. Moving to another phrase or sentence clears the selection and keeps the aid. Phrase and sentence modes behave the same.
+- **Local only:** the selector, word taps and the meaning box send no message and start no speech or tool. The last complete sentence is shown without readings. The romaji line under the phrase is gone.
+
+**Stable layout.** Each word is a native `<ruby>` whose `<rt>` always holds both the reading and the romaji, stacked in one grid cell and hidden with `visibility`. Every word therefore always reserves the height of an annotation line and the width of its widest guide, also in **None** mode. Revealing, hiding or switching a guide changes only visibility. The words, line breaks, text height and playback controls stay where they are. Wider romaji widens its word slightly instead of overlapping a neighbor. The meaning box moved below the playback controls, so that tapping a word cannot push them down.
+
+**Natural phrase segmentation.** The tool description now makes the complete sentence the primary unit:
+
+- **Phrases** are meaningful parts at natural grammatical boundaries that follow the spoken rhythm. Particles stay with the words they belong to, and compound expressions and constructions stay together.
+- **Word count:** about three words per phrase is a loose guide. A short sentence can be a single phrase, and no sentence is divided just to reach a count.
+- **Examples:** the description gives the brief's two examples as illustrations.
+- **Model decides:** segmentation is still entirely the model's decision.
+
+Validation still checks that the phrases rebuild the sentence exactly. A phrase previously had a limit of 80 characters and 20 tokens, while a sentence allowed 200 characters. A long sentence given as one phrase would therefore have been rejected, and the model pushed into splitting it. A phrase now has the sentence's limits: 200 characters and up to 100 tokens.
 
 ### Support and interface languages
 
@@ -254,12 +274,13 @@ SKYBRIDGE_TELEMETRY_DISABLED=1 pnpm test
 SKYBRIDGE_TELEMETRY_DISABLED=1 pnpm start
 ```
 
-`pnpm test` builds the production assets and runs 52 tests against a local Skybridge child process. The tests are deterministic. They check the app's own logic and the messages it sends, not the quality of generated language or how ChatGPT speaks.
+`pnpm test` builds the production assets and runs 57 tests against a local Skybridge child process. The tests are deterministic. They check the app's own logic and the messages it sends, not the quality of generated language or how ChatGPT speaks.
 
-- **17 lesson tests** cover:
+- **18 lesson tests** cover:
   - validation in English, Swedish and German, and the original Japanese
   - identities, including repeated words
-  - furigana placement, romaji and punctuation
+  - reading placement, each word's reading and romaji, and punctuation
+  - sentences of a single phrase, also longer than the old phrase limits, with exact reconstruction and navigation
   - every rejection rule for invalid or incomplete lessons, including news dates and sources, and the cap on reported problems
   - date windows
   - the generation request for every content source
@@ -276,7 +297,7 @@ SKYBRIDGE_TELEMETRY_DISABLED=1 pnpm start
   - a valid lesson, with the narrator context but no lesson text for the model, and the lesson for the widget only
   - invalid and empty arguments returned as correctable tool errors
   - removed tools and the legacy protocol
-- **26 widget tests** load the built views into mocked MCP Apps hosts in headless Chromium and WebKit through `playwright-core` 1.61.1. Playback runs with and without a `window.openai` stub. They cover:
+- **30 widget tests** load the built views into mocked MCP Apps hosts in headless Chromium and WebKit through `playwright-core` 1.61.1. Playback runs with and without a `window.openai` stub. They cover:
   - setup defaults from the ChatGPT locale, settings, one generation request, and failed and repeated requests
   - the return from fullscreen before a request
   - every speech button in both modes, also right after a mode switch or a spoken translation, each sending exactly one lesson text
@@ -287,6 +308,9 @@ SKYBRIDGE_TELEMETRY_DISABLED=1 pnpm start
   - fullscreen and the new-lesson setup, both keeping the position
   - progress from streamed arguments while ChatGPT writes
   - invalid and missing lessons with retry
+  - reading aids: **None** by default, one aid at a time, guides only for the tapped word, meanings in every aid, selection cleared by navigation and aid changes, and no messages
+  - word, text and control positions unchanged while guides are revealed, hidden and switched, in both modes, at 320 px light and in 390 px dark fullscreen
+  - a sentence of a single phrase in both listening modes
   - setup and lesson layouts in both modes at 320, 390 and 768 px in light and dark mode
 
 Install the browsers once with `pnpm exec playwright-core install chromium webkit`. The production commands use `/mcp` and `/assets/health`. The default local port is `3000`. If the checkout path contains spaces, start the official built entry directly after the build with `NODE_ENV=production __PORT=3000 SKYBRIDGE_TELEMETRY_DISABLED=1 node dist/__entry.js`. This avoids the pinned CLI's path quoting issue.
@@ -359,6 +383,8 @@ Manual testing of that commit, `4506cbb`, found the problems described in [Self-
 These tests establish what the app sends, not what Live says or how fast it speaks.
 
 Phase 3B passed all 52 tests locally on Node 24.23.0 with the listening-exercise format, and the TypeScript check passed. The tests compare every speech button's posted message with an independent copy of the expected text, in both modes. Three deliberate regressions, each of which compiled, were each caught by 16 tests: replacing the exercise framing, removing the request not to research or use tools, and dropping the `<say>` delimiters. The tests establish what the widget posts. Whether ChatGPT Live treats a widget message like the prompt that was typed directly into it is unverified.
+
+The on-demand reading aids and natural segmentation passed all 57 tests locally on Node 24.23.0, and the TypeScript check passed. Measuring every word, the text and the playback controls in Chromium and WebKit showed that revealing and switching guides moved nothing. The one exception was the meaning box, which pushed the playback controls down by about 49 px; it now sits below them. Seven deliberate regressions, each of which compiled, were each caught: **Furigana** as the default aid, guides shown for every word instead of the tapped one, hidden guides that take no space (which moved the text when a guide appeared), navigation that keeps the selection, an aid change that keeps it, and each of the old phrase limits of 80 characters and 20 tokens. The navigation regression first survived, because a stale selection shows only after returning to the same phrase, so the test now returns to it. Mocked hosts cannot show iPhone rendering, how easily small words can be tapped, or how ChatGPT segments new lessons.
 
 Budget about **US$2–3/month in additional metered Railway usage** for the Phase 1 service at light traffic. This estimate assumes roughly 0.20–0.25 GB of memory and 0.005–0.02 average vCPU, with minimal egress. Early production samples are too short to establish a billing rate. Any incremental charge depends on the existing workspace plan and included usage. Phase 1B, Phase 2 and Phase 3 each replace the deployment in the same service and add no infrastructure or API cost. Phase 3's validation runs briefly in memory for each generated lesson. ChatGPT writes the lessons within the learner's own ChatGPT use. [Railway rates][pricing]
 
@@ -515,10 +541,10 @@ Use a lesson of at least 5 sentences in a support language you understand, opene
 2. Press **Read translation**. Record whether you hear only the current phrase's translation, in the support language, without the Japanese or comment, and whether the written translation stays hidden and the position stays the same.
 3. Press **Next** and **Repeat phrase**. Record whether ChatGPT returns to Japanese only, or keeps translating.
 4. Press **Translation** to show the written translation, then hide it. Record that nothing is spoken and no message appears.
-5. Switch to **Sentence by sentence**. Record that nothing is spoken, that the sentence containing the phrase is shown with sentence progress, that furigana and romaji settings are kept and that the written translation is hidden.
+5. Switch to **Sentence by sentence**. Record that nothing is spoken, that the sentence containing the phrase is shown with sentence progress, that the reading aid is kept and that the written translation is hidden.
 6. Press **Start** or **Next**, **Repeat** and **Extra slow**. Record the Japanese spoken, any translation or comment, and whether **Repeat** is noticeably slower than normal sentence playback and **Extra slow** slower still, with natural pronunciation and no pauses inside words.
 7. Press **Read translation** and record whether only the sentence's translation is spoken. Then press **Next** and record whether the next sentence is spoken in Japanese only.
-8. Tap words in different phrases of the sentence, and turn furigana and romaji on and off. Record that the meanings match and nothing is spoken.
+8. Tap words in different phrases of the sentence with each reading aid. Record that the meanings and guides match and nothing is spoken.
 9. Without moving, switch back to **Phrase by phrase** and record whether the earlier phrase returns. Switch to sentence mode, move one sentence with **Next**, switch back, and record whether the first phrase of that sentence is shown.
 10. Go to the first and last sentence in sentence mode and check that **Previous** and **Next** stop there. Leave and re-enter fullscreen, and record whether the mode and position are kept.
 
@@ -582,6 +608,17 @@ Record each criterion separately:
 - Behavior remains reliable throughout a longer lesson.
 
 A brief introductory confirmation passes. Unrequested research or verification, updating the news, extended commentary, automatic translation, paraphrasing, and the wrong language or unit fail.
+
+#### Reading aids and phrase segmentation
+
+1. Open a new lesson and check that **Reading aid** shows **None** and no reading appears anywhere.
+2. With **None**, tap a word. Check that its meaning appears below the playback controls, with no pronunciation guide.
+3. Choose **Furigana**, then tap a word with kanji, then another. Check that the reading appears centered above each tapped word only, and that the earlier one disappears. Tap the selected word again and check that the reading and meaning disappear.
+4. Choose **Romaji** and tap words, including long ones. Check that the romaji fits above its word without overlapping neighbors or leaving the screen.
+5. While revealing, hiding and switching guides, watch whether any Japanese word, line, the text area or a playback button moves. In fullscreen, check the same with **Sentence by sentence**.
+6. Move with **Next** and **Previous**, and check that the selection disappears and the chosen aid stays.
+7. Check that none of these actions posts a message, speaks, or asks for consent, in ChatGPT and in Claude.
+8. In several new lessons, including news, check whether short sentences stay whole and long ones are divided into meaningful phrases, with particles and expressions kept together, and whether the phrases still read exactly as the sentence.
 
 ## Rollback
 

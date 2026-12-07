@@ -25,15 +25,19 @@ const token = z.object({
 });
 
 const phrase = z.object({
-  text: filled(80).describe("The phrase's exact Japanese text, including any punctuation that follows it."),
+  // A phrase can be a whole sentence, so it has the sentence's limits. The model decides the segmentation.
+  text: filled(200).describe("The phrase's exact Japanese text, including any punctuation that follows it."),
   translation: filled(300).describe("Natural contextual translation of the phrase into the support language."),
-  tokens: z.array(token).min(1).max(20).describe("The phrase's words and punctuation in order."),
+  tokens: z.array(token).min(1).max(100).describe("The phrase's words and punctuation in order."),
 });
 
 const sentence = z.object({
   text: filled(200).describe("One complete, natural Japanese sentence."),
   translation: filled(600).describe("Natural contextual translation of the sentence into the support language."),
-  phrases: z.array(phrase).min(1).max(12).describe("The sentence's phrases in order."),
+  phrases: z.array(phrase).min(1).max(12).describe(
+    "The sentence's phrases in order: a single phrase for a short sentence, or meaningful parts of a longer one. " +
+      "Their texts join to exactly the sentence text.",
+  ),
 });
 
 const source = z.object({

@@ -11,8 +11,7 @@ import {
   adjacentStep,
   completedSentenceIndex,
   locate,
-  phraseRomaji,
-  sentenceRomaji,
+  readingAids,
   sentenceStart,
   stepCount,
   wordReading,
@@ -97,17 +96,51 @@ test("readings are placed over the characters they belong to, or rejected when t
   }
 });
 
-test("romaji and punctuation follow the phrase", () => {
+test("every word carries its own romaji and reading for the reading aids, and punctuation is separate", () => {
   const lesson = accept(lessonInput());
-  const phrases = lesson.sentences.flatMap(sentence => sentence.phrases);
-  assert.equal(phraseRomaji(phrases[0]), "futagoza ryūseigun wa,");
-  assert.equal(phraseRomaji(phrases[1]), "maitoshi jūnigatsu ni");
-  assert.equal(phraseRomaji(phrases[8]), "sora o hiroku miwatashimashō.");
-  assert.equal(sentenceRomaji(lesson.sentences[0]), "futagoza ryūseigun wa, maitoshi jūnigatsu ni mirareru ryūseigun desu.");
+  const tokens = lesson.sentences.flatMap(sentence => sentence.phrases.flatMap(phrase => phrase.tokens));
+  const word = text => tokens.find(token => token.kind === "word" && token.text === text);
+  assert.deepEqual(readingAids, ["none", "furigana", "romaji"]);
+  assert.deepEqual([word("ふたご座流星群").reading, word("ふたご座流星群").romaji], ["ふたござりゅうせいぐん", "futagoza ryūseigun"]);
+  assert.deepEqual([word("は").reading, word("は").romaji], [undefined, "wa"]);
+  assert.deepEqual(tokens[2], { id: "s1p1x1", kind: "punctuation", text: "、", romaji: "," });
+});
+
+test("a sentence can be a single phrase, also a long one, and still rebuilds exactly", () => {
+  const lesson = accept(lessonInput({ singlePhrase: [1] }));
+  assert.deepEqual(lesson.sentences.map(sentence => sentence.phrases.length), [3, 1, 3]);
+  assert.equal(lesson.sentences[1].phrases[0].text, golden.sentences[1]);
+  assert.equal(lesson.sentences[1].phrases[0].translation, lesson.sentences[1].translation);
   for (const sentence of lesson.sentences) {
-    assert.equal(sentenceRomaji(sentence), sentence.phrases.map(phraseRomaji).join(" "));
+    assert.equal(sentence.phrases.map(phrase => phrase.text).join(""), sentence.text);
+    for (const phrase of sentence.phrases) assert.equal(phrase.tokens.map(token => token.text).join(""), phrase.text);
   }
-  assert.deepEqual(phrases[0].tokens[2], { id: "s1p1x1", kind: "punctuation", text: "、", romaji: "," });
+  assert.deepEqual(lesson.sentences[1].phrases[0].tokens.slice(0, 2).map(token => token.id), ["s2p1w1", "s2p1w2"]);
+
+  assert.equal(stepCount(lesson), 7);
+  assert.deepEqual(Array.from({ length: 7 }, (_, step) => locate(lesson, step).phrase.text),
+    [...golden.phrases.slice(0, 3), golden.sentences[1], ...golden.phrases.slice(6)]);
+  assert.deepEqual(Array.from({ length: 7 }, (_, step) => completedSentenceIndex(lesson, step)), [undefined, undefined, 0, 1, 1, 1, 2]);
+  const steps = Array.from({ length: 7 }, (_, step) => step);
+  assert.deepEqual(steps.map(step => adjacentStep(lesson, step, "phrase", 1)), [1, 2, 3, 4, 5, 6, undefined]);
+  assert.deepEqual(steps.map(step => adjacentStep(lesson, step, "sentence", 1)), [3, 3, 3, 4, undefined, undefined, undefined]);
+  assert.deepEqual(steps.map(step => adjacentStep(lesson, step, "sentence", -1)), [undefined, undefined, undefined, 0, 3, 3, 3]);
+  const japanese = playbackFor(lesson, 3, "phrase", "start");
+  assert.deepEqual([japanese.unit, japanese.text], ["phrase", golden.sentences[1]]);
+
+  // A long sentence given as one phrase is the model's choice, so validation does not force it apart.
+  const long = lessonInput({ sentenceCount: 1, singlePhrase: [0] });
+  const [sentence] = long.lesson.sentences;
+  sentence.text = sentence.text.repeat(4);
+  sentence.phrases[0] = {
+    text: sentence.text,
+    translation: sentence.translation,
+    tokens: Array.from({ length: 4 }, () => structuredClone(sentence.phrases[0].tokens)).flat(),
+  };
+  const accepted = accept(long);
+  assert.equal(accepted.sentences[0].phrases.length, 1);
+  assert.ok(accepted.sentences[0].phrases[0].text.length > 80);
+  assert.ok(accepted.sentences[0].phrases[0].tokens.length > 20);
 });
 
 test("invalid or incomplete lessons are rejected with every specific problem", () => {

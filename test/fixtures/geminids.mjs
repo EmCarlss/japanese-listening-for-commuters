@@ -231,9 +231,10 @@ export const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * A valid tool input. With `source` "today" or "week", it lists one source published on the learner's date.
- * `sentenceCount` repeats the three sentences as often as needed.
+ * `sentenceCount` repeats the three sentences as often as needed. The sentences at the `singlePhrase` indexes are
+ * given as one phrase, with the sentence's translation and all its tokens.
  */
-export function lessonInput({ language = "en", date = today(), source = "topic", sentenceCount = 3 } = {}) {
+export function lessonInput({ language = "en", date = today(), source = "topic", sentenceCount = 3, singlePhrase = [] } = {}) {
   const tokens = list => list.map(token => token.length === 2
     ? { text: token[0], romaji: token[1] }
     : { text: token[0], ...(token[1] ? { reading: token[1] } : {}), romaji: token[2], meaning: token[3][language] });
@@ -265,7 +266,12 @@ export function lessonInput({ language = "en", date = today(), source = "topic",
           published: date,
         }],
       }),
-      sentences: Array.from({ length: sentenceCount }, (_, index) => structuredClone(all[index % all.length])),
+      sentences: Array.from({ length: sentenceCount }, (_, index) => {
+        const sentence = structuredClone(all[index % all.length]);
+        if (!singlePhrase.includes(index)) return sentence;
+        const tokens = sentence.phrases.flatMap(phrase => phrase.tokens);
+        return { ...sentence, phrases: [{ text: sentence.text, translation: sentence.translation, tokens }] };
+      }),
     },
   };
 }

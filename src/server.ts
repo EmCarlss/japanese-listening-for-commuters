@@ -33,8 +33,14 @@ const lessonDescription = [
     "requested window, found with web search. Paraphrase instead of copying, never invent events or details, and " +
     "present unconfirmed reports as unconfirmed. List each source with its title, publisher, URL and publication " +
     "date. If you cannot access current news, do not call this tool. Tell the learner instead.",
-  "- Split each sentence into short, meaningful phrases of about three words at natural Japanese boundaries. " +
-    "Natural boundaries take precedence over word counts. The phrase texts must join to exactly the sentence text, " +
+  "- Each complete sentence is the primary unit. Divide it into phrases only where that makes it easier to follow " +
+    "by ear: meaningful parts at natural grammatical boundaries that follow the spoken rhythm, with each particle in " +
+    "the same phrase as the words it belongs to, and compound expressions and grammatical constructions kept " +
+    "together. About three words per phrase is a loose guide, not a target. A short sentence can be a single " +
+    "phrase. Never divide a sentence just to reach a word count or a number of phrases. Longer sentences usually " +
+    "need several phrases. For example, 日本の書道がユネスコの無形文化遺産に登録されました。 could be divided into " +
+    "日本の書道が, ユネスコの無形文化遺産に and 登録されました。, while 今日は寒いです。 can stay one phrase. The " +
+    "phrase texts must join to exactly the sentence text, in order, with nothing left out, repeated or reworded, and " +
     "with punctuation kept at the end of the phrase it follows.",
   "- Split each phrase into tokens whose texts join to exactly the phrase text: words as a learner would look them " +
     "up, keeping inflected endings with their word, particles as separate words, and punctuation marks as separate " +

@@ -214,6 +214,29 @@ async function openView(browserType, {
     view,
     button: name => view.getByRole("button", { name, exact: true }),
     phrase: () => withoutReadings("main:not([hidden]) p.phrase"),
+    words: () => view.locator("main:not([hidden]) p.phrase button.word"),
+    // The pronunciation guides currently visible above words.
+    annotations: () => view.evaluate(() => [...document.querySelectorAll("main:not([hidden]) p.phrase .aid")]
+      .filter(aid => getComputedStyle(aid).visibility === "visible" && aid.textContent)
+      .map(aid => aid.textContent)),
+    // Positions of the words, the text and the playback controls, and whether each visible guide stays above its
+    // own word and inside the viewport.
+    layout: () => view.evaluate(() => {
+      const main = document.querySelector("main:not([hidden])");
+      const box = element => [...Object.values(element.getBoundingClientRect().toJSON())].map(value => Math.round(value * 10) / 10);
+      const guides = [...main.querySelectorAll("p.phrase .aid")].filter(aid => getComputedStyle(aid).visibility === "visible" && aid.textContent);
+      return {
+        words: [...main.querySelectorAll("p.phrase button.word")].map(box),
+        text: box(main.querySelector("p.phrase")),
+        controls: [...main.querySelectorAll(".controls button")].map(box),
+        misplacedGuides: guides.filter(guide => {
+          const own = guide.getBoundingClientRect();
+          const word = guide.closest("button.word").getBoundingClientRect();
+          return own.left < word.left - 0.5 || own.right > word.right + 0.5 || own.bottom > word.top + word.height / 2 ||
+            own.left < 0 || own.right > document.documentElement.clientWidth;
+        }).map(guide => guide.textContent),
+      };
+    }),
     completed: () => withoutReadings("main:not([hidden]) .completed p[lang=ja]"),
     progress: () => view.locator("main:not([hidden]) .progress-text").first().textContent(),
     status: () => view.getByRole("status"),
@@ -423,7 +446,7 @@ for (const browserType of [chromium, webkit]) {
 
       // Visual controls send nothing.
       const count = (await lesson.messages()).length;
-      for (const name of ["Översättning", "Furigana", "Romaji", "Meningsvis", "Frasvis", "Översättning"]) await lesson.button(name).click();
+      for (const name of ["Översättning", "Furigana", "Romaji", "Ingen", "Meningsvis", "Frasvis", "Översättning"]) await lesson.button(name).click();
       await view.locator("button.word").first().click();
       await lesson.button("Stäng").click();
       assert.equal((await lesson.messages()).length, count);
@@ -432,47 +455,83 @@ for (const browserType of [chromium, webkit]) {
     }
   });
 
-  test(`${browserName}: reading assistance and word meanings follow the lesson's support language without messages`, async () => {
+  test(`${browserName}: reading aids reveal only the tapped word's guide, meanings work in every aid, and nothing is sent`, async () => {
     const lesson = await openView(browserType, { args: lessonInput({ language: "sv" }), locale: "en-US" });
     try {
       const { view } = lesson;
+      const words = lesson.words();
+      const aids = async () => Object.fromEntries(await Promise.all(["Ingen", "Furigana", "Romaji"]
+        .map(async name => [name, await lesson.button(name).getAttribute("aria-pressed")])));
+      const meaning = () => view.locator(".meaning p").textContent();
       assert.equal(await lesson.progress(), "Mening 1/3 · Fras 1/3");
+      assert.equal(await view.getByRole("group", { name: "Läshjälp" }).count(), 1);
+      assert.deepEqual(await aids(), { Ingen: "true", Furigana: "false", Romaji: "false" });
+      assert.deepEqual(await lesson.annotations(), []);
       assert.equal(await view.locator(".current .translation").count(), 0);
-      assert.equal(await view.locator(".romaji").count(), 0);
-      assert.deepEqual(await view.locator("p.phrase rt").allTextContents(), ["ざりゅうせいぐん"]);
 
-      await lesson.button("Furigana").click();
-      assert.equal(await view.locator("p.phrase rt").count(), 0);
-      await lesson.button("Furigana").click();
-      assert.equal(await view.locator("p.phrase rt").count(), 1);
+      // None: a tap shows the meaning, without a pronunciation guide.
+      await words.first().click();
+      assert.equal(await meaning(), "ふたご座流星群: Geminiderna, en meteorskur uppkallad efter stjärnbilden Tvillingarna");
+      assert.deepEqual(await lesson.annotations(), []);
 
+      // Furigana: changing the aid clears the selection, and only the tapped word shows its reading.
+      await lesson.button("Furigana").click();
+      assert.deepEqual(await aids(), { Ingen: "false", Furigana: "true", Romaji: "false" });
+      assert.equal(await view.locator(".meaning").count(), 0);
+      assert.deepEqual(await lesson.annotations(), []);
+      await words.first().click();
+      assert.deepEqual(await lesson.annotations(), ["ふたござりゅうせいぐん"]);
+      assert.match(await meaning(), /^ふたご座流星群: Geminiderna/u);
+      await words.nth(1).click();
+      assert.deepEqual(await lesson.annotations(), [], "は is written in kana, so it has no furigana, and the earlier reading is hidden");
+      assert.match(await meaning(), /^は: temapartikel/u);
+      await words.nth(1).click();
+      assert.equal(await view.locator(".meaning").count(), 0, "tapping the selected word dismisses it");
+
+      // Romaji: one guide at a time.
+      await lesson.button("Romaji").click();
+      assert.deepEqual(await aids(), { Ingen: "false", Furigana: "false", Romaji: "true" });
+      await words.nth(1).click();
+      assert.deepEqual(await lesson.annotations(), ["wa"]);
+      await words.first().click();
+      assert.deepEqual(await lesson.annotations(), ["futagoza ryūseigun"]);
+      assert.match(await meaning(), /^ふたご座流星群: /u);
+      await words.first().click();
+      assert.deepEqual(await lesson.annotations(), []);
+      assert.equal(await view.locator(".meaning").count(), 0);
+      await words.first().click();
+      await lesson.button("Stäng").click();
+      assert.deepEqual(await lesson.annotations(), []);
+      assert.deepEqual(await lesson.messages(), [], "reading aids, meanings and the aid selector send nothing");
+
+      // Navigation clears the selection and keeps the aid.
+      await words.first().click();
       await lesson.button("Översättning").click();
       assert.equal(await view.locator(".current .translation").textContent(), "Geminiderna");
       assert.equal(await view.locator(".current .translation").getAttribute("lang"), "sv");
-      await lesson.button("Romaji").click();
-      assert.equal(await view.locator(".romaji").textContent(), "futagoza ryūseigun wa,");
-
-      await view.locator("button.word").first().click();
-      assert.equal(
-        await view.locator(".meaning p").textContent(),
-        "ふたご座流星群 (ふたござりゅうせいぐん) futagoza ryūseigun: " +
-          "Geminiderna, en meteorskur uppkallad efter stjärnbilden Tvillingarna",
-      );
-      await view.locator("button.word").nth(1).click();
-      assert.match(await view.locator(".meaning p").textContent(), /^は wa: temapartikel/u);
-      await lesson.button("Stäng").click();
-      assert.equal(await view.locator(".meaning").count(), 0);
-      assert.deepEqual(await lesson.messages(), []);
-
-      await view.locator("button.word").first().click();
       await lesson.button("Starta").click();
       await lesson.button("Nästa").click();
       await lesson.button("Nästa").click();
       await lesson.waitForRequests("ui/message", 3);
       assert.equal(await view.locator(".meaning").count(), 0);
+      assert.deepEqual(await lesson.annotations(), []);
+      assert.deepEqual(await aids(), { Ingen: "false", Furigana: "false", Romaji: "true" });
+      await words.first().click();
+      assert.deepEqual(await lesson.annotations(), ["mirareru"]);
+      // Returning to the same phrase does not bring the earlier selection back.
+      await lesson.button("Föregående").click();
+      await lesson.button("Nästa").click();
+      await lesson.waitForRequests("ui/message", 5);
+      assert.deepEqual(await lesson.annotations(), []);
+      assert.equal(await view.locator(".meaning").count(), 0);
+      await words.first().click();
+      assert.deepEqual(await lesson.annotations(), ["mirareru"]);
       assert.equal(await view.locator(".current .translation").textContent(), "är en meteorskur som kan ses.");
+      assert.equal(await view.locator(".completed p[lang=ja]").textContent(), sentences[0]);
+      assert.equal(await view.locator(".completed rt").count(), 0, "the last complete sentence is shown without readings");
       assert.equal(await view.locator(".completed .translation").textContent(),
         "Geminiderna är en meteorskur som kan ses varje december.");
+      assert.equal((await lesson.messages()).length, 5);
     } finally {
       await lesson.browser.close();
     }
@@ -509,6 +568,7 @@ for (const browserType of [chromium, webkit]) {
       await lesson.button("Romaji").click();
       await view.locator("button.word").first().click();
       assert.equal(await view.locator(".meaning").count(), 1);
+      assert.deepEqual(await lesson.annotations(), ["takusan"]);
 
       // Switching keeps the sentence and the reading aids, hides the translation and speaks nothing.
       await lesson.button("Sentence by sentence").click();
@@ -517,10 +577,8 @@ for (const browserType of [chromium, webkit]) {
       assert.equal(await lesson.progress(), "Sentence 2/3");
       assert.equal(await view.locator(".current .translation").count(), 0);
       assert.equal(await pressed("Translation"), "false");
-      assert.equal(await pressed("Romaji"), "true");
-      assert.equal(await view.locator(".romaji").textContent(),
-        "sora no kurai basho de wa, takusan no nagareboshi ga mieru koto mo arimasu.");
-      assert.ok(await view.locator("p.phrase rt").count() > 1, "furigana covers the whole sentence");
+      assert.equal(await pressed("Romaji"), "true", "the reading aid is kept");
+      assert.deepEqual(await lesson.annotations(), [], "the word selection is cleared");
       assert.equal(await view.locator(".meaning").count(), 0);
       assert.equal(await view.locator(".completed").count(), 0);
       assert.equal(await lesson.button("Repeat Phrase").count(), 0);
@@ -531,7 +589,11 @@ for (const browserType of [chromium, webkit]) {
       const words = view.locator("button.word");
       assert.equal(await words.count(), 13);
       await words.last().click();
-      assert.match(await view.locator(".meaning p").textContent(), /^あります arimasu: /u);
+      assert.match(await view.locator(".meaning p").textContent(), /^あります: /u);
+      assert.deepEqual(await lesson.annotations(), ["arimasu"]);
+      await lesson.button("Furigana").click();
+      await words.first().click();
+      assert.deepEqual(await lesson.annotations(), ["そら"]);
       await lesson.button("Translation").click();
       assert.equal(await view.locator(".current .translation").textContent(), lessonInput().lesson.sentences[1].translation);
 
@@ -626,6 +688,92 @@ for (const browserType of [chromium, webkit]) {
       await lesson.waitForRequests("ui/message", expected.length);
       assert.equal(await lesson.progress(), "Mening 2/3");
       assert.equal(await written.count(), 0);
+      assert.deepEqual(await lesson.messages(), expected);
+    } finally {
+      await lesson.browser.close();
+    }
+  });
+
+  test(`${browserName}: revealing, hiding and switching reading aids never moves the text or the controls`, async () => {
+    for (const [width, theme, fullscreen] of [[320, "light", false], [390, "dark", true]]) {
+      const lesson = await openView(browserType, { args: lessonInput({ language: "sv" }), width, theme, locale: "en-US" });
+      try {
+        if (fullscreen) {
+          await lesson.button("Öppna i helskärm").click();
+          await lesson.button("Visa i chatten").waitFor();
+        }
+        const words = lesson.words();
+        for (const unit of ["Frasvis", "Meningsvis"]) {
+          await lesson.button(unit).click();
+          const base = await lesson.layout();
+          assert.deepEqual(base.misplacedGuides, []);
+          const revealed = { Ingen: 0, Furigana: 0, Romaji: 0 };
+          for (const aid of ["Ingen", "Furigana", "Romaji", "Ingen"]) {
+            await lesson.button(aid).click();
+            const context = `${width}px ${theme} ${unit} ${aid}`;
+            assert.deepEqual(await lesson.layout(), base, context);
+            const count = await words.count();
+            for (let index = 0; index < count; index++) {
+              await words.nth(index).click();
+              assert.deepEqual(await lesson.layout(), base, `${context}, word ${index + 1}`);
+              const shown = await lesson.annotations();
+              assert.ok(shown.length <= 1, `${context}: ${shown}`);
+              revealed[aid] += shown.length;
+            }
+            await words.nth(count - 1).click();
+            assert.deepEqual(await lesson.layout(), base, `${context}, dismissed`);
+          }
+          // Every word has romaji. Furigana appears only for words with kanji, digits or Latin letters.
+          const count = await words.count();
+          assert.equal(revealed.Ingen, 0, unit);
+          assert.equal(revealed.Romaji, count, unit);
+          assert.ok(revealed.Furigana >= 1 && revealed.Furigana < count, unit);
+        }
+        assert.deepEqual(await lesson.messages(), []);
+      } finally {
+        await lesson.browser.close();
+      }
+    }
+  });
+
+  test(`${browserName}: a sentence of a single phrase works in both listening modes`, async () => {
+    // Sentence 2 is one phrase, so the positions are 1.1, 1.2, 1.3, 2.1, 3.1, 3.2 and 3.3.
+    const lesson = await openView(browserType, { args: lessonInput({ singlePhrase: [1] }) });
+    try {
+      const expected = [phrase(0), phrase(1), phrase(2), japanese("phrase", "slow", sentences[1])];
+      await lesson.button("Start").click();
+      for (let step = 1; step <= 3; step++) await lesson.button("Next").click();
+      await lesson.button("Repeat Phrase").click();
+      await lesson.button("Repeat Sentence").click();
+      expected.push(japanese("phrase", "very slow", sentences[1]), sentence(1));
+      await lesson.waitForRequests("ui/message", expected.length);
+      assert.equal(await lesson.phrase(), sentences[1]);
+      assert.equal(await lesson.progress(), "Sentence 2/3 · Phrase 1/1");
+      assert.equal(await lesson.completed(), sentences[1], "a one-phrase sentence is complete at once");
+      await lesson.button("Translation").click();
+      assert.equal(await lesson.view.locator(".current .translation").textContent(), lessonInput().lesson.sentences[1].translation);
+      assert.equal(await lesson.words().count(), 13);
+
+      await lesson.button("Next").click();
+      expected.push(phrase(6));
+      await lesson.waitForRequests("ui/message", expected.length);
+      assert.equal(await lesson.progress(), "Sentence 3/3 · Phrase 1/3");
+      await lesson.button("Previous").click();
+      expected.push(japanese("phrase", "slow", sentences[1]));
+      await lesson.waitForRequests("ui/message", expected.length);
+      assert.equal(await lesson.progress(), "Sentence 2/3 · Phrase 1/1");
+
+      await lesson.button("Sentence by sentence").click();
+      assert.equal(await lesson.phrase(), sentences[1]);
+      assert.equal(await lesson.progress(), "Sentence 2/3");
+      await lesson.button("Previous").click();
+      await lesson.button("Next").click();
+      await lesson.button("Next").click();
+      expected.push(sentence(0), sentence(1), sentence(2));
+      await lesson.waitForRequests("ui/message", expected.length);
+      assert.ok(await lesson.button("Next").isDisabled());
+      await lesson.button("Phrase by phrase").click();
+      assert.equal(await lesson.phrase(), phrases[6]);
       assert.deepEqual(await lesson.messages(), expected);
     } finally {
       await lesson.browser.close();

@@ -14,6 +14,8 @@ export type Labels = {
   readonly sentenceMode: string;
   readonly translation: string;
   readonly readTranslation: string;
+  readonly readingAid: string;
+  readonly noReadingAid: string;
   readonly furigana: string;
   readonly romaji: string;
   readonly completedSentence: string;
@@ -58,6 +60,8 @@ export const labels: Readonly<Record<string, Labels>> = {
     sentenceMode: "Sentence by sentence",
     translation: "Translation",
     readTranslation: "Read translation",
+    readingAid: "Reading aid",
+    noReadingAid: "None",
     furigana: "Furigana",
     romaji: "Romaji",
     completedSentence: "Last complete sentence",
@@ -99,6 +103,8 @@ export const labels: Readonly<Record<string, Labels>> = {
     sentenceMode: "Meningsvis",
     translation: "Översättning",
     readTranslation: "Läs upp översättning",
+    readingAid: "Läshjälp",
+    noReadingAid: "Ingen",
     furigana: "Furigana",
     romaji: "Romaji",
     completedSentence: "Senaste hela meningen",

@@ -127,7 +127,8 @@ test("the lesson tool advertises the complete lesson schema to the model", async
   const token = sentence.properties.phrases.items.properties.tokens.items;
   assert.deepEqual(Object.keys(token.properties), ["text", "reading", "romaji", "meaning"]);
   assert.match(token.properties.reading.description, /hiragana/u);
-  assert.match(tool.description, /about three words at natural Japanese boundaries/u);
+  assert.match(tool.description, /Each complete sentence is the primary unit\./u);
+  assert.match(tool.description, /About three words per phrase is a loose guide, not a target\. A short sentence can be a single phrase\./u);
   assert.match(tool.description, /If you cannot access current news, do not call this tool/u);
 });
 
