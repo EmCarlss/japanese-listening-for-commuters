@@ -866,6 +866,11 @@ select.field {
 .source-option[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.source-option:last-child:nth-child(odd) {
+  grid-column: span 2;
 }
 
 .source-option[aria-pressed="true"] svg {
@@ -961,12 +966,15 @@ select.field {
 .stage-center {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-content: center;
+  /* Centred when it fits; when a long sentence and its translation do not, start at the top and scroll. */
+  align-content: safe center;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
   justify-items: center;
   gap: 18px;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 0 12px;
+  /* A static bottom inset lifts short phrases slightly above the geometric centre. */
+  padding: 16px 0 min(10vh, 84px);
   scrollbar-width: none;
 }
 
@@ -992,6 +1000,10 @@ select.field {
   font-size: clamp(21px, 6vw, 27px);
   line-height: 2.15;
   text-align: start;
+  /* Lines break at the phrase boundaries the model chose (marked with <wbr>), and only fall back to word boundaries
+   * when a single phrase is wider than the line. Learners then see meaningful units, not a line that starts with a
+   * particle. */
+  word-break: keep-all;
 }
 
 :root[data-typeface="mincho"] .japanese {
@@ -1164,9 +1176,11 @@ select.field {
   to { height: 100%; }
 }
 
+/* The meaning card overlays the lower stage instead of taking space from it, so the Japanese never moves when a word
+ * is tapped, and long sentences keep the room. */
 .stage-bottom {
   position: relative;
-  min-height: 132px;
+  min-height: 26px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -1174,6 +1188,7 @@ select.field {
 
 .stage-bottom .meaning-card {
   position: absolute;
+  z-index: 2;
   left: 0;
   right: 0;
   bottom: 30px;
@@ -1645,6 +1660,7 @@ select.field {
   display: flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
 }
 
 .sample strong svg {

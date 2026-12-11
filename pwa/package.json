@@ -12,8 +12,9 @@
     "start": "node --experimental-strip-types --experimental-sqlite --disable-warning=ExperimentalWarning server/main.ts",
     "type-check": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "test:e2e": "playwright test",
-    "screenshots": "playwright test --project=screenshots",
+    "test:e2e": "vite build && playwright test --project=chromium --project=webkit",
+    "screenshots": "vite build && playwright test --project=screenshots",
+    "perf": "vite build && playwright test --project=performance-chromium --project=performance-webkit",
     "hash-password": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/hash-password.ts"
   },
   "engines": {

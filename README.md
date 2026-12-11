@@ -4,6 +4,15 @@ Japanese Listening for Commuters is an international application for interactive
 
 The project is in technical validation. Phase 1 displayed **ふたご座流星群は** with a **Byt fras** button. Phase 1B added **Läs upp**, which asks ChatGPT to speak the displayed phrase with its built-in Live voice. Phase 2 replaced both with a fixed three-sentence lesson. The learner moved through it phrase by phrase with spoken playback, reading assistance and contextual word meanings. Phase 3 replaces the fixed lesson with lessons that ChatGPT writes on request, about today's news, the last seven days' news or a topic, with 1–20 sentences, in a support language the learner chooses. The learner listens phrase by phrase or sentence by sentence, and hears a translation only on request. Interface labels exist in English and Swedish. Translations and meanings can be in any support language.
 
+## Standalone Progressive Web App
+
+The branch `standalone-pwa` adds [`pwa/`](pwa/README.md): the same learning experience as an installable app with its
+own server, independent of ChatGPT and Claude. It uses the OpenAI Responses API for lessons and ElevenLabs or Gemini
+for speech, keeps provider keys and cost limits on the server, and works offline from the home screen. The plugin
+described below is unchanged by it. Design and status: [architecture](docs/standalone-pwa/architecture.md),
+[provider research](docs/standalone-pwa/provider-research.md), [iOS notes](docs/standalone-pwa/ios-pwa.md),
+[experiments](docs/standalone-pwa/experiments.md) and [manual acceptance](docs/standalone-pwa/acceptance.md).
+
 ## Architecture and provenance
 
 This branch starts from the [Skybridge v2.1.2 onboarding control][reference] that rendered inline in a manual ChatGPT Safari test. Skybridge still builds and serves the assets, negotiates MCP, registers the UI resource and manages the iframe lifecycle and sizing. The original Japanese Listening deployment and three controls remain available for comparison. The earlier Japanese Listening timeout has no confirmed root cause.

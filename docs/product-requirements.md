@@ -4,6 +4,12 @@ Japanese Listening for Commuters is an international, open-source application fo
 
 These are long-term requirements. They are not part of the current technical validation phase. Each is built only after the technical assumptions it depends on have been verified.
 
+The product now has two forms. The **ChatGPT and Claude plugin** (repository root, `skybridge-phase-3`) uses the
+host's language model and Live voice. The **standalone Progressive Web App** (`pwa/`, branch `standalone-pwa`) runs on
+its own server with its own language and speech providers, and is described in
+[Standalone Progressive Web App](#standalone-progressive-web-app) below. The sections in between apply to both unless
+they name the host; where they describe ChatGPT Live voice or host messaging, they apply to the plugin.
+
 ## Language architecture
 
 - Japanese is the fixed target language.
@@ -119,4 +125,68 @@ Reliable learning behavior takes priority over eliminating every brief conversat
 - Prioritize accessibility, simplicity, compact presentation and mobile usability.
 - Public international distribution through the ChatGPT plugin directory is a long-term objective.
 
-Keep the app MIT-licensed, self-hostable and non-commercial with no accounts, persistent user profiles or application analytics. Use the [engineering principles](../AGENTS.md) for phase gates, reliability, data privacy and evaluation.
+For the plugin: keep it MIT-licensed, self-hostable and non-commercial with no accounts, persistent user profiles or application analytics. The standalone app's direction differs and is described below. Use the [engineering principles](../AGENTS.md) for phase gates, reliability, data privacy and evaluation.
+
+## Standalone Progressive Web App
+
+Decided by the product owner on 2026-12-11. The plugin remains as it is.
+
+### Purpose and principle
+
+- A standalone, installable, mobile-first app that feels like a premium native iPhone audio app, usable on Android
+  and desktop. **Slow down the language, not the ideas:** intellectually demanding content made accessible through
+  slow, clear speech, phrase segmentation, repetition, contextual meanings, on-demand readings and optional
+  translations. Content is not simplified unless the learner asks.
+- Private for the product owner first, architected so that accounts, subscriptions, per-user limits, payments,
+  synchronization, cloud storage and administration can be added later without rework. Commercial and international
+  distribution are possible future goals, not current features.
+- Every learning interaction works by touch alone, without a microphone.
+
+### Lessons
+
+- Sources: today's news, the last seven days, news from Japan, science and technology, or a custom topic. News is
+  researched with web search, publication and event dates are distinguished, sources are kept, and only reports that
+  were actually retrieved and published in the window can be cited. Topic lessons use no web search.
+- 1–20 sentences, any support language, natural (default) or gentler Japanese.
+- The complete sentence is the primary unit; phrases are meaningful subdivisions that rebuild it exactly, as described
+  in [Natural phrase segmentation](#natural-phrase-segmentation). Words carry contextual readings, romaji and meanings.
+- Language generation uses a configurable OpenAI model through the Responses API with Structured Outputs; every
+  lesson is validated deterministically before it is accepted, and retrieved web content is treated as data.
+
+### Listening
+
+- Phrase and sentence modes sharing one position; play, repeat, very slow, whole sentence, natural speed, previous,
+  next; written and spoken translations only on request. Changing a visual setting never starts audio.
+- Speech comes from a provider-independent speech service (initially ElevenLabs and Gemini TTS, chosen by listening),
+  never from browser or Apple speech synthesis and never with a silent fallback to lower-quality speech. Natural, slow
+  and very slow speech are generated deliberately where the provider can; pitch-preserving playback-rate adjustment is
+  a separate option. Pronunciation, pitch accent, vowel length and linguistic content are never altered to slow down.
+- Text display modes: hidden, progressive reveal, synchronized word highlighting and full text, timed from provider
+  alignment and the audio playback clock. When timing is unavailable the app says so rather than estimating.
+- Reading aids follow [On-demand reading aids](#on-demand-reading-aids).
+- Performance targets on the reference iPhone: local visual responses within about 100 ms, cached audio starting
+  within about 100 ms excluding external audio-device latency, previously generated audio replaying offline.
+
+### App, security and cost
+
+- Installable PWA with offline access to saved lessons and audio, safe updates and session restoration. iOS limits
+  are documented, not papered over.
+- Hosted as its own Railway service. No public registration; owner password with secure hashing, server-side sessions,
+  CSRF protection and rate-limited sign-in. Provider keys only on the server; no secrets in the repository or logs.
+- **Approved persistent storage**: lessons, audio and settings on the device (IndexedDB); on the server only sessions,
+  sign-in attempts, the usage ledger, short-lived lesson jobs and an audio cache, on a durable volume. No central
+  lesson database.
+- Configurable spending and usage limits that survive restarts and cannot be bypassed by concurrency, retries or
+  duplicates; the owner can switch off AI generation while saved lessons keep working.
+- Audio is never generated twice for identical text, provider, model, voice, style and parameters; additional speeds
+  are generated on demand; costs are recorded and visible to the owner.
+
+### Evaluation
+
+- Speech quality, slowing technique, phrase extraction and synchronization are chosen by blinded listening in the
+  speech lab. **The product owner approves a speech provider before it is used in production.**
+- Lesson quality is evaluated on representative topics before generation instructions are considered settled.
+- Automated tests use mock providers. Real-provider tests run only when explicitly enabled and within an authorized
+  budget. Automated WebKit tests are distinct from manual acceptance on a real iPhone.
+
+Implementation and status: [pwa/README.md](../pwa/README.md) and [docs/standalone-pwa](standalone-pwa/architecture.md).

@@ -285,21 +285,34 @@ export class MediaElementEngine implements AudioEngine {
       const finish = (reason: "ended" | "stopped") => {
         cancelAnimationFrame(this.#frame);
         element.removeEventListener("ended", onEnded);
+        element.removeEventListener("timeupdate", onTime);
         if (this.#finish === finish) this.#finish = undefined;
         resolve(reason);
       };
+      const reachedEnd = () => element.currentTime >= end - 0.015;
       const onEnded = () => finish("ended");
+      // Animation frames stop while the screen is locked or the app is in the background; timeupdate still fires,
+      // at a coarser interval, so a cut still ends there, if later.
+      const onTime = () => {
+        if (reachedEnd()) {
+          element.pause();
+          finish("ended");
+        }
+      };
       element.addEventListener("ended", onEnded);
       this.#finish = finish;
       const watch = () => {
-        if (element.currentTime >= end - 0.015) {
+        if (reachedEnd()) {
           element.pause();
           finish("ended");
           return;
         }
         this.#frame = requestAnimationFrame(watch);
       };
-      if (Number.isFinite(end)) this.#frame = requestAnimationFrame(watch);
+      if (Number.isFinite(end)) {
+        element.addEventListener("timeupdate", onTime);
+        this.#frame = requestAnimationFrame(watch);
+      }
     });
     return { position: () => element.currentTime, done, startedAt, outputLatencyMs: 0 };
   }

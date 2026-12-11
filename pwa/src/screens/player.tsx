@@ -76,6 +76,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   const { sentenceIndex, phraseIndex, sentence, phrase } = locate(lesson, step);
   const unitKey = `${mode}:${mode === "sentence" ? sentenceIndex : step}`;
   const tokens = unitTokens(lesson, step, mode);
+  const phraseEnds = useMemo(() => new Set(sentence.phrases.map(item => item.tokens.at(-1)?.id).filter((id): id is string => id !== undefined)), [sentence]);
   const previousStep = adjacentStep(lesson, step, mode, -1);
   const nextStep = adjacentStep(lesson, step, mode, 1);
   const selectedWord = tokens.find((token): token is Word => token.kind === "word" && token.id === session.selectedWordId);
@@ -257,6 +258,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
             : (
               <JapaneseText
                 tokens={tokens}
+                phraseEnds={phraseEnds}
                 unit={mode}
                 display={prefs.textDisplay === "hidden" ? "full" : prefs.textDisplay}
                 aid={prefs.readingAid}

@@ -206,3 +206,23 @@ Japanese is the fixed target language. The learner selects the support language.
 - Design for international distribution from the beginning.
 
 Fixed labels in technical validation diagnostics do not define a default support language.
+
+# Standalone PWA (`pwa/`, branch `standalone-pwa`)
+
+The standalone app follows the same engineering principles, with these product-owner decisions of 2026-12-11:
+
+- It runs on its own server with its own providers, separate from the plugin. Do not change the plugin when working on
+  the app, and do not deploy either without explicit instruction.
+- Persistent storage is **approved** for the app: IndexedDB on the device; on the server only sessions, sign-in
+  attempts, the usage ledger, short-lived lesson jobs and the audio cache, in SQLite on a durable volume (4.9, 4.15).
+- Every request that can cost money goes through server-side validation, authorization and the usage ledger. Keep
+  worst-case reservations, idempotency and the AI kill switch intact.
+- Automated tests use mock providers only. A real-provider call needs an explicitly authorized budget, and the first
+  call with a new prompt or schema is made alone and checked before any batch.
+- Mock voices and mock lessons are always labelled as mock. There is no browser or Apple speech synthesis and no
+  silent fallback to lower-quality speech (4.14).
+- Speech timing comes from providers or a real aligner; never present estimated timings as exact (4.14).
+- Before claiming visual quality, render the screens (`npm run screenshots`) and look at them. Before claiming
+  responsiveness, measure it (`npm run perf`, and the lab on a device).
+- Architecture, provider research, iOS limits, experiments and acceptance checks are in `docs/standalone-pwa/`.
+

@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import type { ListeningMode, ReadingAid, TextDisplay, Token, Word } from "../../shared/lesson/model.ts";
 
 // Japanese text with tappable words, on-demand reading aids and spoken-word state.
@@ -18,6 +18,8 @@ export type SpokenState = {
 
 type Props = {
   tokens: readonly Token[];
+  /** Token ids that end a phrase, where a line may break. */
+  phraseEnds?: ReadonlySet<string>;
   unit: ListeningMode;
   display: TextDisplay;
   aid: ReadingAid;
@@ -72,18 +74,29 @@ function stateOf(display: TextDisplay, spoken: SpokenState | null, index: number
   return display === "progressive" ? "pending" : undefined;
 }
 
-export const JapaneseText = memo(function JapaneseText({ tokens, unit, display, aid, selectedId, onSelect, spoken, label }: Props) {
+export const JapaneseText = memo(function JapaneseText({ tokens, phraseEnds, unit, display, aid, selectedId, onSelect, spoken, label }: Props) {
   const position = new Map(spoken?.order.map((id, index) => [id, index]));
   let previousState: string | undefined;
   return (
     <p className="japanese" data-unit={unit} data-display={display} lang="ja" aria-label={label}>
       {tokens.map(token => {
+        const breakAfter = phraseEnds?.has(token.id) ? <wbr /> : null;
         if (token.kind === "punctuation") {
-          return <span key={token.id} className="punct" data-spoken={previousState === "pending" ? "pending" : undefined}>{token.text}</span>;
+          return (
+            <Fragment key={token.id}>
+              <span className="punct" data-spoken={previousState === "pending" ? "pending" : undefined}>{token.text}</span>
+              {breakAfter}
+            </Fragment>
+          );
         }
         const state = stateOf(display, spoken, position.get(token.id) ?? -1);
         previousState = state;
-        return <WordView key={token.id} word={token} selected={token.id === selectedId} aid={aid} state={state} onSelect={onSelect} />;
+        return (
+          <Fragment key={token.id}>
+            <WordView word={token} selected={token.id === selectedId} aid={aid} state={state} onSelect={onSelect} />
+            {breakAfter}
+          </Fragment>
+        );
       })}
     </p>
   );

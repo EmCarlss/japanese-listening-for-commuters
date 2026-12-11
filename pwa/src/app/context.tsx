@@ -32,6 +32,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const { library, controller } = useMemo(() => {
     const library = new AudioLibrary(() => catalogVersion);
     const controller = new PlaybackController(library, { webaudio: new WebAudioEngine(), media: new MediaElementEngine() }, () => getPrefs().engine);
+    // Read-only measurements for the speech lab and performance tests: latencies and load sources, no content.
+    (window as Window & { jlcDiagnostics?: unknown }).jlcDiagnostics = { latency: controller.latency, loads: library.timings };
     return { library, controller };
   }, []);
 

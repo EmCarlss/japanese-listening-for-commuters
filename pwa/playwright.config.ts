@@ -17,9 +17,11 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${port}`, trace: "retain-on-failure" },
   globalSetup: "./test/e2e/global-setup.ts",
   projects: [
-    { name: "chromium", testIgnore: /screens\.spec/, use: { ...devices["Pixel 7"], browserName: "chromium" } },
-    { name: "webkit", testIgnore: /screens\.spec/, use: { ...devices["iPhone 14 Pro"], browserName: "webkit" } },
-    { name: "screenshots", testMatch: /screens\.spec/, use: { ...devices["iPhone 14 Pro"], browserName: "webkit" } },
+    { name: "chromium", testIgnore: /(screens|performance)\.spec/, use: { ...devices["Pixel 7"], browserName: "chromium" } },
+    { name: "webkit", testIgnore: /(screens|performance)\.spec/, use: { ...devices["iPhone 14 Pro"], browserName: "webkit" } },
+    { name: "screenshots", testMatch: /screens\.spec/, use: { ...devices["iPhone 14 Pro"], deviceScaleFactor: 2, browserName: "webkit" } },
+    { name: "performance-chromium", testMatch: /performance\.spec/, use: { ...devices["Pixel 7"], browserName: "chromium" } },
+    { name: "performance-webkit", testMatch: /performance\.spec/, use: { ...devices["iPhone 14 Pro"], browserName: "webkit" } },
   ],
   webServer: {
     command: "node --experimental-strip-types --experimental-sqlite --disable-warning=ExperimentalWarning server/main.ts",
