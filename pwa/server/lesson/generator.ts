@@ -1,0 +1,323 @@
+import * as z from "zod";
+import { labMaterial, materialAsOutput } from "../../shared/lab/material.ts";
+import type { Lesson, LessonProvenance, Source } from "../../shared/lesson/model.ts";
+import type { LessonSettings } from "../../shared/lesson/settings.ts";
+import type { LessonJobStage } from "../../shared/api.ts";
+import type { OpenAiClient, ResponseResult } from "../ai/openai.ts";
+import { ProviderError } from "../ai/provider-error.ts";
+import { openaiTextCost, type Pricing } from "../usage/pricing.ts";
+import { promptVersion, repairInput, researchInput, researchInstructions, writingInput, writingInstructions } from "./prompts.ts";
+import { lessonSchema, researchSchema } from "./schemas.ts";
+import { checkSources, validateLesson } from "./validate.ts";
+
+export type GenerationInput = {
+  readonly id: string;
+  readonly settings: LessonSettings;
+  readonly now: Date;
+  readonly onStage: (stage: LessonJobStage) => void;
+  readonly signal?: AbortSignal;
+};
+
+export type GenerationOutcome =
+  | { readonly ok: true; readonly lesson: Lesson; readonly costUsd: number }
+  | { readonly ok: false; readonly code: string; readonly message: string; readonly costUsd: number | null };
+
+export interface LessonGenerator {
+  readonly id: string;
+  readonly mock: boolean;
+  /** The most a lesson with these settings can cost, reserved before generation starts. */
+  estimate(settings: LessonSettings): number;
+  generate(input: GenerationInput): Promise<GenerationOutcome>;
+}
+
+// --- Source grounding -------------------------------------------------------------------------------------------
+
+/** A comparable form of a URL: lowercase host without www, no fragment, no tracking parameters, no trailing slash. */
+export function normalizeUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+    const host = url.hostname.toLowerCase().replace(/^www\./u, "");
+    const params = [...url.searchParams].filter(([key]) => !/^(utm_|fbclid|gclid)/iu.test(key)).sort(([a], [b]) => a.localeCompare(b));
+    const query = params.length > 0 ? `?${new URLSearchParams(params).toString()}` : "";
+    return `${host}${url.pathname.replace(/\/+$/u, "")}${query}`;
+  } catch {
+    return undefined;
+  }
+}
+
+const researchOutput = z.object({
+  suitable: z.boolean(),
+  notes: z.string().nullable(),
+  stories: z.array(z.object({
+    headline: z.string(),
+    summary: z.string(),
+    confirmed: z.array(z.string()),
+    unconfirmed: z.array(z.string()),
+    event_date: z.string().nullable(),
+    significance: z.string(),
+    sources: z.array(z.object({ url: z.string(), title: z.string(), publisher: z.string(), published: z.string() })),
+  })).max(5),
+});
+
+export type ResearchBrief = z.infer<typeof researchOutput>;
+
+/**
+ * Keeps only sources whose URL the web search tool actually consulted or cited, and only stories with at least one
+ * such source inside the requested window. A source the model names but never retrieved is dropped, so an invented
+ * URL cannot reach the learner.
+ */
+export function groundResearch(brief: ResearchBrief, settings: LessonSettings, retrieved: readonly string[]) {
+  const known = new Set(retrieved.map(normalizeUrl).filter((url): url is string => url !== undefined));
+  let dropped = 0;
+  const stories = brief.stories.map(story => {
+    const sources: Source[] = [];
+    for (const source of story.sources) {
+      const normalized = normalizeUrl(source.url);
+      const candidate: Source = {
+        title: source.title.trim(),
+        publisher: source.publisher.trim(),
+        url: source.url.trim(),
+        published: source.published.trim(),
+        ...(story.event_date && story.event_date !== source.published ? { eventDate: story.event_date } : {}),
+      };
+      if (!normalized || !known.has(normalized) || checkSources(settings, [candidate]).length > 0) {
+        dropped++;
+        continue;
+      }
+      if (!sources.some(item => normalizeUrl(item.url) === normalized)) sources.push(candidate);
+    }
+    return { ...story, sources };
+  }).filter(story => story.sources.length > 0);
+  return { brief: { ...brief, stories }, dropped };
+}
+
+// --- OpenAI generator --------------------------------------------------------------------------------------------
+
+const lessonOutput = z.object({ stories_used: z.array(z.int()) }).passthrough();
+
+export type OpenAiGeneratorOptions = {
+  client: OpenAiClient;
+  pricing: Pricing;
+  researchModel: string;
+  lessonModel: string;
+  researchEffort: string;
+  lessonEffort: string;
+  researchFormat: "json" | "text";
+  maxSearchCalls: number;
+  maxRepairs: number;
+};
+
+const researchOutputTokens = 6_000;
+const promptTokens = 4_000;
+const searchContentTokensPerCall = 12_000;
+
+export function lessonOutputTokens(sentenceCount: number) {
+  return 1_800 * sentenceCount + 3_000;
+}
+
+export class OpenAiLessonGenerator implements LessonGenerator {
+  readonly id = "openai";
+  readonly mock = false;
+  readonly #options: OpenAiGeneratorOptions;
+
+  constructor(options: OpenAiGeneratorOptions) {
+    this.#options = options;
+  }
+
+  #researchCost() {
+    const { pricing, researchModel, maxSearchCalls } = this.#options;
+    return openaiTextCost(pricing, researchModel, {
+      inputTokens: promptTokens + maxSearchCalls * searchContentTokensPerCall,
+      outputTokens: researchOutputTokens,
+      searchCalls: maxSearchCalls,
+    });
+  }
+
+  #writeCost(sentenceCount: number, repair: boolean) {
+    const { pricing, lessonModel } = this.#options;
+    const output = lessonOutputTokens(sentenceCount);
+    return openaiTextCost(pricing, lessonModel, {
+      inputTokens: promptTokens + researchOutputTokens + (repair ? output : 0),
+      outputTokens: output,
+      searchCalls: 0,
+    });
+  }
+
+  estimate(settings: LessonSettings) {
+    const research = settings.source === "topic" ? 0 : this.#researchCost();
+    let total = research + this.#writeCost(settings.sentenceCount, false);
+    for (let index = 0; index < this.#options.maxRepairs; index++) total += this.#writeCost(settings.sentenceCount, true);
+    return total;
+  }
+
+  async generate(input: GenerationInput): Promise<GenerationOutcome> {
+    const { settings } = input;
+    const options = this.#options;
+    let cost = 0;
+    let inFlightMax = 0;
+    const call = async (request: Parameters<OpenAiClient["respond"]>[0], maxCost: number) => {
+      inFlightMax = maxCost;
+      try {
+        const result = await options.client.respond(request, input.signal);
+        cost += openaiTextCost(options.pricing, request.model, { ...result.usage, searchCalls: result.searchCalls });
+        inFlightMax = 0;
+        return result;
+      } catch (error) {
+        // A refusal or truncation still reports usage; count it.
+        const meta = error as Partial<Pick<ResponseResult, "usage" | "searchCalls">>;
+        if (meta.usage) {
+          cost += openaiTextCost(options.pricing, request.model, { ...meta.usage, searchCalls: meta.searchCalls ?? 0 });
+          inFlightMax = 0;
+        }
+        throw error;
+      }
+    };
+
+    try {
+      let sources: Source[] = [];
+      let brief: ResearchBrief | undefined;
+      if (settings.source !== "topic") {
+        input.onStage("researching");
+        const research = await call({
+          model: options.researchModel,
+          instructions: options.researchFormat === "json"
+            ? researchInstructions
+            : `${researchInstructions}\n\nReturn only a JSON object matching this JSON Schema, without code fences:\n${JSON.stringify(researchSchema)}`,
+          input: researchInput(settings),
+          effort: options.researchEffort,
+          maxOutputTokens: researchOutputTokens,
+          ...(options.researchFormat === "json" ? { schema: { name: "news_research", schema: researchSchema } } : {}),
+          webSearch: { maxCalls: options.maxSearchCalls },
+        }, this.#researchCost());
+        const parsed = researchOutput.safeParse(parseJson(research.text));
+        if (!parsed.success) return { ok: false, code: "RESEARCH_FORMAT", message: "The news research did not return a usable brief.", costUsd: cost };
+        const grounded = groundResearch(parsed.data, settings, [...research.consulted, ...research.citations.map(item => item.url)]);
+        brief = grounded.brief;
+        if (!parsed.data.suitable || brief.stories.length === 0) {
+          return {
+            ok: false,
+            code: "NO_VERIFIED_NEWS",
+            message: grounded.dropped > 0
+              ? "No news report could be verified as retrieved and published in the requested period."
+              : "No reliable news from the requested period was found.",
+            costUsd: cost,
+          };
+        }
+      }
+
+      input.onStage("writing");
+      const instructions = writingInstructions(settings);
+      const writeRequest = (text: string) => ({
+        model: options.lessonModel,
+        instructions,
+        input: text,
+        effort: options.lessonEffort,
+        maxOutputTokens: lessonOutputTokens(settings.sentenceCount),
+        schema: { name: "listening_lesson", schema: lessonSchema },
+      });
+      let response = await call(writeRequest(writingInput(settings, brief)), this.#writeCost(settings.sentenceCount, false));
+      for (let attempt = 0; ; attempt++) {
+        input.onStage("validating");
+        const output = parseJson(response.text);
+        if (brief) {
+          const used = lessonOutput.safeParse(output);
+          const indexes = used.success ? used.data.stories_used.filter(index => index >= 0 && index < brief.stories.length) : [];
+          const stories = indexes.length > 0 ? [...new Set(indexes)].map(index => brief.stories[index]) : brief.stories;
+          sources = stories.flatMap(story => story.sources).filter((source, index, all) => all.findIndex(item => item.url === source.url) === index);
+        }
+        const provenance: LessonProvenance = {
+          generator: this.id,
+          promptVersion,
+          ...(brief ? { researchModel: options.researchModel } : {}),
+          lessonModel: response.model,
+          repaired: attempt > 0,
+        };
+        const result = validateLesson({ id: input.id, createdAt: input.now.toISOString(), settings, output, sources, provenance });
+        if (result.ok) return { ok: true, lesson: result.lesson, costUsd: cost };
+        if (attempt >= options.maxRepairs) {
+          return { ok: false, code: "LESSON_INVALID", message: `The generated lesson failed validation: ${result.issues.slice(0, 3).join("; ")}`, costUsd: cost };
+        }
+        input.onStage("repairing");
+        response = await call(writeRequest(repairInput(response.text, result.issues)), this.#writeCost(settings.sentenceCount, true));
+      }
+    } catch (error) {
+      if (error instanceof ProviderError) {
+        return { ok: false, code: error.code, message: error.message, costUsd: error.charge === "none" ? cost : cost + inFlightMax };
+      }
+      if (input.signal?.aborted) return { ok: false, code: "CANCELLED", message: "Generation was cancelled.", costUsd: cost + inFlightMax };
+      throw error;
+    }
+  }
+}
+
+function parseJson(text: string): unknown {
+  const trimmed = text.trim().replace(/^```(?:json)?\s*/u, "").replace(/\s*```$/u, "");
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return undefined;
+  }
+}
+
+// --- Mock generator ----------------------------------------------------------------------------------------------
+
+/**
+ * Builds lessons from the authored lab material without any network request or cost. Lessons are labelled as mock
+ * in their title and provenance. The meanings and translations are English whatever the support language. A topic
+ * containing "[mock-invalid]" makes the first draft fail validation, to exercise the repair path.
+ */
+export class MockLessonGenerator implements LessonGenerator {
+  readonly id = "mock";
+  readonly mock = true;
+  readonly #delayMs: number;
+
+  constructor(delayMs: number) {
+    this.#delayMs = delayMs;
+  }
+
+  estimate() {
+    return 0;
+  }
+
+  async #wait(signal?: AbortSignal) {
+    if (this.#delayMs > 0) await new Promise(resolve => setTimeout(resolve, this.#delayMs));
+    if (signal?.aborted) throw new Error("cancelled");
+  }
+
+  async generate(input: GenerationInput): Promise<GenerationOutcome> {
+    const { settings } = input;
+    const sources: Source[] = [];
+    if (settings.source !== "topic") {
+      input.onStage("researching");
+      await this.#wait(input.signal);
+      sources.push({ title: "Mock source: no real news was retrieved", publisher: "Japanese Listening (mock)", url: "https://example.com/mock-news", published: settings.date });
+    }
+    input.onStage("writing");
+    await this.#wait(input.signal);
+    const sentences = Array.from({ length: settings.sentenceCount }, (_, index) => materialAsOutput(labMaterial[index % labMaterial.length]));
+    const output = {
+      title: settings.source === "topic" ? `Mock lesson: ${settings.topic ?? ""}`.slice(0, 120) : "Mock lesson: sample sentences",
+      topic: "Authored sample sentences from the speech evaluation set. No language model was used.",
+      sentences,
+    };
+    const broken = settings.topic?.includes("[mock-invalid]");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      input.onStage("validating");
+      const draft = broken && attempt === 0 ? { ...output, sentences: output.sentences.slice(1) } : output;
+      const result = validateLesson({
+        id: input.id,
+        createdAt: input.now.toISOString(),
+        settings,
+        output: draft,
+        sources,
+        provenance: { generator: this.id, promptVersion, repaired: attempt > 0 },
+      });
+      if (result.ok) return { ok: true, lesson: result.lesson, costUsd: 0 };
+      if (attempt === 1) return { ok: false, code: "LESSON_INVALID", message: result.issues.join("; "), costUsd: 0 };
+      input.onStage("repairing");
+      await this.#wait(input.signal);
+    }
+    return { ok: false, code: "LESSON_INVALID", message: "unreachable", costUsd: 0 };
+  }
+}

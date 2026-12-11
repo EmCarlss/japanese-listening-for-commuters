@@ -1,0 +1,190 @@
+import { describe, expect, test } from "vitest";
+import { OpenAiClient, parseResponse } from "../../server/ai/openai.ts";
+import { groundResearch, normalizeUrl, OpenAiLessonGenerator } from "../../server/lesson/generator.ts";
+import { LessonJobs } from "../../server/lesson/jobs.ts";
+import { MockLessonGenerator } from "../../server/lesson/generator.ts";
+import { openDatabase } from "../../server/db.ts";
+import { UsageLedger } from "../../server/usage/ledger.ts";
+import { Pricing } from "../../server/usage/pricing.ts";
+import { fakeFetch, json, output, settings, today } from "./fixtures.ts";
+
+const limits = { dailyUsd: 5, monthlyUsd: 50, dailyLessons: 10, concurrentLessons: 1, concurrentSpeech: 2 };
+
+function responseBody(text: string, extra: { searches?: string[]; citations?: { url: string; title: string }[]; usage?: [number, number] } = {}) {
+  return {
+    status: "completed",
+    model: "gpt-test",
+    output: [
+      ...(extra.searches ?? []).map(url => ({ type: "web_search_call", action: { type: "search", sources: [{ type: "url", url }] } })),
+      { type: "message", content: [{ type: "output_text", text, annotations: (extra.citations ?? []).map(item => ({ type: "url_citation", ...item })) }] },
+    ],
+    usage: { input_tokens: extra.usage?.[0] ?? 1000, output_tokens: extra.usage?.[1] ?? 500 },
+  };
+}
+
+function research(urls: string[]) {
+  return {
+    suitable: true,
+    notes: null,
+    stories: [{
+      headline: "Central bank adjusts policy",
+      summary: "A summary.",
+      confirmed: ["A fact."],
+      unconfirmed: [],
+      event_date: today(),
+      significance: "It matters.",
+      sources: urls.map(url => ({ url, title: "Report", publisher: "Publisher", published: today() })),
+    }],
+  };
+}
+
+function generator(fetch: typeof globalThis.fetch, maxRepairs = 1) {
+  return new OpenAiLessonGenerator({
+    client: new OpenAiClient({ apiKey: "sk-test-not-real", baseUrl: "https://api.invalid/v1", fetch }),
+    pricing: new Pricing(),
+    researchModel: "gpt-6.1-terra",
+    lessonModel: "gpt-6.2-sol",
+    researchEffort: "low",
+    lessonEffort: "low",
+    researchFormat: "json",
+    maxSearchCalls: 4,
+    maxRepairs,
+  });
+}
+
+const input = (value = settings()) => ({ id: "22222222-2222-4222-8222-222222222222", settings: value, now: new Date(), onStage: () => undefined });
+
+describe("Responses API parsing", () => {
+  test("text, citations, consulted sources, search calls and usage are extracted", () => {
+    const parsed = parseResponse(responseBody("hello", { searches: ["https://a.example/1"], citations: [{ url: "https://b.example/2", title: "B" }] }) as never, "fallback");
+    expect(parsed).toMatchObject({ text: "hello", consulted: ["https://a.example/1"], citations: [{ url: "https://b.example/2", title: "B" }], searchCalls: 1, usage: { inputTokens: 1000, outputTokens: 500 }, model: "gpt-test" });
+  });
+  test("refusals and truncation are errors that still report usage", () => {
+    expect(() => parseResponse({ status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: "no" }] }] } as never, "m")).toThrow(/declined/);
+    expect(() => parseResponse({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [] } as never, "m")).toThrow(/max_output_tokens/);
+  });
+});
+
+describe("source grounding", () => {
+  test("only sources the web search actually retrieved, inside the window, survive", () => {
+    const brief = research(["https://www.news.example/story/?utm_source=x", "https://invented.example/nope"]);
+    const { brief: grounded, dropped } = groundResearch(brief, settings({ source: "week" }), ["https://news.example/story"]);
+    expect(grounded.stories[0].sources.map(source => source.url)).toEqual(["https://www.news.example/story/?utm_source=x"]);
+    expect(dropped).toBe(1);
+    const stale = research(["https://news.example/old"]);
+    stale.stories[0].sources[0].published = "2001-01-01";
+    expect(groundResearch(stale, settings({ source: "week" }), ["https://news.example/old"]).brief.stories).toHaveLength(0);
+    expect(normalizeUrl("https://WWW.Example.com/a/#frag")).toBe("example.com/a");
+  });
+});
+
+describe("OpenAI lesson generation with a fake provider", () => {
+  test("a news lesson is researched with web search, written with a strict schema and grounded in retrieved sources", async () => {
+    const url = "https://news.example/story";
+    const { fetch, calls } = fakeFetch([
+      () => json(responseBody(JSON.stringify(research([url, "https://invented.example/x"])), { searches: [url] })),
+      () => json(responseBody(JSON.stringify({ ...output(3), stories_used: [0] }))),
+    ]);
+    const outcome = await generator(fetch).generate(input(settings({ source: "week" })));
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.lesson.sources.map(source => source.url)).toEqual([url]);
+    expect(outcome.lesson.provenance).toMatchObject({ generator: "openai", researchModel: "gpt-6.1-terra", lessonModel: "gpt-test", repaired: false });
+    const [first, second] = calls.map(call => call.body as Record<string, unknown>);
+    expect(first).toMatchObject({ model: "gpt-6.1-terra", store: false, tools: [{ type: "web_search" }], include: ["web_search_call.action.sources"], max_tool_calls: 4 });
+    expect(second).toMatchObject({ model: "gpt-6.2-sol", store: false, text: { format: { type: "json_schema", strict: true } } });
+    expect(second).not.toHaveProperty("tools");
+    expect(String(calls[0].init.headers && (calls[0].init.headers as Record<string, string>).authorization)).toBe("Bearer sk-test-not-real");
+    expect(outcome.costUsd).toBeGreaterThan(0);
+  });
+
+  test("topic lessons make no web search", async () => {
+    const { fetch, calls } = fakeFetch([() => json(responseBody(JSON.stringify(output(3))))]);
+    const outcome = await generator(fetch).generate(input());
+    expect(outcome.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).not.toHaveProperty("tools");
+  });
+
+  test("an invalid draft is repaired once with every problem listed, then accepted", async () => {
+    const broken = output(2);
+    const { fetch, calls } = fakeFetch([
+      () => json(responseBody(JSON.stringify(broken))),
+      () => json(responseBody(JSON.stringify(output(3)))),
+    ]);
+    const outcome = await generator(fetch).generate(input());
+    expect(outcome.ok && outcome.lesson.provenance.repaired).toBe(true);
+    expect(String((calls[1].body as { input: string }).input)).toMatch(/has 2 sentences, but 3 were requested/);
+  });
+
+  test("a lesson that stays invalid fails without further calls", async () => {
+    const { fetch, calls } = fakeFetch([() => json(responseBody(JSON.stringify(output(2))))]);
+    const outcome = await generator(fetch, 1).generate(input());
+    expect(outcome).toMatchObject({ ok: false, code: "LESSON_INVALID" });
+    expect(calls).toHaveLength(2);
+  });
+
+  test("news that cannot be verified is refused, not invented", async () => {
+    const { fetch } = fakeFetch([() => json(responseBody(JSON.stringify(research(["https://invented.example/x"])), { searches: ["https://other.example/y"] }))]);
+    expect(await generator(fetch).generate(input(settings({ source: "today" })))).toMatchObject({ ok: false, code: "NO_VERIFIED_NEWS" });
+  });
+
+  test("provider errors are reported with the right charge certainty", async () => {
+    const auth = await generator(fakeFetch([() => json({ error: { code: "invalid_api_key" } }, 401)]).fetch).generate(input());
+    expect(auth).toMatchObject({ ok: false, code: "PROVIDER_AUTH", costUsd: 0 });
+    const outage = await generator(fakeFetch([() => json({}, 503)]).fetch).generate(input());
+    expect(outage).toMatchObject({ ok: false, code: "PROVIDER_UNAVAILABLE" });
+    expect(outage.ok === false && outage.costUsd).toBeGreaterThan(0);
+    const offline = await generator((async () => {
+      throw new TypeError("fetch failed");
+    }) as never).generate(input());
+    expect(offline).toMatchObject({ ok: false, code: "PROVIDER_NETWORK" });
+  });
+
+  test("the worst-case estimate covers research, writing and repairs", () => {
+    const fetch = fakeFetch([]).fetch;
+    expect(generator(fetch).estimate(settings({ source: "week", sentenceCount: 20 }))).toBeGreaterThan(generator(fetch).estimate(settings({ sentenceCount: 20 })));
+    expect(generator(fetch, 1).estimate(settings())).toBeGreaterThan(generator(fetch, 0).estimate(settings()));
+  });
+});
+
+describe("lesson jobs", () => {
+  test("the same idempotency key returns the same job and never generates twice", async () => {
+    const db = openDatabase(":memory:");
+    const ledger = new UsageLedger(db, limits);
+    let runs = 0;
+    const counting = new MockLessonGenerator(0);
+    const original = counting.generate.bind(counting);
+    counting.generate = async value => {
+      runs++;
+      return original(value);
+    };
+    const jobs = new LessonJobs(db, ledger, counting);
+    const body = { idempotencyKey: "3f2b8c1a-1d2e-4f3a-9b4c-5d6e7f8a9b0c", settings: settings() };
+    const first = await jobs.create("owner", body);
+    expect(first).toMatchObject({ ok: true, status: 202 });
+    if (!first.ok) return;
+    await jobs.settled(first.job.id);
+    const again = await jobs.create("owner", body);
+    expect(again).toMatchObject({ ok: true, status: 200, job: { id: first.job.id, stage: "done" } });
+    expect(runs).toBe(1);
+    const changed = await jobs.create("owner", { ...body, settings: settings({ sentenceCount: 4 }) });
+    expect(changed).toMatchObject({ ok: false, status: 409, code: "IDEMPOTENCY_MISMATCH" });
+    expect(jobs.get("someone-else", first.job.id)).toBeUndefined();
+  });
+
+  test("jobs interrupted by a restart are failed explicitly", async () => {
+    const db = openDatabase(":memory:");
+    db.prepare("INSERT INTO lesson_jobs (id, owner, idempotency_key, request_hash, stage, created_at, updated_at) VALUES ('44444444-4444-4444-8444-444444444444', 'owner', 'k', 'h', 'writing', 0, 0)").run();
+    const jobs = new LessonJobs(db, new UsageLedger(db, limits), new MockLessonGenerator(0));
+    jobs.recover();
+    expect(jobs.get("owner", "44444444-4444-4444-8444-444444444444")).toMatchObject({ stage: "failed", error: { code: "INTERRUPTED" } });
+  });
+
+  test("invalid settings and keys are rejected before any cost", async () => {
+    const db = openDatabase(":memory:");
+    const jobs = new LessonJobs(db, new UsageLedger(db, limits), new MockLessonGenerator(0));
+    expect(await jobs.create("owner", { idempotencyKey: "not-a-uuid", settings: settings() })).toMatchObject({ ok: false, status: 400 });
+    expect(await jobs.create("owner", { idempotencyKey: "3f2b8c1a-1d2e-4f3a-9b4c-5d6e7f8a9b0c", settings: { ...settings(), sentenceCount: 0 } })).toMatchObject({ ok: false, code: "INVALID_SETTINGS" });
+  });
+});

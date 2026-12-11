@@ -1,0 +1,38 @@
+{
+  "name": "japanese-listening-pwa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Japanese Listening for Commuters as a standalone, installable Progressive Web App.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "node --watch --experimental-strip-types --experimental-sqlite --disable-warning=ExperimentalWarning server/main.ts",
+    "build": "vite build",
+    "start": "node --experimental-strip-types --experimental-sqlite --disable-warning=ExperimentalWarning server/main.ts",
+    "type-check": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "screenshots": "playwright test --project=screenshots",
+    "hash-password": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/hash-password.ts"
+  },
+  "engines": {
+    "node": ">=22.12 <25"
+  },
+  "dependencies": {
+    "lucide-react": "1.88.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "4.1.12"
+  }
+}

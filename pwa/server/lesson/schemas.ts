@@ -1,0 +1,61 @@
+// Strict JSON Schemas for OpenAI Structured Outputs. Strict mode requires every property to be listed as required and
+// additionalProperties to be false, so optional values are nullable. Length and format limits are not expressed here:
+// they are enforced after generation by the deterministic validators, which report every problem back to the model.
+
+const string = (description: string) => ({ type: "string", description });
+const nullableString = (description: string) => ({ type: ["string", "null"], description });
+
+function object(properties: Record<string, object>) {
+  return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
+}
+
+export const researchSchema = object({
+  suitable: { type: "boolean", description: "False when no reliable reports from the window were found." },
+  notes: nullableString("Anything the writer must know, such as conflicting reports. Null when there is nothing."),
+  stories: {
+    type: "array",
+    items: object({
+      headline: string("A factual headline in English."),
+      summary: string("A neutral summary of a few sentences in English."),
+      confirmed: { type: "array", items: string("A confirmed fact.") },
+      unconfirmed: { type: "array", items: string("A claim, forecast or allegation, attributed to its source.") },
+      event_date: nullableString("Date of the event as YYYY-MM-DD, or null when unknown or not a single day."),
+      significance: string("Why the story matters."),
+      sources: {
+        type: "array",
+        items: object({
+          url: string("The exact address of the report you read."),
+          title: string("The report's headline."),
+          publisher: string("The publishing organization."),
+          published: string("Publication date as YYYY-MM-DD, exactly as the page states it."),
+        }),
+      },
+    }),
+  },
+});
+
+const token = object({
+  text: string("The exact written form of this word, particle or punctuation mark in the phrase."),
+  reading: nullableString("Contextual reading of the whole word in hiragana when it contains kanji, digits or Latin letters; otherwise null."),
+  romaji: nullableString("Hepburn romaji as pronounced in context, with macrons. Required for words."),
+  meaning: nullableString("Short contextual meaning or grammatical function in the support language. Required for words; null for punctuation."),
+});
+
+const phrase = object({
+  text: string("The phrase's exact Japanese text, including any punctuation that follows it."),
+  translation: string("Natural contextual translation of the phrase into the support language."),
+  tokens: { type: "array", items: token, description: "The phrase's words and punctuation in order." },
+});
+
+const sentence = object({
+  text: string("One complete, natural Japanese sentence."),
+  translation: string("Natural contextual translation of the sentence into the support language."),
+  phrases: { type: "array", items: phrase, description: "The sentence's phrases in order. Their texts join to exactly the sentence text." },
+});
+
+export const lessonSchema = object({
+  title: string("Short lesson title in the support language."),
+  topic: string("One-line description of the subject in the support language."),
+  stories_used: { type: "array", items: { type: "integer" }, description: "Indexes of the research stories used. Empty for topic lessons." },
+  sentences: { type: "array", items: sentence },
+});
