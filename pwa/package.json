@@ -15,7 +15,8 @@
     "test:e2e": "vite build && playwright test --project=chromium --project=webkit",
     "screenshots": "vite build && playwright test --project=screenshots",
     "perf": "vite build && playwright test --project=performance-chromium --project=performance-webkit",
-    "hash-password": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/hash-password.ts"
+    "hash-password": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/hash-password.ts",
+    "kanji-data": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/build-kanji-data.ts"
   },
   "engines": {
     "node": ">=22.12 <25"

@@ -222,3 +222,22 @@ word. The test that found it checks that exactly one word, and no punctuation, i
 | Cached Spell: tap → first sound scheduled | 1 / 1 ms | 3 / 4 ms |
 | Listen ↔ read switch → painted (unchanged) | 14 / 15 ms | 22 / 29 ms |
 | First tap in reading → furigana and definition painted (unchanged) | 11 / 25 ms | 21 / 49 ms |
+
+## 21. Phase 3, milestone B: the learner model
+
+**Removing a word did not remove it (found end to end).** After the learner removed a word from the collection, it
+stayed in the Difficult list: its evidence still said "possible difficulty". Removal now records `dismissedAt`, and
+observations made before that moment stop counting. Reviews still count, and so do later observations.
+
+**A kanji reading test was wrong, not the code.** A test expected 金 read がね to be classified as a sound change.
+KANJIDIC2 lists the suffix form `-がね` as a kun reading, so "kun" is correct. The test now uses 日 read にっ (日本)
+as the sound-change example.
+
+**Kanji panel layout (found in screenshots).** The radical number wrapped onto its own line, and the note about missing
+etymology appeared in body-size type. Both were fixed. KRADFILE's stand-in characters (艾 for the grass element) were
+mapped to Unicode radical forms using the table in KRADFILE's own header. WebKit on macOS renders them, including the
+Extension B forms (𠆢, 𠂉). Rendering on iOS is to be checked on the device.
+
+**Migration tested on a real database.** An end-to-end test creates a version 2 IndexedDB with one old record, then
+opens the app. It checks the lexeme, the legacy totals, the removed `vocabulary` store and that no evidence event was
+created.

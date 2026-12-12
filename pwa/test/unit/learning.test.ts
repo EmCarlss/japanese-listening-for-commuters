@@ -2,15 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { ModelInfo } from "../../shared/api.ts";
 import { defaultArticulation } from "../../shared/audio/articulation.ts";
 import { type Lesson, locate, sentenceStart, type Word } from "../../shared/lesson/model.ts";
-import {
-  contextFor,
-  exportVocabulary,
-  mergeItems,
-  parseVocabularyExport,
-  recordInteraction,
-  unmark,
-  vocabularyIdentity,
-} from "../../shared/vocabulary.ts";
+import { lexemeIdentity } from "../../shared/learner/identity.ts";
 import { migratePrefs } from "../../src/app/prefs.ts";
 import { articulationPlan, articulationRequests } from "../../src/lesson/articulation.ts";
 import { initialSession, listeningAgain, reduceSession, type SessionAction, unitStage } from "../../src/lesson/session.ts";
@@ -179,74 +171,31 @@ describe("word articulation plans", () => {
   });
 });
 
-describe("vocabulary identity and the difficult-word collection", () => {
+describe("lexical identity", () => {
   const boj = value.sentences[0];
   const words = wordsOf(boj);
   const word = (text: string) => words.find(item => item.text === text) as Word;
-  const at = (iso: string) => new Date(iso);
-  const context = (w: Word, iso = "2026-12-12T10:00:00.000Z", lessonValue = value) => contextFor(lessonValue, boj, w, at(iso));
 
-  test("inflected forms of one lemma are one item; the identity is deterministic", () => {
+  test("inflected forms of one lemma are one lexeme; the identity is deterministic", () => {
     const shimeshita = word("示しました");
-    expect(vocabularyIdentity(shimeshita)).toMatchObject({ id: "lemma:示す|しめす", basis: "lemma" });
+    expect(lexemeIdentity(shimeshita)).toMatchObject({ id: "lemma:示す|しめす", basis: "lemma" });
     const other = { ...shimeshita, id: "s9p1w1", text: "示す", reading: "しめす", segments: [["示", "しめ"], ["す"]] } as Word;
-    expect(vocabularyIdentity(other).id).toBe(vocabularyIdentity(shimeshita).id);
+    expect(lexemeIdentity(other).id).toBe(lexemeIdentity(shimeshita).id);
   });
 
-  test("the same written form with different readings or meanings stays apart", () => {
+  test("homographs with different readings and homophones with different lemmas stay apart", () => {
     const base = word("日本銀行");
     const kyou = { ...base, text: "今日", reading: "きょう", lemma: "今日", lemmaReading: "きょう" };
     const konnichi = { ...base, text: "今日", reading: "こんにち", lemma: "今日", lemmaReading: "こんにち" };
-    expect(vocabularyIdentity(kyou).id).not.toBe(vocabularyIdentity(konnichi).id);
+    expect(lexemeIdentity(kyou).id).not.toBe(lexemeIdentity(konnichi).id);
     const kakeru = { ...base, text: "かける", reading: undefined, lemma: "掛ける", lemmaReading: "かける" };
     const kakeru2 = { ...kakeru, lemma: "欠ける" };
-    expect(vocabularyIdentity(kakeru).id).not.toBe(vocabularyIdentity(kakeru2).id);
+    expect(lexemeIdentity(kakeru).id).not.toBe(lexemeIdentity(kakeru2).id);
   });
 
-  test("older lessons are identified by surface form and never merged with lemma items", () => {
+  test("older lessons are identified by surface form and never merged with lemma lexemes", () => {
     const { lemma: _l, lemmaReading: _r, ...legacy } = word("示しました");
-    expect(vocabularyIdentity(legacy as Word)).toMatchObject({ id: "surface:示しました|しめしました", basis: "surface" });
-  });
-
-  test("only revealing the meaning makes a word difficult; listening and the Japanese definition are signals", () => {
-    const w = word("政策金利");
-    let item = recordInteraction(undefined, w, "pronunciation", context(w));
-    item = recordInteraction(item, w, "definition", context(w));
-    expect(item.difficult).toBe(false);
-    expect(item.counts).toEqual({ pronunciation: 1, definition: 1, translation: 0 });
-    item = recordInteraction(item, w, "translation", context(w, "2026-12-12T10:01:00.000Z"));
-    expect(item).toMatchObject({ difficult: true, markedAt: "2026-12-12T10:01:00.000Z", counts: { translation: 1 } });
-    expect(item.contexts[0]).toMatchObject({ surface: "政策金利", translation: "policy interest rate", language: "en", sentence: boj.text });
-    expect(item.contexts[0].definition?.[0]).toEqual(["中央", "ちゅうおう"]);
-  });
-
-  test("repeated interactions with one occurrence add no duplicate; another occurrence adds an encounter", () => {
-    const w = word("政策金利");
-    let item = recordInteraction(undefined, w, "translation", context(w));
-    item = recordInteraction(item, w, "translation", context(w));
-    expect(item.encounters).toBe(1);
-    expect(item.contexts).toHaveLength(1);
-    const elsewhere = recordInteraction(item, w, "translation", context(w, "2026-12-13T09:00:00.000Z", { ...value, id: "other-lesson" }));
-    expect(elsewhere.encounters).toBe(2);
-    expect(elsewhere.contexts.map(entry => entry.lessonId)).toEqual(["other-lesson", value.id]);
-    expect(elsewhere.firstSeenAt).toBe("2026-12-12T10:00:00.000Z");
-    expect(elsewhere.lastSeenAt).toBe("2026-12-13T09:00:00.000Z");
-  });
-
-  test("removing keeps the history; importing is idempotent and merges by identity", () => {
-    const w = word("方針");
-    const item = recordInteraction(undefined, w, "translation", context(w));
-    expect(unmark(item)).toMatchObject({ difficult: false, markedAt: null, counts: { translation: 1 } });
-    const file = JSON.parse(JSON.stringify(exportVocabulary([item], at("2026-12-12T12:00:00Z"))));
-    const parsed = parseVocabularyExport(file);
-    if (!parsed.ok) throw new Error(parsed.reason);
-    expect(mergeItems(item, parsed.items[0])).toEqual(mergeItems(mergeItems(item, parsed.items[0]), parsed.items[0]));
-    expect(parseVocabularyExport({ format: "other" })).toMatchObject({ ok: false });
-  });
-
-  test("review state is ready for a future scheduler but schedules nothing", () => {
-    const w = word("方針");
-    expect(recordInteraction(undefined, w, "translation", context(w)).review).toEqual({ scheduler: null, state: "new", due: null, stability: null, difficulty: null, reps: 0, lapses: 0, lastReview: null });
+    expect(lexemeIdentity(legacy as Word)).toMatchObject({ id: "surface:示しました|しめしました", basis: "surface" });
   });
 });
 

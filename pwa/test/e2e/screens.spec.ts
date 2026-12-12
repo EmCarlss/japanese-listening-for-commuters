@@ -62,6 +62,9 @@ async function cycle(page: Page, prefix: string, all: boolean) {
   await shot(page, `${prefix}-05-read-japanese-help`);
   await word(page, "政策金利").click();
   await shot(page, `${prefix}-06-read-meaning`);
+  await page.getByRole("button", { name: "Analyze kanji" }).click();
+  await shot(page, `${prefix}-06b-kanji`);
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   if (all) {
     await word(page, "示しました").click();
     await shot(page, `${prefix}-07-read-another-word`);

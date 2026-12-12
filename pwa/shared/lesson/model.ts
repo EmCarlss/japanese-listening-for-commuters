@@ -130,6 +130,15 @@ export type Lesson = {
   readonly provenance: LessonProvenance;
 };
 
+/**
+ * What kind of text a lesson is: news about real events (researched and sourced), an explanatory text on the learner's
+ * own topic, or practice material written for review (fiction or exercises, never presented as fact).
+ */
+export function lessonKind(lesson: Pick<Lesson, "source">): "news" | "topic" | "practice" {
+  if ((newsSources as readonly string[]).includes(lesson.source)) return "news";
+  return lesson.source === "topic" ? "topic" : "practice";
+}
+
 /** The globally unique identity of a lesson unit: the lesson id with the unit's id within the lesson. */
 export function unitKey(lesson: Pick<Lesson, "id">, unitId: string) {
   return `${lesson.id}/${unitId}`;

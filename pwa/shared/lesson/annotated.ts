@@ -61,3 +61,8 @@ function merge(segments: Segment[]) {
 export function formatAnnotated(segments: readonly Segment[]) {
   return segments.map(([text, reading]) => (reading ? `${text}[${reading}]` : text)).join("");
 }
+
+/** The plain written text of segments, without readings. */
+export function segmentsText(segments: readonly Segment[]) {
+  return segments.map(([text]) => text).join("");
+}

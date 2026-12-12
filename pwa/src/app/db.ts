@@ -1,9 +1,11 @@
 import type { SpeechResult } from "../../shared/api.ts";
+import type { Evidence, Lexeme } from "../../shared/learner/model.ts";
+import { lexemeFromV1, type VocabularyItemV1 } from "../../shared/learner/transfer.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
-import type { VocabularyItem } from "../../shared/vocabulary.ts";
 
 // Local persistence in IndexedDB: lessons, generated audio with its metadata, the request-to-audio index, the
-// learner's vocabulary and small records such as lesson positions and evaluation ratings. Everything the learner needs
+// learner model (lexemes with their senses and review cards, and the evidence events) and small records such as
+// lesson positions and evaluation ratings. Everything the learner needs
 // offline is here. When IndexedDB is unavailable the app keeps working for the session with memory storage and says
 // so. Browser storage can still be cleared by the system or the learner, and nothing here syncs between devices.
 
@@ -14,15 +16,18 @@ type Stores = {
   audio: StoredAudio;
   audioIndex: string;
   kv: unknown;
-  vocabulary: VocabularyItem;
+  lexemes: Lexeme;
+  evidence: Evidence;
 };
 
 export type StoreName = keyof Stores;
 
 const name = "japanese-listening";
-// 1: lessons, audio, audioIndex, kv. 2: adds vocabulary. Upgrades only add stores; existing data is untouched.
-const version = 2;
-const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "vocabulary"];
+// 1: lessons, audio, audioIndex, kv. 2: adds vocabulary. 3: replaces vocabulary with lexemes and evidence, converting
+// every version 2 record (shared/learner/transfer.ts lexemeFromV1) inside the upgrade transaction: if the conversion
+// fails, the whole upgrade is rolled back and the old data stays as it was. Other stores are untouched.
+const version = 3;
+const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "lexemes", "evidence"];
 
 let opening: Promise<IDBDatabase | undefined> | undefined;
 const memory = new Map<string, Map<string, unknown>>();
@@ -37,7 +42,23 @@ function open() {
     }
     const request = indexedDB.open(name, version);
     request.onupgradeneeded = () => {
-      for (const store of storeNames) if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store);
+      const db = request.result;
+      for (const store of storeNames) if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+      const upgrade = request.transaction;
+      if (upgrade && db.objectStoreNames.contains("vocabulary")) {
+        const lexemes = upgrade.objectStore("lexemes");
+        const cursor = upgrade.objectStore("vocabulary").openCursor();
+        cursor.onsuccess = () => {
+          const current = cursor.result;
+          if (current) {
+            const lexeme = lexemeFromV1(current.value as VocabularyItemV1);
+            lexemes.put(lexeme, lexeme.id);
+            current.continue();
+          } else {
+            db.deleteObjectStore("vocabulary");
+          }
+        };
+      }
     };
     request.onsuccess = () => {
       const db = request.result;
@@ -102,26 +123,34 @@ export async function remove(store: StoreName, key: string) {
   }
 }
 
+type Write = { [S in StoreName]: { store: S; key: string; value: Stores[S] } }[StoreName];
+
 /**
  * Reads, changes and writes one record in a single transaction, so that concurrent updates of the same record
- * cannot overwrite each other.
+ * cannot overwrite each other. `also` adds writes to other records that commit or fail together with it, such as an
+ * evidence event with the lexeme it belongs to.
  */
-export async function update<S extends StoreName>(store: S, key: string, change: (value: Stores[S] | undefined) => Stores[S]): Promise<Stores[S]> {
+export async function update<S extends StoreName>(store: S, key: string, change: (value: Stores[S] | undefined) => Stores[S], also: (next: Stores[S]) => readonly Write[] = () => []): Promise<Stores[S]> {
   const db = await open();
   if (!db) {
     const map = memoryStore(store);
     const next = change(map.get(key) as Stores[S] | undefined);
     map.set(key, next);
+    for (const write of also(next)) memoryStore(write.store).set(write.key, write.value);
     return next;
   }
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(store, "readwrite");
+    const writes = new Set<StoreName>([store]);
+    // The stores the extra writes need are not known before the change runs; lexemes go with evidence.
+    if (store === "lexemes") writes.add("evidence");
+    const transaction = db.transaction([...writes], "readwrite");
     const objectStore = transaction.objectStore(store);
     let next: Stores[S];
     const read = objectStore.get(key);
     read.onsuccess = () => {
       next = change(read.result as Stores[S] | undefined);
       objectStore.put(next, key);
+      for (const write of also(next)) transaction.objectStore(write.store).put(write.value, write.key);
     };
     transaction.oncomplete = () => resolve(next);
     transaction.onerror = () => reject(transaction.error);
@@ -135,6 +164,40 @@ export async function all<S extends StoreName>(store: S): Promise<Stores[S][]> {
   } catch {
     return [...memoryStore(store).values()] as Stores[S][];
   }
+}
+
+/** Writes several records in one transaction: all or none. */
+export async function putAll(writes: readonly Write[]) {
+  if (writes.length === 0) return;
+  const db = await open();
+  if (!db) {
+    for (const write of writes) memoryStore(write.store).set(write.key, write.value);
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction([...new Set(writes.map(write => write.store))], "readwrite");
+    for (const write of writes) transaction.objectStore(write.store).put(write.value, write.key);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+/** Deletes several records in one transaction. */
+export async function removeAll(keys: readonly { store: StoreName; key: string }[]) {
+  if (keys.length === 0) return;
+  const db = await open();
+  if (!db) {
+    for (const item of keys) memoryStore(item.store).delete(item.key);
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction([...new Set(keys.map(item => item.store))], "readwrite");
+    for (const item of keys) transaction.objectStore(item.store).delete(item.key);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
 }
 
 export async function count(store: StoreName): Promise<number> {

@@ -14,7 +14,7 @@ import {
   TriangleAlert,
   WifiOff,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { languageName } from "../../shared/languages.ts";
 import { type ContentSource, type Lesson, newsSources } from "../../shared/lesson/model.ts";
 import { localDate } from "../../shared/lesson/settings.ts";
@@ -24,7 +24,8 @@ import { all, get, remove } from "../app/db.ts";
 import { format, type Labels, useLabels } from "../app/i18n.ts";
 import { setPrefs, usePrefs } from "../app/prefs.ts";
 import { navigate } from "../app/router.ts";
-import { useDifficultWords } from "../app/vocabulary.ts";
+import { matchesFilter } from "../../shared/learner/evidence.ts";
+import { useLearner } from "../app/learner.ts";
 import { createLesson, dismissCreation, retryCreation, useCreation } from "../lesson/creation.ts";
 
 type SavedLesson = Lesson & { savedAt: number };
@@ -50,7 +51,11 @@ export function LibraryScreen() {
   const [lessons, setLessons] = useState<SavedLesson[] | null>(null);
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [confirming, setConfirming] = useState<string>();
-  const difficult = useDifficultWords();
+  const learner = useLearner();
+  const difficult = useMemo(() => {
+    const now = new Date();
+    return learner?.senses.filter(view => matchesFilter("difficult", view.sense, view.knowledge, view.lexeme.lastSeenAt, now));
+  }, [learner]);
 
   async function load() {
     const stored = (await all("lessons")).sort((a, b) => b.savedAt - a.savedAt);

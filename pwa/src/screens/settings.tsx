@@ -2,6 +2,7 @@ import { AudioLines, ChevronLeft, ChevronRight, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { UsageSummary } from "../../shared/api.ts";
 import type { SpellTechnique } from "../../shared/audio/articulation.ts";
+import { kanjiDataVersion } from "../kanji/source.ts";
 import { api } from "../app/api.ts";
 import { useApp, useVoice } from "../app/context.tsx";
 import { count, persistentStorage, requestPersistence, storageEstimate } from "../app/db.ts";
@@ -207,6 +208,17 @@ export function SettingsScreen({ onSignedOut }: { onSignedOut: () => void }) {
           <span className="row-label">{labels.library}</span>
           <span className="row-value">{storage?.lessons ?? 0} · {storage?.audio ?? 0} audio</span>
         </div>
+      </div>
+
+      <h2 className="section-label">{labels.dataSources}</h2>
+      <div className="group data-sources">
+        <p className="row-hint">
+          {labels.dataSourcesKanji}{" "}
+          <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noreferrer">KANJIDIC</a>{" · "}
+          <a href="https://www.edrdg.org/edrdg/licence.html" target="_blank" rel="noreferrer">{labels.licence}</a>
+          {" · "}{format(labels.dataVersion, { version: kanjiDataVersion })}
+        </p>
+        <p className="row-hint">{labels.dataSourcesAi}</p>
       </div>
 
       <div className="group" style={{ marginTop: 24 }}>

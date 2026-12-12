@@ -1,4 +1,4 @@
-import { BookmarkCheck, BookA, Captions, Ear, Eye, EyeOff, Keyboard, Languages, Snail, X } from "lucide-react";
+import { BookmarkCheck, BookA, Captions, Ear, Eye, EyeOff, Keyboard, Languages, ScanSearch, Snail, X } from "lucide-react";
 import type { Word } from "../../shared/lesson/model.ts";
 import type { Peek, PeekAid } from "../lesson/session.ts";
 import { format, type Labels } from "../app/i18n.ts";
@@ -12,13 +12,15 @@ import { Ruby } from "./japanese-text.tsx";
  * for its kanji (the word's own reading is above the word in the sentence). Level 2 adds the meaning in the support
  * language, which only a deliberate second request reveals.
  */
-export function WordPanel({ word, level, labels, languageName, onRevealMeaning, onHear, onClose }: {
+export function WordPanel({ word, level, labels, languageName, onRevealMeaning, onHear, onAnalyze, onClose }: {
   word: Word;
   level: 1 | 2;
   labels: Labels;
   languageName: string;
   onRevealMeaning: () => void;
   onHear: () => void;
+  /** Opens the optional kanji analysis; absent for words without kanji. */
+  onAnalyze?: () => void;
   onClose: () => void;
 }) {
   const lemmaDiffers = word.lemma !== undefined && word.lemma !== word.text;
@@ -34,6 +36,7 @@ export function WordPanel({ word, level, labels, languageName, onRevealMeaning, 
           </span>
         )}
         <span className="word-panel-actions">
+          {onAnalyze && <button type="button" className="icon-button" aria-label={labels.analyzeKanji} onClick={onAnalyze}><ScanSearch aria-hidden /></button>}
           <button type="button" className="icon-button" aria-label={labels.wordSlowly} onClick={onHear}><Snail aria-hidden /></button>
           <button type="button" className="icon-button" aria-label={labels.close} onClick={onClose}><X aria-hidden /></button>
         </span>

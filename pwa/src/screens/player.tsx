@@ -27,7 +27,7 @@ import { get, put } from "../app/db.ts";
 import { format, type Labels, useLabels } from "../app/i18n.ts";
 import { getPrefs, type Prefs, setPrefs, usePrefs } from "../app/prefs.ts";
 import { goBack } from "../app/router.ts";
-import { recordWord } from "../app/vocabulary.ts";
+import { observeUnit, observeWord } from "../app/learner.ts";
 import { slowWordPlan, spellPlan } from "../lesson/articulation.ts";
 import { type PlayerAction, planFor, prefetchRequests } from "../lesson/plan.ts";
 import {
@@ -41,7 +41,11 @@ import {
   unitPhraseIds,
   unitStage,
 } from "../lesson/session.ts";
+import { kanjiIn } from "../../shared/learner/kanji.ts";
+import { lexemeIdentity } from "../../shared/learner/identity.ts";
+import { useLearner } from "../app/learner.ts";
 import { Segmented, Sheet, Switch } from "../ui/controls.tsx";
+import { KanjiPanel } from "../ui/kanji.tsx";
 import { JapaneseText, type SpokenState } from "../ui/japanese-text.tsx";
 import { AssistGuide, Beats, type CycleStep, ListenWordPanel, StageCycle, WordPanel } from "../ui/learning.tsx";
 
@@ -89,12 +93,15 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   const spokenIndex = useSpokenIndex(playback);
   const activeBeats = useActiveBeats(playback);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [kanjiWord, setKanjiWord] = useState<Word | null>(null);
+  const learner = useLearner();
   const [completedUnit, setCompletedUnit] = useState<string>();
   const [showLoading, setShowLoading] = useState(false);
   const [resume, setResume] = useState<Resume | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  const heardUnits = useRef(new Set<string>());
 
   // Every state change goes through the ref first, so that presses faster than React renders each act on the
   // latest state and move exactly one step.
@@ -193,6 +200,12 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     }
     const plan = planFor({ lesson, step: target, mode: current.mode, action, prefs: getPrefs(), voice, model });
     void controller.play(plan, tapAt);
+    // Repeats and slowing of the unit are evidence about the unit, never about any one word.
+    const located = locate(lesson, target);
+    const unitId = current.mode === "sentence" ? located.sentence.id : located.phrase.id;
+    const unitEvent = action === "very-slow" ? "very-slow" : action === "sentence" ? "whole-sentence" : action === "natural" ? "natural" : action === "play" && heardUnits.current.has(unitId) ? "replay" : undefined;
+    if (action === "play" || action === "next" || action === "previous") heardUnits.current.add(unitId);
+    if (unitEvent) void observeUnit(lesson, unitId, current.mode, unitEvent);
   }, [lesson, voice, model, controller, dispatch]);
 
   /**
@@ -215,7 +228,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     const unit = `${current.mode}:${current.mode === "sentence" ? located.sentenceIndex : current.step}`;
     if ((state.status === "playing" || state.status === "loading") && state.plan.kind === "japanese") setResume({ unit, wordId: word.id });
     void controller.articulate(outcome.plan, tapAt);
-    void recordWord(lesson, located.sentence, word, "pronunciation");
+    void observeWord(lesson, located.sentence, word, purpose, unitStage(lesson, current));
   }, [lesson, voice, model, controller, labels.articulationUnsupported, labels.spellUnavailable]);
 
   const toggleMain = useCallback((tapAt: number) => {
@@ -251,8 +264,9 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     const before = current.assist[word.id];
     dispatch({ type: "assist", wordId: word.id });
     const after = sessionRef.current.assist[word.id];
-    if (before === undefined && after === 1 && word.definition) void recordWord(lesson, located.sentence, word, "definition");
-    if (before === 1 && after === 2) void recordWord(lesson, located.sentence, word, "translation");
+    // The first tap shows the reading and the definition together: one request about the written word.
+    if (before === undefined && after === 1) void observeWord(lesson, located.sentence, word, word.definition ? "definition" : "reading", "read");
+    if (before === 1 && after === 2) void observeWord(lesson, located.sentence, word, "translation", "read");
   }, [lesson, dispatch, playWord]);
 
   /** One of the listening aids for the selected word: its written form, reading, definition or meaning. */
@@ -262,15 +276,17 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     dispatch({ type: "peek", wordId: word.id, aid });
     if (before) return;
     const sentence = locate(lesson, current.step).sentence;
-    if (aid === "definition" && word.definition) void recordWord(lesson, sentence, word, "definition");
-    if (aid === "meaning") void recordWord(lesson, sentence, word, "translation");
+    const kind = aid === "written" ? "reveal-written" : aid === "meaning" ? "translation" : aid;
+    if (aid === "definition" && !word.definition) return;
+    if (aid === "reading" && !current.peek?.written) void observeWord(lesson, sentence, word, "reveal-written", "listen");
+    void observeWord(lesson, sentence, word, kind, "listen");
   }, [lesson, dispatch]);
 
   const revealMeaning = useCallback((word: Word) => {
     const current = sessionRef.current;
     if (current.assist[word.id] !== 1) return;
     dispatch({ type: "reveal-meaning", wordId: word.id });
-    void recordWord(lesson, locate(lesson, current.step).sentence, word, "translation");
+    void observeWord(lesson, locate(lesson, current.step).sentence, word, "translation", "read");
   }, [lesson, dispatch]);
 
   const setStage = useCallback((next: Stage) => dispatch({ type: "stage", stage: next }), [dispatch]);
@@ -308,7 +324,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   // Keyboard controls. Keys never fire while typing, and Space and Enter keep activating a focused control.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (sheetOpen || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (sheetOpen || kanjiWord || event.metaKey || event.ctrlKey || event.altKey) return;
       const element = event.target as HTMLElement | null;
       if (element?.closest("input, select, textarea, [contenteditable]")) return;
       const onControl = !!element?.closest("button, [role=button], [role=switch], a");
@@ -342,7 +358,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [act, toggleMain, sheetOpen, setStage, lesson, playWord, peek, target, dispatch]);
+  }, [act, toggleMain, sheetOpen, kanjiWord, setStage, lesson, playWord, peek, target, dispatch]);
 
   const spoken = useMemo((): SpokenState | null => {
     if (!prefs.highlight || playback.status !== "playing" || playback.plan.kind !== "japanese" || !playback.tokens) return null;
@@ -446,6 +462,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
               languageName={support}
               onRevealMeaning={() => revealMeaning(selected.word)}
               onHear={() => playWord(selected.word, "slow-word")}
+              onAnalyze={kanjiIn(selected.word.text).length > 0 ? () => setKanjiWord(selected.word) : undefined}
               onClose={() => dispatch({ type: "clearSelection" })}
             />
           )
@@ -516,6 +533,11 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
       </footer>
 
       {sheetOpen && <DisplaySheet labels={labels} prefs={prefs} onClose={() => setSheetOpen(false)} />}
+      {kanjiWord && (
+        <Sheet title={format(labels.kanjiIn, { word: kanjiWord.text })} onClose={() => setKanjiWord(null)} closeLabel={labels.close}>
+          <KanjiPanel text={kanjiWord.text} word={kanjiWord} lexemeId={lexemeIdentity(kanjiWord).id} lexemes={learner?.lexemes ?? []} labels={labels} />
+        </Sheet>
+      )}
     </div>
   );
 }

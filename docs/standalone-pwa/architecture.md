@@ -334,6 +334,22 @@ unit, or moving on conceals it. The rest of the sentence, its punctuation and ev
 (end-to-end test). While the definition or meaning is open, the reserve below the sentence grows so the card never
 covers the selected word.
 
+### 21. A learner model of lexemes, senses, dimensions and evidence (phase 3)
+
+The difficult-word collection became a learner model (IndexedDB version 3, migrated in the upgrade transaction). It
+holds lexemes (identified by the model's lemma and reading) with **senses** that merge only on identical meaning or
+a semantic assessment the learner asks for. Knowledge is tracked per sense along five **dimensions** (listening,
+connected speech, reading, pronunciation, meaning), and **evidence** is a set of append-only events weighed by kind
+and stage. States are coarse words, not percentages. The meaning comparison is one bounded, cost-reserved
+language-model call. See [`learning-model.md`](learning-model.md).
+
+### 22. Kanji analysis from bundled, licensed data (phase 3)
+
+KANJIDIC2 and KRADFILE (EDRDG, CC BY-SA 4.0) are extracted at build time into one precached JSON file (2,999 kanji,
+136 KB compressed). No runtime third-party dependency or language model is involved. Graphical components are labelled
+as such; etymology and semantic or phonetic components are absent from the data and therefore not shown. Attribution
+appears on every kanji display and in Settings → Data sources. See [`kanji.md`](kanji.md).
+
 ## Reused and new
 
 | Area | Source |

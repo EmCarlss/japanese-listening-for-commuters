@@ -252,4 +252,10 @@ Product-owner decisions of 2026-12-12 (phase 3: adaptive learning):
   `docs/standalone-pwa/speech-normalization.md`. Raise `normalizationVersion` whenever the rules change.
 - Very slow, Slow word and Spell are separate controls. While listening, only the selected word may ever become
   readable, and only on the learner's request.
+- The learner model (lexemes, senses, five dimensions, append-only evidence) lives in IndexedDB only. Senses are never
+  merged because lemma and reading match: only identical meanings or a semantic assessment the learner requests merge
+  them. Observations make a difficulty possible; only retrieval outcomes confirm it. Never invent evidence events,
+  including in migrations. See `docs/standalone-pwa/learning-model.md`.
+- Kanji data comes from the bundled KANJIDIC2/KRADFILE extract (CC BY-SA 4.0, attribution on every display, monthly
+  update procedure in `docs/standalone-pwa/kanji.md`). Never present language-model output as kanji etymology.
 

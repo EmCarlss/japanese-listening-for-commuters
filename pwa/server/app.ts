@@ -4,6 +4,7 @@ import type { AiStatus, Catalog, SessionInfo, TranscriptionResult } from "../sha
 import { labMaterial, materialAsOutput } from "../shared/lab/material.ts";
 import type { Lesson } from "../shared/lesson/model.ts";
 import { OpenAiClient } from "./ai/openai.ts";
+import { MockSenseAssessor, OpenAiSenseAssessor, parseAssessmentRequest, type SenseAssessor } from "./learner/senses.ts";
 import { ProviderError } from "./ai/provider-error.ts";
 import { verifyPassword } from "./auth/password.ts";
 import { recordSignIn, signInDelay } from "./auth/rate-limit.ts";
@@ -83,6 +84,9 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
   } else if (config.mockProviders) {
     generator = new MockLessonGenerator(config.mockDelayMs);
   }
+  let assessor: SenseAssessor | undefined;
+  if (openai && config.openai) assessor = new OpenAiSenseAssessor({ client: openai, pricing, model: config.openai.semanticModel });
+  else if (config.mockProviders) assessor = new MockSenseAssessor();
   const providers: SpeechProvider[] = [];
   if (config.elevenlabs) providers.push(new ElevenLabsProvider({ ...config.elevenlabs, pricing, fetch: dependencies.fetch }));
   if (config.gemini) providers.push(new GeminiProvider({ ...config.gemini, pricing, fetch: dependencies.fetch }));
@@ -245,6 +249,42 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
       const text = await openai.transcribe(audio.bytes, audio.mimeType, model);
       ledger.settle(reservation.id, estimate);
       sendJson(res, 200, { text, characterErrorRate: characterErrorRate(text, meta.request.text), costUsd: estimate, model } satisfies TranscriptionResult);
+    } catch (error) {
+      if (!(error instanceof ProviderError)) {
+        ledger.fail(reservation.id, null, "INTERNAL");
+        throw error;
+      }
+      ledger.fail(reservation.id, error.charge === "none" ? 0 : null, error.code);
+      sendError(res, 502, error.code, error.message);
+    }
+  });
+
+  // Semantic sense assessment for the learner model: one bounded language-model call on the learner's request.
+  route("POST", "/api/learner/senses", async ({ req, res, owner }) => {
+    if (!assessor) {
+      sendError(res, 503, "NOT_CONFIGURED", "Comparing meanings needs OPENAI_API_KEY.");
+      return;
+    }
+    const ai = aiStatus();
+    if (!ai.enabled) {
+      sendError(res, 403, "AI_DISABLED", ai.reason ?? "AI generation is disabled.");
+      return;
+    }
+    const parsed = parseAssessmentRequest(await readJson(req, 64 * 1024));
+    if (!parsed.ok) {
+      sendError(res, 400, "BAD_REQUEST", parsed.message);
+      return;
+    }
+    const estimate = assessor.estimate(parsed.request);
+    const reservation = ledger.reserve({ owner: owner as string, kind: "semantic", provider: assessor.mock ? "mock" : "openai", model: assessor.id, estimateUsd: estimate, detail: `sense assessment, ${parsed.request.lexemes.length} words` });
+    if (!reservation.ok) {
+      sendError(res, reservation.code === "BUSY" ? 409 : 429, reservation.code, reservation.message);
+      return;
+    }
+    try {
+      const result = await assessor.assess(parsed.request);
+      ledger.settle(reservation.id, result.costUsd);
+      sendJson(res, 200, { ...result, mock: assessor.mock });
     } catch (error) {
       if (!(error instanceof ProviderError)) {
         ledger.fail(reservation.id, null, "INTERNAL");

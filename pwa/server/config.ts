@@ -38,6 +38,8 @@ export type Config = {
     readonly maxSearchCalls: number;
     readonly maxRepairs: number;
     readonly transcriptionModel: string;
+    /** Model for small semantic judgments (comparing a word's senses). Defaults to the lesson model. */
+    readonly semanticModel: string;
     readonly baseUrl: string;
   };
   readonly elevenlabs?: {
@@ -154,6 +156,7 @@ export function loadConfig(env: Env = process.env, cwd = process.cwd()): Config 
         maxSearchCalls: number(env.OPENAI_MAX_SEARCH_CALLS, 6, { min: 1, max: 20 }),
         maxRepairs: number(env.OPENAI_MAX_REPAIRS, 1, { max: 2 }),
         transcriptionModel: text(env.OPENAI_TRANSCRIPTION_MODEL) ?? "gpt-transcribe",
+        semanticModel: text(env.OPENAI_SEMANTIC_MODEL) ?? text(env.OPENAI_LESSON_MODEL) ?? "gpt-6.2-sol",
         baseUrl: text(env.OPENAI_BASE_URL) ?? "https://api.openai.com/v1",
       }
       : undefined,

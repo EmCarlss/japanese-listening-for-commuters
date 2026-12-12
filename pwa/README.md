@@ -11,7 +11,7 @@ deployed on Railway by the product owner; in this phase no real language or spee
 paid test budget was authorized. Word articulation techniques and the Japanese explanations need human evaluation,
 ideally by a native speaker, before they are considered settled. See [the architecture](../docs/standalone-pwa/architecture.md),
 [the listening-first phase report](../docs/standalone-pwa/listening-first.md),
-[word articulation](../docs/standalone-pwa/articulation.md), [speech normalization](../docs/standalone-pwa/speech-normalization.md), [provider research](../docs/standalone-pwa/provider-research.md),
+[word articulation](../docs/standalone-pwa/articulation.md), [speech normalization](../docs/standalone-pwa/speech-normalization.md), [learner model](../docs/standalone-pwa/learning-model.md), [kanji data](../docs/standalone-pwa/kanji.md), [provider research](../docs/standalone-pwa/provider-research.md),
 [iOS notes](../docs/standalone-pwa/ios-pwa.md), [experiment log](../docs/standalone-pwa/experiments.md) and
 [acceptance checklist](../docs/standalone-pwa/acceptance.md).
 
@@ -30,8 +30,13 @@ ideally by a native speaker, before they are considered settled. See [the archit
   sends by what is spoken (sentence, phrase or word), keeps lesson text unchanged and preserves timing.
 - **Japanese-first help.** First tap on a word while reading: furigana directly above it and a simple Japanese
   definition (romaji only as a preference). Second tap: the meaning in the support language.
-- **Difficult words.** Words whose meaning was revealed are collected on the device, identified by lemma and reading,
-  with every sentence they were met in; inspect, remove, export and import. Ready for spaced repetition later.
+- **Learner model.** Every word met is recorded per sense (never merged by lemma alone) with evidence along five
+  dimensions: listening, connected speech, reading, pronunciation and meaning. *Words* filters by kind of difficulty,
+  due reviews, recency and repetition, shows the evidence behind each state, compares meanings on request, and exports
+  and imports everything. Stored on the device only.
+- **Kanji analysis.** Optional, per word: meanings, readings, the reading in this word, radical and visible components
+  from the bundled KANJIDIC2 and KRADFILE (© EDRDG, CC BY-SA 4.0), and kanji shared by several difficult words offered
+  as possible sources.
 - **Lesson creation.** Today's news, this week, Japan, science and technology, or a custom topic; 1–20 sentences; any
   support language; natural or gentler Japanese; simple Japanese definitions at three levels. News is researched with
   OpenAI web search and grounded in the pages it actually retrieved; the lesson, including every word's lemma,
@@ -111,6 +116,7 @@ documented response shapes.
 | `GEMINI_API_KEY` | for Gemini | – | Enables Gemini 3.8 TTS voices. |
 | `DEFAULT_VOICE` | – | first configured | `provider:model:voice`, for example `elevenlabs:eleven_multilingual_v2:abc123`. |
 | `PRICING_OVERRIDES` | – | – | JSON object of price keys to USD, overriding the built-in table in `server/usage/pricing.ts`. |
+| `OPENAI_SEMANTIC_MODEL` | – | lesson model | Model for comparing a word's meanings, on the learner's request. |
 | `AUDIO_CACHE_MAX_MB` | – | 200 | Size limit of the server's audio cache. Beyond it the least recently used recordings are removed after each write (no timers). |
 | `MOCK_PROVIDERS` | – | dev: `true`, prod: `false` | Adds the mock voice and, without an OpenAI key, the mock lesson generator. |
 | `TRUST_PROXY` | – | prod: `true` | Use the last `X-Forwarded-For` entry for sign-in rate limiting. |
@@ -139,11 +145,16 @@ then open the **Speech lab**.
 
 ## Data on the device
 
-Lessons, generated audio, lesson positions, evaluation ratings and the difficult-word collection are stored in the
-browser's IndexedDB on the device. None of it is sent to the server except the text to be spoken (sentences,
-translations, and the kana of words heard slowly), which the server passes to the speech provider and caches as
-audio. The vocabulary itself never leaves the device unless the learner exports it. Browser storage can be cleared by the system or the learner, and nothing synchronizes between devices;
-the Words screen can export the collection as a file.
+Lessons, generated audio, lesson positions, evaluation ratings and the learner model (words, senses, evidence and
+review state) are stored in the browser's IndexedDB on the device. The server receives only:
+
+- the text to be spoken (sentences, translations, and the kana of words heard slowly or spelled), which it passes to
+  the speech provider and caches as audio;
+- when the learner asks to compare a word's meanings, those meanings with one example sentence each, which it passes to
+  the language model.
+
+Learner data otherwise never leaves the device unless the learner exports it. Browser storage can be cleared by the
+system or the learner, and nothing synchronizes between devices. The Words screen exports everything as a file.
 
 ## Layout
 
@@ -156,5 +167,5 @@ pwa/
   src/      React client: screens, audio library and engines, playback controller and plans, session state,
             IndexedDB storage, preferences, i18n, service worker template, styles.
   test/     unit/ (Vitest) and e2e/ (Playwright).
-  scripts/  dev runner, password hashing, icon rendering.
+  scripts/  dev runner, password hashing, icon rendering, kanji data extraction (npm run kanji-data).
 ```

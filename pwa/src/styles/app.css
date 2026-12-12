@@ -2204,6 +2204,259 @@ select.field {
   justify-self: start;
 }
 
+/* Filters, states and evidence: words rather than percentages. */
+.filter-chips {
+  display: flex;
+  gap: 6px;
+  margin: 12px -16px 0;
+  padding: 2px 16px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filter-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-chips .chip {
+  flex: none;
+}
+
+.filter-chips .chip[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.chip-count {
+  min-width: 18px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  opacity: 0.7;
+}
+
+.state-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.state-badge {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.state-badge[data-state="confirmed"] {
+  background: color-mix(in srgb, var(--spoken) 16%, transparent);
+  color: var(--spoken);
+}
+
+.state-badge[data-state="recalled"] {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+}
+
+.state-badge[data-state="due"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.evidence-summary {
+  padding-top: 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.evidence-summary .field-label {
+  margin: 0 0 4px;
+}
+
+.evidence-summary ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.word-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.compare-card,
+.kanji-sources {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.compare-card .button {
+  justify-self: start;
+}
+
+.kanji-source {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.kanji-source-char {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font: 500 26px/1 var(--font-ja);
+  color: var(--ink);
+}
+
+/* Kanji analysis: the word's kanji, what reliable data says, and the attribution its licence requires. */
+.kanji-panel {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0 8px;
+}
+
+.sheet .kanji-panel {
+  padding: 0 20px 20px;
+  overflow-y: auto;
+}
+
+.kanji-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.kanji-tabs button {
+  width: 46px;
+  height: 46px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font: 500 24px/1 var(--font-ja);
+}
+
+.kanji-tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.kanji-detail {
+  display: grid;
+  gap: 10px;
+}
+
+.kanji-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.kanji-glyph {
+  font: 500 64px/1 var(--font-ja);
+}
+
+.kanji-meanings {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.kanji-facts {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+
+.kanji-in-word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  font-size: 14px;
+}
+
+.kanji-in-word .field-label {
+  margin: 0;
+}
+
+.kanji-readings {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.kanji-readings dt {
+  color: var(--ink-3);
+}
+
+.kanji-readings dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.kanji-readings dd [lang="ja"] {
+  font-family: var(--font-ja);
+}
+
+.kanji-others ul {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+
+.kanji-others [lang="ja"] {
+  font-family: var(--font-ja);
+}
+
+.kanji-note {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+.kanji-attribution {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.kanji-attribution a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+}
+
+.kanji-attribution svg {
+  width: 12px;
+  height: 12px;
+}
+
+.word-panel:has(.word-panel-actions > :nth-child(3)) {
+  padding-right: 128px;
+}
+
 @media (min-width: 1024px) {
   .screen {
     max-width: 880px;
@@ -2872,4 +3125,14 @@ table.results th {
   .screen {
     padding-top: calc(var(--safe-top) + 24px);
   }
+}
+
+.data-sources {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.data-sources a {
+  color: var(--accent);
 }
