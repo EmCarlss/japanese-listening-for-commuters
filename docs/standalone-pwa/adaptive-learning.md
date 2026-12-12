@@ -27,9 +27,9 @@ was heard or read by a person.
 | Milestone | Commit |
 | --- | --- |
 | A: speech normalization, Slow word and Spell, one word while listening | `3b83b2451866db2bde3449ba7a43d2582847e3c2` |
-| B: learner model, kanji analysis | `49cdb05` |
+| B: learner model, kanji analysis | `49cdb05fc8f5` |
 | C: FSRS reviews, practice material | `3416e0c` |
-| D: images, retention figures, this report | the commits after `3416e0c`; the final hash is given with the delivery |
+| D: images, retention figures, this report | `2cc3df86b9ed9187d817d6f60948c8cfcf6717a2` (this table was then filled in by one documentation commit) |
 
 ## Milestone A: speech correctness and interaction
 
