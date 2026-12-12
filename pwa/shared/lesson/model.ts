@@ -74,10 +74,13 @@ export type Source = {
 
 /**
  * What the lesson is about. today and week are general news; japan and science are news from the last seven days
- * with that focus; topic is the learner's own subject, written without a web search.
+ * with that focus; topic is the learner's own subject, written without a web search; practice is invented material
+ * written around the learner's review words, never presented as news.
  */
-export type ContentSource = "today" | "week" | "japan" | "science" | "topic";
+export type ContentSource = "today" | "week" | "japan" | "science" | "topic" | "practice";
+/** The sources offered as lesson types; practice material is offered separately, with its review words. */
 export const contentSources = ["week", "today", "japan", "science", "topic"] as const satisfies readonly ContentSource[];
+export const allContentSources = [...contentSources, "practice"] as const satisfies readonly ContentSource[];
 export const newsSources = ["today", "week", "japan", "science"] as const satisfies readonly ContentSource[];
 
 /**
@@ -108,6 +111,24 @@ export const learnerLevels = ["beginner", "intermediate", "advanced"] as const s
 /** Current lesson schema. 1: text, readings, romaji, meanings and translations. 2: adds the learning aids on Word. */
 export const lessonSchemaVersion = 2;
 
+/** How practice material covered its review words, verified after generation. */
+export type PracticeReport = {
+  readonly kind: import("./settings.ts").PracticeKind;
+  readonly targets: readonly { readonly id: string; readonly lemma: string; readonly lemmaReading: string; readonly gloss: string }[];
+  /** Targets used in their intended sense, with the tokens that use them. */
+  readonly included: readonly { readonly id: string; readonly tokenIds: readonly string[] }[];
+  /** Targets whose dictionary form appears, but not in the intended sense. */
+  readonly wrongSense: readonly string[];
+  /** Targets that do not appear. */
+  readonly missed: readonly string[];
+  /** included / targets. */
+  readonly coverage: number;
+  /** model: a language model checked each use's sense. lemma-only: only dictionary forms were matched (the mock). */
+  readonly verification: "model" | "lemma-only";
+  /** Deterministic proxies for difficulty: not a level. */
+  readonly difficulty: { readonly meanCharacters: number; readonly kanjiRatio: number; readonly targetDensity: number };
+};
+
 export type Lesson = {
   /** Stable identity of the lesson, a UUID. */
   readonly id: string;
@@ -128,6 +149,8 @@ export type Lesson = {
   readonly sources: readonly Source[];
   readonly sentences: readonly Sentence[];
   readonly provenance: LessonProvenance;
+  /** Practice material only: its review words and how they were covered. */
+  readonly practice?: PracticeReport;
 };
 
 /**

@@ -611,7 +611,8 @@ select.field {
   margin-right: -10px;
 }
 
-.words-card {
+.words-card,
+.review-entry {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -622,7 +623,8 @@ select.field {
   text-align: start;
 }
 
-.words-card .tile-icon {
+.words-card .tile-icon,
+.review-entry .tile-icon {
   display: grid;
   place-items: center;
   width: 36px;
@@ -632,17 +634,20 @@ select.field {
   color: var(--success);
 }
 
-.words-card .tile-icon svg {
+.words-card .tile-icon svg,
+.review-entry .tile-icon svg {
   width: 19px;
   height: 19px;
 }
 
-.words-card strong {
+.words-card strong,
+.review-entry strong {
   display: block;
   font-size: 15.5px;
 }
 
-.words-card span span {
+.words-card span span,
+.review-entry span span {
   font-size: 13px;
   color: var(--ink-3);
 }
@@ -3135,4 +3140,304 @@ table.results th {
 
 .data-sources a {
   color: var(--accent);
+}
+
+/* Review: one item at a time, silent recall, then a self-rating. */
+.review-screen {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.review-empty {
+  display: grid;
+  gap: 12px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.review-empty .button {
+  justify-self: start;
+}
+
+.review-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px 18px 14px;
+}
+
+.review-prompt {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.review-card > .state-badge {
+  justify-self: start;
+}
+
+.review-stage {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-height: 120px;
+  align-content: center;
+  padding: 8px 0;
+}
+
+.review-written {
+  font: 500 44px/1.6 var(--font-ja);
+  letter-spacing: 0.02em;
+}
+
+.review-written.kanji {
+  font-size: 72px;
+  line-height: 1.2;
+}
+
+.review-written rt {
+  font-size: 0.36em;
+  color: var(--ink-2);
+}
+
+.review-words {
+  font: 500 20px/1.6 var(--font-ja);
+  color: var(--ink-2);
+}
+
+.review-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 64px;
+  padding: 0 26px;
+  border-radius: 32px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 17px;
+  font-weight: 700;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.review-play svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
+.review-sentence {
+  font: 400 18px/1.7 var(--font-ja);
+  text-align: center;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.review-actions .review-sentence {
+  flex-basis: 100%;
+}
+
+.review-answer {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  animation: fade-in 0.2s var(--ease);
+}
+
+.review-answer .button {
+  justify-self: start;
+}
+
+.review-answer-word {
+  font: 500 26px/1.7 var(--font-ja);
+}
+
+.review-answer-word rt {
+  font-size: 0.45em;
+  color: var(--ink-2);
+}
+
+.review-answer-meaning {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.review-kanji-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 500 22px/1.8 var(--font-ja);
+}
+
+.rating-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.rating-button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 62px;
+  padding: 8px 4px;
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  transition: transform 0.12s var(--ease), background-color 0.15s;
+}
+
+.rating-button strong {
+  font-size: 15px;
+}
+
+.rating-button span {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.rating-button[data-rating="again"] strong {
+  color: var(--spoken);
+}
+
+.rating-button[data-rating="good"] strong,
+.rating-button[data-rating="easy"] strong {
+  color: var(--success);
+}
+
+.rating-button:active {
+  transform: scale(0.96);
+}
+
+.review-secondary {
+  display: flex;
+  justify-content: space-between;
+}
+
+.review-secondary .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  color: var(--ink-3);
+}
+
+.review-secondary svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* A brief review offered between sentences, and the practice report at the end of practice material. */
+.review-moment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px auto 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.review-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.review-entry-main {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+
+.review-entry-main span {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* Practice material: kinds, theme and the chosen review words with the reasons for each. */
+.practice-section {
+  display: grid;
+  gap: 14px;
+}
+
+.practice-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.practice-kinds .chip[aria-checked="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.practice-targets {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.practice-targets .field-label {
+  margin: 0;
+}
+
+.hint {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.practice-targets .hint,
+.review-answer .hint,
+.review-empty .hint {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.practice-targets ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-targets li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 12px;
+}
+
+.practice-target-word {
+  font: 500 18px/1.6 var(--font-ja);
+  grid-row: span 2;
+}
+
+.practice-target-word rt {
+  font-size: 0.5em;
+  color: var(--ink-3);
+}
+
+.practice-target-gloss {
+  font-size: 14px;
+}
+
+.practice-target-reasons {
+  font-size: 12px;
+  color: var(--ink-3);
 }

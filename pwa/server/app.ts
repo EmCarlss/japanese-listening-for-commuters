@@ -209,7 +209,8 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
       sendError(res, 503, "NOT_CONFIGURED", "No lesson generator is configured. Set OPENAI_API_KEY.");
       return;
     }
-    const created = await jobs.create(owner as string, await readJson(req, 8 * 1024));
+    // Practice material carries up to 20 review words with short contexts.
+    const created = await jobs.create(owner as string, await readJson(req, 48 * 1024));
     if (created.ok) sendJson(res, created.status, created.job);
     else sendError(res, created.status, created.code, created.message, created.issues ? { issues: created.issues } : {});
   });

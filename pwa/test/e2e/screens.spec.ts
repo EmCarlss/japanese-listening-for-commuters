@@ -105,6 +105,15 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/new");
     await page.getByPlaceholder(/For example/).fill("The history of Japanese railways");
     await shot(page, `${theme}-15-new-lesson`);
+    await page.goto("/new?practice");
+    await expect(page.locator(".practice-targets")).toBeVisible();
+    await page.locator(".practice-section").scrollIntoViewIfNeeded();
+    await shot(page, `${theme}-15b-new-practice`);
+    await page.goto("/review");
+    await expect(page.locator(".review-card")).toBeVisible();
+    await shot(page, `${theme}-18-review-prompt`);
+    await page.getByRole("button", { name: "Show the answer" }).click();
+    await shot(page, `${theme}-19-review-answer`);
     await page.goto("/lab");
     await expect(page.getByRole("heading", { name: "Speech lab" })).toBeVisible();
     await page.locator(".punctuation-lab").scrollIntoViewIfNeeded();

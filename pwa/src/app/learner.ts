@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { evidenceBySense, type Knowledge, senseKnowledge } from "../../shared/learner/evidence.ts";
 import { attachOccurrence, lexemeIdentity, occurrenceFor, randomId, setMarked } from "../../shared/learner/identity.ts";
-import type { Evidence, EvidenceKind, EvidenceStage, KanjiEvidence, Lexeme, Sense, UnitEvidence, WordEvidence } from "../../shared/learner/model.ts";
+import { type Evidence, type EvidenceKind, type EvidenceStage, type KanjiEvidence, type Lexeme, type Rating, resolveSense, type ReviewCard, type Sense, type UnitEvidence, type WordEvidence } from "../../shared/learner/model.ts";
+import { postponeCard, rateCard, type ReviewItem } from "../../shared/learner/review.ts";
 import { applyAssessment, assessmentRequest } from "../../shared/learner/senses.ts";
 import { exportLearner, mergeLexemes, parseLearnerExport } from "../../shared/learner/transfer.ts";
 import type { Lesson, Sentence, Word } from "../../shared/lesson/model.ts";
@@ -173,6 +174,65 @@ export async function assessSenses() {
   }
   notify();
   return { ok: true as const, applied, costUsd: result.costUsd, mock: result.mock };
+}
+
+/**
+ * Records a retrieval attempt: the sense's card for the tested dimension is rescheduled and a self-assessed review
+ * event is appended, in one transaction.
+ */
+export async function recordReview(item: ReviewItem, rating: Rating, assisted: boolean, details: { activity: string; novelContext: boolean; lessonId?: string; sentenceId?: string; wordId?: string }, now = new Date()) {
+  let senseId = item.senseId;
+  await update("lexemes", item.lexemeId, existing => {
+    if (!existing) throw new Error("No such word.");
+    senseId = resolveSense(existing, item.senseId);
+    return { ...existing, senses: existing.senses.map(sense => (sense.id === senseId ? { ...sense, reviews: { ...sense.reviews, [item.dimension]: rateCard(sense.reviews[item.dimension], rating, assisted, now) } } : sense)) };
+  }, () => {
+    const event: WordEvidence = {
+      id: crypto.randomUUID(),
+      at: now.toISOString(),
+      subject: "sense",
+      lexemeId: item.lexemeId,
+      senseId,
+      kind: "review",
+      stage: "review",
+      dimension: item.dimension,
+      rating,
+      assisted,
+      activity: details.activity,
+      novelContext: details.novelContext,
+      source: "self-assessed",
+      ...(details.lessonId ? { lessonId: details.lessonId } : {}),
+      ...(details.sentenceId ? { sentenceId: details.sentenceId } : {}),
+      ...(details.wordId ? { wordId: details.wordId } : {}),
+    };
+    return [{ store: "evidence", key: event.id, value: event }];
+  });
+  notify();
+}
+
+/** Postpones a review to tomorrow without a retrieval attempt. Nothing is recorded as evidence. */
+export async function postponeReview(item: ReviewItem, now = new Date()) {
+  await update("lexemes", item.lexemeId, existing => {
+    if (!existing) throw new Error("No such word.");
+    const senseId = resolveSense(existing, item.senseId);
+    return { ...existing, senses: existing.senses.map(sense => (sense.id === senseId ? { ...sense, reviews: { ...sense.reviews, [item.dimension]: postponeCard(sense.reviews[item.dimension], now) } } : sense)) };
+  });
+  notify();
+}
+
+/** Kanji review cards, kept apart from word cards (kv "kanji-cards"). */
+export async function kanjiCards(): Promise<Record<string, ReviewCard>> {
+  return ((await get("kv", "kanji-cards")) as Record<string, ReviewCard> | undefined) ?? {};
+}
+
+export async function recordKanjiReview(char: string, rating: Rating, assisted: boolean, now = new Date()) {
+  await update("kv", "kanji-cards", existing => {
+    const cards = (existing as Record<string, ReviewCard> | undefined) ?? {};
+    return { ...cards, [char]: rateCard(cards[char], rating, assisted, now) };
+  });
+  const event: KanjiEvidence = { id: crypto.randomUUID(), at: now.toISOString(), subject: "kanji", char, kind: "review", rating, source: "self-assessed" };
+  await putAll([{ store: "evidence", key: event.id, value: event }]);
+  notify();
 }
 
 /** Lets other modules (reviews) refresh views after writing. */

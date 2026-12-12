@@ -11,7 +11,7 @@ import {
   toKatakana,
 } from "../../shared/lesson/kana.ts";
 import {
-  contentSources,
+  allContentSources,
   learnerLevels,
   type Lesson,
   type LessonProvenance,
@@ -32,6 +32,8 @@ import {
   isDate,
   type LessonSettings,
   newsWindow,
+  practiceKinds,
+  practiceLimits,
   sentenceCounts,
   topicMaxLength,
 } from "../../shared/lesson/settings.ts";
@@ -49,14 +51,27 @@ const filled = (max: number) => z.string().max(max).regex(/\S/u, "must not be em
 /** Strict Structured Outputs express optional fields as null. */
 const optional = <T extends z.ZodType>(schema: T) => schema.nullish().transform(value => value ?? undefined);
 
+const practiceText = z.string().trim().min(1).max(practiceLimits.maxText);
+const practiceTarget = z.object({
+  id: z.string().min(3).max(240),
+  lemma: z.string().trim().min(1).max(40),
+  lemmaReading: z.string().trim().min(1).max(80),
+  gloss: practiceText,
+  definition: practiceText.optional(),
+  pos: z.enum(partsOfSpeech).optional(),
+  seenIn: z.array(practiceText).max(2),
+  reasons: z.array(z.string().max(40)).max(practiceLimits.maxReasons),
+}).strict();
+
 export const settingsSchema = z.object({
-  source: z.enum(contentSources),
+  source: z.enum(allContentSources),
   topic: z.string().max(topicMaxLength).optional(),
   sentenceCount: z.int().min(sentenceCounts.min).max(sentenceCounts.max),
   supportLanguage: z.string().min(2).max(35),
   register: z.enum(registers),
   learnerLevel: z.enum(learnerLevels).optional(),
   date: z.string(),
+  practice: z.object({ kind: z.enum(practiceKinds), targets: z.array(practiceTarget).min(1).max(practiceLimits.maxTargets) }).strict().optional(),
 }).strict();
 
 const token = z.object({
@@ -254,6 +269,9 @@ export function checkSettings(input: unknown, now: Date):
   else if (new Intl.Locale(supportLanguage).language === "ja") issues.push("supportLanguage: must not be Japanese, which is the target language");
   const topic = settings.topic?.trim();
   if (settings.source === "topic" && !topic) issues.push("topic: is required when the source is topic");
+  if (settings.source === "practice" && !settings.practice) issues.push("practice: is required when the source is practice");
+  if (settings.source !== "practice" && settings.practice) issues.push("practice: review words are used only in practice material, never in news or topic lessons");
+  if (settings.practice && new Set(settings.practice.targets.map(target => target.id)).size !== settings.practice.targets.length) issues.push("practice.targets: ids must be unique");
   const serverDate = now.toISOString().slice(0, 10);
   if (!isDate(settings.date)) issues.push("date: must be a date written as YYYY-MM-DD");
   else if (Math.abs(daysBetween(serverDate, settings.date)) > 1) issues.push(`date: must be the learner's current date (server UTC date ${serverDate})`);
@@ -262,12 +280,13 @@ export function checkSettings(input: unknown, now: Date):
     ok: true,
     settings: {
       source: settings.source,
-      ...(settings.source === "topic" ? { topic } : {}),
+      ...((settings.source === "topic" || settings.source === "practice") && topic ? { topic } : {}),
       sentenceCount: settings.sentenceCount,
       supportLanguage: supportLanguage as string,
       register: settings.register,
       learnerLevel: settings.learnerLevel ?? defaultLearnerLevel,
       date: settings.date,
+      ...(settings.practice ? { practice: settings.practice } : {}),
     },
   };
 }

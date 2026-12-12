@@ -1,12 +1,23 @@
 import * as z from "zod";
 import { labMaterial, materialAsOutput } from "../../shared/lab/material.ts";
-import type { Lesson, LessonProvenance, Source } from "../../shared/lesson/model.ts";
+import type { Lesson, LessonProvenance, PracticeReport, Source } from "../../shared/lesson/model.ts";
 import type { LessonSettings } from "../../shared/lesson/settings.ts";
 import type { LessonJobStage } from "../../shared/api.ts";
 import type { OpenAiClient, ResponseResult } from "../ai/openai.ts";
 import { ProviderError } from "../ai/provider-error.ts";
 import { openaiTextCost, type Pricing } from "../usage/pricing.ts";
-import { promptVersion, repairInput, researchInput, researchInstructions, writingInput, writingInstructions } from "./prompts.ts";
+import { type Candidate, coverageGoal, parseSenseCheck, practiceCandidates, practiceReport, senseCheckInput } from "./practice.ts";
+import {
+  coverageRepairInput,
+  promptVersion,
+  repairInput,
+  researchInput,
+  researchInstructions,
+  senseCheckInstructions,
+  senseCheckSchema,
+  writingInput,
+  writingInstructions,
+} from "./prompts.ts";
 import { lessonSchema, researchSchema } from "./schemas.ts";
 import { checkSources, validateLesson } from "./validate.ts";
 
@@ -106,7 +117,16 @@ export type OpenAiGeneratorOptions = {
   researchFormat: "json" | "text";
   maxSearchCalls: number;
   maxRepairs: number;
+  /** Model for checking the sense of review words in practice material. Defaults to the lesson model. */
+  semanticModel?: string;
 };
+
+/** Uses of one review word sent to the sense check; more add cost without changing the verdict. */
+const maxUsesPerTarget = 3;
+const senseCheckTokens = (candidates: number) => ({ input: 1_200 + candidates * 70, output: 120 + candidates * 30 });
+
+/** Whether a source is researched on the web: news only. */
+const researched = (settings: LessonSettings) => settings.source !== "topic" && settings.source !== "practice";
 
 const researchOutputTokens = 6_000;
 const promptTokens = 4_000;
@@ -148,10 +168,17 @@ export class OpenAiLessonGenerator implements LessonGenerator {
     });
   }
 
+  #checkCost(candidates: number) {
+    const tokens = senseCheckTokens(candidates);
+    return openaiTextCost(this.#options.pricing, this.#options.semanticModel ?? this.#options.lessonModel, { inputTokens: tokens.input, outputTokens: tokens.output, searchCalls: 0 });
+  }
+
   estimate(settings: LessonSettings) {
-    const research = settings.source === "topic" ? 0 : this.#researchCost();
+    const research = researched(settings) ? this.#researchCost() : 0;
     let total = research + this.#writeCost(settings.sentenceCount, false);
     for (let index = 0; index < this.#options.maxRepairs; index++) total += this.#writeCost(settings.sentenceCount, true);
+    // Practice: a sense check of the first version and of one revision, each over at most three uses per word.
+    if (settings.practice) total += 2 * this.#checkCost(settings.practice.targets.length * maxUsesPerTarget);
     return total;
   }
 
@@ -181,7 +208,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
     try {
       let sources: Source[] = [];
       let brief: ResearchBrief | undefined;
-      if (settings.source !== "topic") {
+      if (researched(settings)) {
         input.onStage("researching");
         const research = await call({
           model: options.researchModel,
@@ -221,6 +248,29 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         schema: { name: "listening_lesson", schema: lessonSchema },
       });
       let response = await call(writeRequest(writingInput(settings, brief)), this.#writeCost(settings.sentenceCount, false));
+      // Practice material: the best valid version so far and its coverage report.
+      let best: { lesson: Lesson; report: PracticeReport } | undefined;
+      const checkCoverage = async (lesson: Lesson) => {
+        const practice = settings.practice as NonNullable<LessonSettings["practice"]>;
+        const all = practiceCandidates(lesson, practice.targets);
+        const candidates: Candidate[] = practice.targets.flatMap(target => all.filter(item => item.targetId === target.id).slice(0, maxUsesPerTarget));
+        let verdicts = new Map<string, boolean>();
+        if (candidates.length > 0) {
+          const model = options.semanticModel ?? options.lessonModel;
+          const tokens = senseCheckTokens(candidates.length);
+          const check = await call({
+            model,
+            instructions: senseCheckInstructions,
+            input: senseCheckInput(practice.targets, candidates),
+            effort: "low",
+            maxOutputTokens: tokens.output,
+            schema: { name: "sense_check", schema: senseCheckSchema },
+          }, this.#checkCost(candidates.length));
+          // An unusable answer verifies nothing: uses without a verdict do not count as included.
+          verdicts = parseSenseCheck(parseJson(check.text), candidates) ?? new Map();
+        }
+        return practiceReport(lesson, practice, candidates, verdicts);
+      };
       for (let attempt = 0; ; attempt++) {
         input.onStage("validating");
         const output = parseJson(response.text);
@@ -246,6 +296,23 @@ export class OpenAiLessonGenerator implements LessonGenerator {
           provenance,
           acceptAidIssues: attempt >= options.maxRepairs,
         });
+        if (result.ok && !settings.practice) return { ok: true, lesson: result.lesson, costUsd: cost };
+        if (result.ok && settings.practice) {
+          const report = await checkCoverage(result.lesson);
+          if (!best || report.coverage > best.report.coverage) best = { lesson: result.lesson, report };
+          // One revision for coverage, only within the repair budget, and the better version is kept.
+          if (best.report.coverage >= coverageGoal || attempt >= options.maxRepairs) {
+            return { ok: true, lesson: { ...best.lesson, practice: best.report }, costUsd: cost };
+          }
+          input.onStage("repairing");
+          const missed = settings.practice.targets.filter(target => !best?.report.included.some(item => item.id === target.id)).map(target => ({ lemma: target.lemma, gloss: target.gloss }));
+          response = await call(writeRequest(coverageRepairInput(response.text, missed)), this.#writeCost(settings.sentenceCount, true));
+          continue;
+        }
+        if (!result.ok && best) {
+          // A coverage revision that fails validation: the valid earlier version stands.
+          return { ok: true, lesson: { ...best.lesson, practice: best.report }, costUsd: cost };
+        }
         if (result.ok) return { ok: true, lesson: result.lesson, costUsd: cost };
         if (attempt >= options.maxRepairs) {
           return { ok: false, code: "LESSON_INVALID", message: `The generated lesson failed validation: ${result.issues.slice(0, 3).join("; ")}`, costUsd: cost };
@@ -300,7 +367,7 @@ export class MockLessonGenerator implements LessonGenerator {
   async generate(input: GenerationInput): Promise<GenerationOutcome> {
     const { settings } = input;
     const sources: Source[] = [];
-    if (settings.source !== "topic") {
+    if (researched(settings)) {
       input.onStage("researching");
       await this.#wait(input.signal);
       sources.push({ title: "Mock source: no real news was retrieved", publisher: "Japanese Listening (mock)", url: "https://example.com/mock-news", published: settings.date });
@@ -309,7 +376,7 @@ export class MockLessonGenerator implements LessonGenerator {
     await this.#wait(input.signal);
     const sentences = Array.from({ length: settings.sentenceCount }, (_, index) => materialAsOutput(labMaterial[index % labMaterial.length]));
     const output = {
-      title: settings.source === "topic" ? `Mock lesson: ${settings.topic ?? ""}`.slice(0, 120) : "Mock lesson: sample sentences",
+      title: settings.source === "practice" ? `Mock practice (${settings.practice?.kind ?? ""}): sample sentences` : settings.source === "topic" ? `Mock lesson: ${settings.topic ?? ""}`.slice(0, 120) : "Mock lesson: sample sentences",
       topic: "Authored sample sentences from the speech evaluation set. No language model was used.",
       sentences,
     };
@@ -325,6 +392,11 @@ export class MockLessonGenerator implements LessonGenerator {
         sources,
         provenance: { generator: this.id, promptVersion, repaired: attempt > 0 },
       });
+      if (result.ok && settings.practice) {
+        // The mock cannot judge senses: it matches dictionary forms only and says so.
+        const candidates = practiceCandidates(result.lesson, settings.practice.targets);
+        return { ok: true, lesson: { ...result.lesson, practice: practiceReport(result.lesson, settings.practice, candidates, null) }, costUsd: 0 };
+      }
       if (result.ok) return { ok: true, lesson: result.lesson, costUsd: 0 };
       if (attempt === 1) return { ok: false, code: "LESSON_INVALID", message: result.issues.join("; "), costUsd: 0 };
       input.onStage("repairing");

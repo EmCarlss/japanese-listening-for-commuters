@@ -1,12 +1,14 @@
-import { ChevronLeft, Minus, Plus, Sparkles, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { BookOpen, ChevronLeft, Minus, Plus, Repeat, Sparkles, TriangleAlert } from "lucide-react";
+import { useMemo, useState } from "react";
+import { selectTargets } from "../../shared/learner/targets.ts";
 import { defaultSupportLanguage, languageName, supportLanguageOptions } from "../../shared/languages.ts";
 import { type ContentSource, contentSources, type Register, type LearnerLevel } from "../../shared/lesson/model.ts";
-import { localDate, sentenceCounts, topicMaxLength } from "../../shared/lesson/settings.ts";
+import { localDate, type PracticeKind, practiceKinds, sentenceCounts, topicMaxLength } from "../../shared/lesson/settings.ts";
 import { useApp } from "../app/context.tsx";
-import { useLabels } from "../app/i18n.ts";
+import { format, type Labels, useLabels } from "../app/i18n.ts";
+import { useLearner } from "../app/learner.ts";
 import { setPrefs, usePrefs } from "../app/prefs.ts";
-import { goBack, navigate } from "../app/router.ts";
+import { goBack, navigate, useRoute } from "../app/router.ts";
 import { createLesson, useCreation } from "../lesson/creation.ts";
 import { Segmented, Stepper } from "../ui/controls.tsx";
 import { sourceIcons } from "./library.tsx";
@@ -16,7 +18,11 @@ export function NewLessonScreen() {
   const prefs = usePrefs();
   const { catalog, online } = useApp();
   const creation = useCreation();
-  const [source, setSource] = useState<ContentSource>("topic");
+  const route = useRoute();
+  const [source, setSource] = useState<ContentSource>(route.name === "new" && route.practice ? "practice" : "topic");
+  const [kind, setKind] = useState<PracticeKind>("story");
+  const learner = useLearner();
+  const targets = useMemo(() => (learner ? selectTargets(learner.senses, kind, new Date()) : []), [learner, kind]);
   const [topic, setTopic] = useState("");
   const [sentenceCount, setSentenceCount] = useState(prefs.sentenceCount);
   const [register, setRegister] = useState<Register>(prefs.register);
@@ -32,7 +38,7 @@ export function NewLessonScreen() {
     })
     .sort((a, b) => collator.compare(a.sortKey, b.sortKey));
 
-  const ready = source !== "topic" || topic.trim().length > 0;
+  const ready = source === "practice" ? targets.length > 0 : source !== "topic" || topic.trim().length > 0;
   const enabled = online && !!catalog?.ai.enabled && !!catalog.lessonGenerator && creation.status !== "running";
 
   function create() {
@@ -40,7 +46,8 @@ export function NewLessonScreen() {
     setPrefs({ sentenceCount, register, learnerLevel, supportLanguage, lastSource: source });
     createLesson({
       source,
-      ...(source === "topic" ? { topic: topic.trim() } : {}),
+      ...((source === "topic" || source === "practice") && topic.trim() ? { topic: topic.trim() } : {}),
+      ...(source === "practice" ? { practice: { kind, targets: targets.map(item => item.target) } } : {}),
       sentenceCount,
       supportLanguage,
       register,
@@ -68,8 +75,16 @@ export function NewLessonScreen() {
                 {labels[code]}
               </button>
             ))}
+            <button type="button" className="source-option practice-option" aria-pressed={source === "practice"} onClick={() => setSource("practice")}>
+              <Repeat aria-hidden />
+              {labels.practice}
+            </button>
           </div>
         </div>
+
+        {source === "practice" && (
+          <PracticeSection labels={labels} kind={kind} onKind={setKind} targets={targets.map(item => item.target)} topic={topic} onTopic={setTopic} />
+        )}
 
         {source === "topic" && (
           <div>
@@ -139,9 +154,56 @@ export function NewLessonScreen() {
         <div>
           <button type="button" className="button primary block" disabled={!ready || !enabled} onClick={create}>
             <Sparkles aria-hidden />
-            {creation.status === "running" ? labels.creating : labels.create}
+            {creation.status === "running" ? labels.creating : source === "practice" ? labels.createPractice : labels.create}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function PracticeSection({ labels, kind, onKind, targets, topic, onTopic }: {
+  labels: Labels;
+  kind: PracticeKind;
+  onKind: (kind: PracticeKind) => void;
+  targets: readonly { id: string; lemma: string; lemmaReading: string; gloss: string; reasons: readonly string[] }[];
+  topic: string;
+  onTopic: (topic: string) => void;
+}) {
+  const reason = (code: string) => {
+    const label = (labels as Record<string, string>)[`reason_${code.split(":")[0]}`];
+    return label ?? code;
+  };
+  return (
+    <div className="practice-section">
+      <p className="notice"><BookOpen aria-hidden />{labels.practiceHint}</p>
+      <div className="practice-kinds" role="radiogroup" aria-label={labels.practiceTitle}>
+        {practiceKinds.map(item => (
+          <button key={item} type="button" role="radio" className="chip" aria-checked={item === kind} aria-pressed={item === kind} onClick={() => onKind(item)}>
+            {labels[`practiceKind_${item}` as const]}
+          </button>
+        ))}
+      </div>
+      <div>
+        <label className="field-label" htmlFor="practice-theme">{labels.practiceTheme}</label>
+        <input id="practice-theme" className="field" type="text" value={topic} maxLength={topicMaxLength} placeholder={labels.practiceThemePlaceholder} autoComplete="off" onChange={event => onTopic(event.target.value)} />
+      </div>
+      <div className="card practice-targets">
+        <span className="field-label">{format(labels.targetsTitle, { count: targets.length })}</span>
+        {targets.length === 0
+          ? <p className="hint">{labels.targetsEmpty}</p>
+          : (
+            <ul>
+              {targets.map(target => (
+                <li key={target.id}>
+                  <span lang="ja" className="practice-target-word">{target.lemmaReading !== target.lemma ? <ruby>{target.lemma}<rt>{target.lemmaReading}</rt></ruby> : target.lemma}</span>
+                  <span className="practice-target-gloss" dir="auto">{target.gloss}</span>
+                  <span className="practice-target-reasons">{[...new Set(target.reasons.map(reason))].slice(0, 3).join(" · ")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        <p className="hint">{labels.targetsWhy}</p>
       </div>
     </div>
   );

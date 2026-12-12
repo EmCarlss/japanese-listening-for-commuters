@@ -1,4 +1,4 @@
-import { AudioLines, BookmarkCheck, Library, Settings } from "lucide-react";
+import { AudioLines, BookmarkCheck, Library, Repeat, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import { resumeCreation } from "../lesson/creation.ts";
 import { LabScreen } from "../screens/lab.tsx";
@@ -7,6 +7,7 @@ import { LoginScreen } from "../screens/login.tsx";
 import { NewLessonScreen } from "../screens/new-lesson.tsx";
 import { PlayerScreen } from "../screens/player.tsx";
 import { SettingsScreen } from "../screens/settings.tsx";
+import { ReviewScreen } from "../screens/review.tsx";
 import { WordsScreen } from "../screens/words.tsx";
 import { api, unauthenticatedEvent } from "./api.ts";
 import { AppProvider } from "./context.tsx";
@@ -62,6 +63,7 @@ function Screens({ onSignedOut }: { onSignedOut: () => void }) {
   const rail: { route: Route; label: string; icon: React.ReactNode; current: boolean }[] = [
     { route: { name: "library" }, label: labels.library, icon: <Library aria-hidden />, current: route.name === "library" || route.name === "new" || route.name === "lesson" },
     { route: { name: "words" }, label: labels.wordsShort, icon: <BookmarkCheck aria-hidden />, current: route.name === "words" },
+    { route: { name: "review" }, label: labels.reviewShort, icon: <Repeat aria-hidden />, current: route.name === "review" },
     { route: { name: "lab" }, label: labels.speechLab, icon: <AudioLines aria-hidden />, current: route.name === "lab" },
     { route: { name: "settings" }, label: labels.settings, icon: <Settings aria-hidden />, current: route.name === "settings" },
   ];
@@ -83,6 +85,7 @@ function Screens({ onSignedOut }: { onSignedOut: () => void }) {
       {route.name === "lesson" && <PlayerScreen id={route.id} />}
       {route.name === "lab" && <LabScreen />}
       {route.name === "words" && <WordsScreen />}
+      {route.name === "review" && <ReviewScreen key={`${route.mode ?? "full"}-${route.lessonId ?? ""}`} mode={route.mode ?? "full"} lessonId={route.lessonId} />}
       {route.name === "settings" && <SettingsScreen onSignedOut={onSignedOut} />}
       {update.ready && route.name !== "lesson" && (
         <div className="update-pill" role="status">

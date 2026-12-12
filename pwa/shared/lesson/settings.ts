@@ -1,7 +1,33 @@
-import type { ContentSource, LearnerLevel, Register } from "./model.ts";
+import type { ContentSource, LearnerLevel, PartOfSpeech, Register } from "./model.ts";
 
 // The learner's lesson settings and the date arithmetic behind news windows. Adapted from the Skybridge plugin's
 // src/lesson/request.ts. Everything here is deterministic.
+
+/**
+ * Personalized practice material. sentences: separate short scenes. story: one coherent short story. listening:
+ * spoken-style sentences for listening. reading: written style for reading and kanji. mixed: a short text mixing both.
+ */
+export type PracticeKind = "sentences" | "story" | "listening" | "reading" | "mixed";
+export const practiceKinds = ["story", "sentences", "listening", "reading", "mixed"] as const satisfies readonly PracticeKind[];
+
+/** A review word for practice material: one sense of one lexeme, chosen on the device (shared/learner/targets.ts). */
+export type PracticeTarget = {
+  /** The sense id. */
+  readonly id: string;
+  readonly lemma: string;
+  readonly lemmaReading: string;
+  /** The meaning to practise, in the support language. */
+  readonly gloss: string;
+  /** Its simple Japanese definition, plain text. */
+  readonly definition?: string;
+  readonly pos?: PartOfSpeech;
+  /** Sentences the learner already met it in (at most two), so the new text can use another context. */
+  readonly seenIn: readonly string[];
+  /** Why it was chosen, as codes (due:listening, possible:meaning, few-contexts, …). */
+  readonly reasons: readonly string[];
+};
+
+export const practiceLimits = { maxTargets: 20, maxText: 200, maxReasons: 12 } as const;
 
 export type LessonSettings = {
   readonly source: ContentSource;
@@ -18,6 +44,8 @@ export type LessonSettings = {
   readonly learnerLevel?: LearnerLevel;
   /** The learner's local date when the lesson was requested, YYYY-MM-DD. */
   readonly date: string;
+  /** Required when the source is "practice": the kind of material and its review words. */
+  readonly practice?: { readonly kind: PracticeKind; readonly targets: readonly PracticeTarget[] };
 };
 
 export const sentenceCounts = { min: 1, max: 20, default: 10 } as const;
@@ -56,6 +84,6 @@ export function daysBetween(from: string, to: string) {
  */
 export function newsWindow(source: ContentSource, date: string) {
   if (source === "today") return { from: date, to: date };
-  if (source === "topic") return undefined;
+  if (source === "topic" || source === "practice") return undefined;
   return { from: addDays(date, -6), to: date };
 }

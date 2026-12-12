@@ -350,6 +350,22 @@ KANJIDIC2 and KRADFILE (EDRDG, CC BY-SA 4.0) are extracted at build time into on
 as such; etymology and semantic or phonetic components are absent from the data and therefore not shown. Attribution
 appears on every kanji display and in Settings → Data sources. See [`kanji.md`](kanji.md).
 
+### 23. Spaced retrieval with an established scheduler (phase 3)
+
+Reviews use FSRS through ts-fsrs 6.0.1 (MIT) with default parameters and no fuzz, one card per sense and dimension.
+The learner retrieves silently and rates themselves; help before the answer caps a success at Hard and marks it as
+assisted. The queue puts due reviews first, then first tests of possible difficulties, one sense at a time. A full
+session, a three-item review offered at most once per sitting after five sentences, and a check after practice
+material share one screen. See [`review.md`](review.md).
+
+### 24. Practice material around the learner's words (phase 3)
+
+A new lesson source, `practice`, writes fiction or general explanation around 10–20 review words. The device chooses
+them with a transparent score and sends only those. No web research is done, and review words are never put into
+news. Coverage is verified after generation: uses are found structurally by lemma and reading, and their sense is
+checked by a language model. A merely present written form never counts. At most one revision for coverage is made,
+within the repair budget, and the better version is kept. See [`practice.md`](practice.md).
+
 ## Reused and new
 
 | Area | Source |

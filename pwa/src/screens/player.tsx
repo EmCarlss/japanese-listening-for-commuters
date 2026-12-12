@@ -26,7 +26,8 @@ import { useApp, useVoice } from "../app/context.tsx";
 import { get, put } from "../app/db.ts";
 import { format, type Labels, useLabels } from "../app/i18n.ts";
 import { getPrefs, type Prefs, setPrefs, usePrefs } from "../app/prefs.ts";
-import { goBack } from "../app/router.ts";
+import { goBack, navigate } from "../app/router.ts";
+import { useReviewCount } from "./review.tsx";
 import { observeUnit, observeWord } from "../app/learner.ts";
 import { slowWordPlan, spellPlan } from "../lesson/articulation.ts";
 import { type PlayerAction, planFor, prefetchRequests } from "../lesson/plan.ts";
@@ -95,6 +96,11 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   const [sheetOpen, setSheetOpen] = useState(false);
   const [kanjiWord, setKanjiWord] = useState<Word | null>(null);
   const learner = useLearner();
+  const reviewCount = useReviewCount(learner);
+  // A brief review is offered now and then between sentences, never more than once per sitting and only when enough
+  // is waiting. It can always be declined.
+  const sentencesDone = useRef(0);
+  const [reviewOffer, setReviewOffer] = useState<"none" | "open" | "declined">("none");
   const [completedUnit, setCompletedUnit] = useState<string>();
   const [showLoading, setShowLoading] = useState(false);
   const [resume, setResume] = useState<Resume | null>(null);
@@ -174,6 +180,10 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
 
   useEffect(() => setNotice(null), [step, mode]);
 
+  useEffect(() => {
+    if (reviewOffer === "none" && reviewCount >= 2 && sentencesDone.current >= 5) setReviewOffer("open");
+  }, [step, reviewCount, reviewOffer]);
+
   // Keep the selected word clear of the explanation below it, on screens too short for long sentences.
   const stageRef = useRef<HTMLDivElement>(null);
   const tallCard = !!(session.peek?.definition || session.peek?.meaning);
@@ -191,6 +201,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     if (action === "next" || action === "previous") {
       const moved = adjacentStep(lesson, current.step, current.mode, action === "next" ? 1 : -1);
       if (moved === undefined) return;
+      if (action === "next" && locate(lesson, moved).sentenceIndex !== locate(lesson, current.step).sentenceIndex) sentencesDone.current++;
       target = moved;
       dispatch({ type: "goto", step: moved });
       if (!getPrefs().autoplay) {
@@ -390,7 +401,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
         <button type="button" className="icon-button" aria-label={labels.back} onClick={goBack}><ChevronLeft aria-hidden /></button>
         <div className="topbar-title">
           <h1 lang={lesson.supportLanguage} dir="auto">{lesson.title}</h1>
-          <p>{subtitle}</p>
+          <p>{lesson.practice ? `${labels.practice} · ${labels.fiction} · ` : ""}{subtitle}</p>
         </div>
         <button type="button" className="icon-button" aria-label={labels.display} onClick={() => setSheetOpen(true)}><SlidersHorizontal aria-hidden /></button>
       </header>
@@ -449,6 +460,23 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
         <p className="status-line" role="status" data-tone={notice || status?.tone === "error" ? "error" : undefined}>
           {notice ?? status?.text ?? (atEnd && completed ? labels.endOfLesson : "")}
         </p>
+        {reviewOffer === "open" && (
+          <div className="review-moment" role="status">
+            <span>{format(labels.reviewMoment, { count: Math.min(3, reviewCount) })}</span>
+            <button type="button" className="chip" onClick={() => {
+              setReviewOffer("declined");
+              controller.stop();
+              navigate({ name: "review", mode: "quick" });
+            }}>{labels.reviewNow}</button>
+            <button type="button" className="chip" onClick={() => setReviewOffer("declined")}>{labels.notNow}</button>
+          </div>
+        )}
+        {lesson.practice && atEnd && completed && (
+          <div className="review-moment practice-report" role="status">
+            <span>{format(lesson.practice.verification === "model" ? labels.practiceReport : labels.practiceReportMock, { included: lesson.practice.included.length, total: lesson.practice.targets.length })}</span>
+            {lesson.practice.included.length > 0 && <button type="button" className="chip" onClick={() => navigate({ name: "review", mode: "lesson", lessonId: lesson.id })}>{labels.checkPracticeWords}</button>}
+          </div>
+        )}
       </main>
 
       <aside className="assist" data-open={panelOpen || undefined}>

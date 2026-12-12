@@ -5,18 +5,24 @@ import { useSyncExternalStore } from "react";
 
 export type Route =
   | { readonly name: "library" }
-  | { readonly name: "new" }
+  | { readonly name: "new"; readonly practice?: boolean }
   | { readonly name: "lesson"; readonly id: string }
   | { readonly name: "lab" }
   | { readonly name: "words" }
+  /** quick: a short review between sentences. lesson: checking a practice lesson's review words. */
+  | { readonly name: "review"; readonly mode?: "quick" | "lesson"; readonly lessonId?: string }
   | { readonly name: "settings" };
 
-export function parseRoute(pathname: string): Route {
+export function parseRoute(pathname: string, search = ""): Route {
   const lesson = /^\/lesson\/([\w-]{1,64})$/u.exec(pathname);
   if (lesson) return { name: "lesson", id: lesson[1] };
-  if (pathname === "/new") return { name: "new" };
+  if (pathname === "/new") return new URLSearchParams(search).has("practice") ? { name: "new", practice: true } : { name: "new" };
   if (pathname === "/lab") return { name: "lab" };
   if (pathname === "/words") return { name: "words" };
+  if (pathname === "/review") return { name: "review" };
+  if (pathname === "/review/quick") return { name: "review", mode: "quick" };
+  const check = /^\/review\/lesson\/([\w-]{1,64})$/u.exec(pathname);
+  if (check) return { name: "review", mode: "lesson", lessonId: check[1] };
   if (pathname === "/settings") return { name: "settings" };
   return { name: "library" };
 }
@@ -27,17 +33,21 @@ export function routePath(route: Route) {
       return `/lesson/${route.id}`;
     case "library":
       return "/";
+    case "new":
+      return route.practice ? "/new?practice" : "/new";
+    case "review":
+      return route.mode === "lesson" && route.lessonId ? `/review/lesson/${route.lessonId}` : route.mode === "quick" ? "/review/quick" : "/review";
     default:
       return `/${route.name}`;
   }
 }
 
 const listeners = new Set<() => void>();
-let current = parseRoute(location.pathname);
+let current = parseRoute(location.pathname, location.search);
 const lastRouteKey = "jlc:last-route";
 
 function notify() {
-  current = parseRoute(location.pathname);
+  current = parseRoute(location.pathname, location.search);
   try {
     localStorage.setItem(lastRouteKey, location.pathname);
   } catch {
@@ -51,7 +61,7 @@ window.addEventListener("popstate", notify);
 
 export function navigate(route: Route, options: { replace?: boolean } = {}) {
   const path = routePath(route);
-  if (path === location.pathname) return;
+  if (path === location.pathname + location.search) return;
   if (options.replace) history.replaceState({ app: true }, "", path);
   else history.pushState({ app: true }, "", path);
   notify();

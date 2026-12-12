@@ -258,4 +258,9 @@ Product-owner decisions of 2026-12-12 (phase 3: adaptive learning):
   including in migrations. See `docs/standalone-pwa/learning-model.md`.
 - Kanji data comes from the bundled KANJIDIC2/KRADFILE extract (CC BY-SA 4.0, attribution on every display, monthly
   update procedure in `docs/standalone-pwa/kanji.md`). Never present language-model output as kanji etymology.
+- Reviews use ts-fsrs; do not write a custom scheduler. One card per sense and dimension; a success with help visible
+  is never unaided recall. Self-assessment is not objective measurement: never present it as such.
+- Practice material is fiction or general explanation, labelled as such; review words are never put into news. Count a
+  review word as included only after a semantic check of its sense. See `docs/standalone-pwa/review.md` and
+  `docs/standalone-pwa/practice.md`.
 

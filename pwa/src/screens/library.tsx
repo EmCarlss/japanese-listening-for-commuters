@@ -9,6 +9,7 @@ import {
   Newspaper,
   PenLine,
   Play,
+  Repeat,
   Settings,
   Trash2,
   TriangleAlert,
@@ -26,6 +27,7 @@ import { setPrefs, usePrefs } from "../app/prefs.ts";
 import { navigate } from "../app/router.ts";
 import { matchesFilter } from "../../shared/learner/evidence.ts";
 import { useLearner } from "../app/learner.ts";
+import { useReviewCount } from "./review.tsx";
 import { createLesson, dismissCreation, retryCreation, useCreation } from "../lesson/creation.ts";
 
 type SavedLesson = Lesson & { savedAt: number };
@@ -37,6 +39,7 @@ export const sourceIcons: Record<ContentSource, ReactNode> = {
   japan: <Mountain aria-hidden />,
   science: <FlaskConical aria-hidden />,
   topic: <PenLine aria-hidden />,
+  practice: <Repeat aria-hidden />,
 };
 
 export function sourceLabel(labels: Labels, source: ContentSource) {
@@ -52,6 +55,7 @@ export function LibraryScreen() {
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [confirming, setConfirming] = useState<string>();
   const learner = useLearner();
+  const reviews = useReviewCount(learner);
   const difficult = useMemo(() => {
     const now = new Date();
     return learner?.senses.filter(view => matchesFilter("difficult", view.sense, view.knowledge, view.lexeme.lastSeenAt, now));
@@ -105,6 +109,17 @@ export function LibraryScreen() {
 
       <CreationCard labels={labels} />
 
+      {reviews > 0 && (
+        <div className="card review-entry">
+          <span className="tile-icon"><Repeat aria-hidden /></span>
+          <button type="button" className="review-entry-main" onClick={() => navigate({ name: "review" })}>
+            <strong>{format(labels.reviewWaiting, { count: reviews })}</strong>
+            <span>{labels.reviewWaitingHint}</span>
+          </button>
+          <button type="button" className="button quiet" onClick={() => navigate({ name: "new", practice: true })}>{labels.practiceTitle}</button>
+        </div>
+      )}
+
       {difficult && difficult.length > 0 && (
         <button type="button" className="card words-card" onClick={() => navigate({ name: "words" })}>
           <span className="tile-icon"><BookmarkCheck aria-hidden /></span>
@@ -151,6 +166,7 @@ export function LibraryScreen() {
                 <h3 lang={lesson.supportLanguage} dir="auto">{lesson.title}</h3>
                 <span className="meta">
                   <span className="badge accent">{labels[lesson.source]}</span>
+                  {lesson.practice && <span className="badge">{labels.fiction} · {format(labels.practiceCoverage, { included: lesson.practice.included.length, total: lesson.practice.targets.length })}</span>}
                   {lesson.provenance.generator === "mock" && <span className="badge mock">{labels.mock}</span>}
                   <span>{format(labels.sentences, { count: lesson.sentences.length })}</span>
                   <span>·</span>

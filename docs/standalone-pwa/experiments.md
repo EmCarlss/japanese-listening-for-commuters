@@ -241,3 +241,17 @@ Extension B forms (𠆢, 𠂉). Rendering on iOS is to be checked on the device.
 **Migration tested on a real database.** An end-to-end test creates a version 2 IndexedDB with one old record, then
 opens the app. It checks the lexeme, the legacy totals, the removed `vocabulary` store and that no evidence event was
 created.
+
+## 22. Phase 3, milestone C: review and practice material
+
+**The cost section was first written from a mental estimate, and it was wrong.** The generator's own estimator gives
+worst-case reservations of $0.74 for a 10-sentence topic lesson and $0.80 for a practice story with 20 review words,
+both with one repair. The earlier figure was $0.11 for writing alone. `practice.md` now quotes the computed values.
+
+**Screenshots found two problems.** The answer repeated the word already shown above it, so the written form now
+appears in the answer only for listening activities. The practice word list had no inner padding, and its hint used
+body-size type. A general `.hint` style was added; there was none.
+
+**The library's review entry shared the `.words-card` class**, so two elements matched the screenshot script's selector.
+The entry now has its own class and shares the styles through the selector list.
+

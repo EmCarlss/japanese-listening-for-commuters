@@ -66,6 +66,23 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
 - [ ] An older lesson (created before this version) still opens, plays, shows furigana and its meanings, and says that
       it has no Japanese explanations.
 
+## Learner model, review and practice (phase 3)
+
+- [ ] After a week of normal use, open *Words*: do the states (possible difficulty, difficult, learning, recalled)
+      match your own sense of which words are hard, and in which way (listening, reading, meaning)?
+- [ ] *Review* on the iPhone, one-handed: play, show the answer, rate. Every control is reachable with the thumb, and
+      nothing of the answer shows before *Show the answer*.
+- [ ] Use help before an answer (*Slowly*, *Show the sentence*), then rate *Good*: the button says "Counts as Hard".
+- [ ] During a lesson, after five sentences with words waiting, the quick review is offered once; *Not now* hides it
+      for the sitting; *Review* returns to the same place in the lesson.
+- [ ] Create a practice story with a real model (counts against the limits). Judge whether it is natural,
+      interesting, at the right level and clearly fiction. Compare the reported coverage with what you see; spot-check
+      that "used in their meaning" is right.
+- [ ] *Compare meanings* with a real model on a word with two genuinely different senses and on one with two
+      translations of the same sense.
+- [ ] Open a kanji analysis on the iPhone: the components (including ⺡, 𠆢, 𠂉) render, and the attribution line is
+      visible.
+
 ## Punctuation in speech (per provider and model)
 
 Follow [speech-normalization.md](speech-normalization.md#speech-lab-punctuation-experiments):

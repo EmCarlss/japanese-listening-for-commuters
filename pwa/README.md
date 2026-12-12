@@ -11,7 +11,7 @@ deployed on Railway by the product owner; in this phase no real language or spee
 paid test budget was authorized. Word articulation techniques and the Japanese explanations need human evaluation,
 ideally by a native speaker, before they are considered settled. See [the architecture](../docs/standalone-pwa/architecture.md),
 [the listening-first phase report](../docs/standalone-pwa/listening-first.md),
-[word articulation](../docs/standalone-pwa/articulation.md), [speech normalization](../docs/standalone-pwa/speech-normalization.md), [learner model](../docs/standalone-pwa/learning-model.md), [kanji data](../docs/standalone-pwa/kanji.md), [provider research](../docs/standalone-pwa/provider-research.md),
+[word articulation](../docs/standalone-pwa/articulation.md), [speech normalization](../docs/standalone-pwa/speech-normalization.md), [learner model](../docs/standalone-pwa/learning-model.md), [review](../docs/standalone-pwa/review.md), [practice material](../docs/standalone-pwa/practice.md), [kanji data](../docs/standalone-pwa/kanji.md), [provider research](../docs/standalone-pwa/provider-research.md),
 [iOS notes](../docs/standalone-pwa/ios-pwa.md), [experiment log](../docs/standalone-pwa/experiments.md) and
 [acceptance checklist](../docs/standalone-pwa/acceptance.md).
 
@@ -34,6 +34,12 @@ ideally by a native speaker, before they are considered settled. See [the archit
   dimensions: listening, connected speech, reading, pronunciation and meaning. *Words* filters by kind of difficulty,
   due reviews, recency and repetition, shows the evidence behind each state, compares meanings on request, and exports
   and imports everything. Stored on the device only.
+- **Review.** Spaced, silent retrieval with FSRS (ts-fsrs): auditory recognition, connected speech, orthographic
+  recognition, pronunciation and meaning recall, plus kanji checks. Rated Again/Hard/Good/Easy; help before the answer
+  is recorded and never counts as recall. A full session, and a short one offered now and then between sentences.
+- **Practice material.** Short stories, review sentences, listening, reading or mixed practice written around the
+  learner's own review words: fiction, labelled as such, never news. Coverage of the words is verified by sense and
+  reported.
 - **Kanji analysis.** Optional, per word: meanings, readings, the reading in this word, radical and visible components
   from the bundled KANJIDIC2 and KRADFILE (© EDRDG, CC BY-SA 4.0), and kanji shared by several difficult words offered
   as possible sources.
@@ -116,7 +122,7 @@ documented response shapes.
 | `GEMINI_API_KEY` | for Gemini | – | Enables Gemini 3.8 TTS voices. |
 | `DEFAULT_VOICE` | – | first configured | `provider:model:voice`, for example `elevenlabs:eleven_multilingual_v2:abc123`. |
 | `PRICING_OVERRIDES` | – | – | JSON object of price keys to USD, overriding the built-in table in `server/usage/pricing.ts`. |
-| `OPENAI_SEMANTIC_MODEL` | – | lesson model | Model for comparing a word's meanings, on the learner's request. |
+| `OPENAI_SEMANTIC_MODEL` | – | lesson model | Model for small semantic judgments: comparing a word's meanings, and checking the sense of review words in practice material. |
 | `AUDIO_CACHE_MAX_MB` | – | 200 | Size limit of the server's audio cache. Beyond it the least recently used recordings are removed after each write (no timers). |
 | `MOCK_PROVIDERS` | – | dev: `true`, prod: `false` | Adds the mock voice and, without an OpenAI key, the mock lesson generator. |
 | `TRUST_PROXY` | – | prod: `true` | Use the last `X-Forwarded-For` entry for sign-in rate limiting. |
