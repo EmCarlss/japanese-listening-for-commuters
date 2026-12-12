@@ -1,4 +1,5 @@
-import { BookmarkCheck, BookA, Captions, Ear, Eye, EyeOff, Keyboard, Languages, ScanSearch, Snail, X } from "lucide-react";
+import { BookmarkCheck, Captions, Ear, Keyboard, Languages, ScanSearch, Snail, X } from "lucide-react";
+import { kanaDefinition } from "../../shared/lesson/annotated.ts";
 import type { Word } from "../../shared/lesson/model.ts";
 import type { Peek, PeekAid } from "../lesson/session.ts";
 import { format, type Labels } from "../app/i18n.ts";
@@ -61,12 +62,10 @@ export function WordPanel({ word, level, labels, languageName, onRevealMeaning, 
 }
 
 /**
- * Investigating the selected word while listening. Each aid is a separate request the learner can make in any order:
- * the written form (in place in the sentence), its reading above it, a simple Japanese definition, and the meaning in
- * the support language. Hearing it slowly and spelling it are the transport's word controls. Nothing else of the
- * sentence is shown.
+ * Investigating the selected word while listening. The tap reveals its written form in place and the established
+ * Japanese definition. Reading and support-language meaning remain deliberate requests. Nothing else is shown.
  */
-export function ListenWordPanel({ word, position, total, peek, labels, languageName, onAid, onClose }: {
+export function ListenWordPanel({ word, position, total, peek, labels, languageName, onAid, onAnalyze, onClose }: {
   word: Word;
   position: number;
   total: number;
@@ -74,36 +73,33 @@ export function ListenWordPanel({ word, position, total, peek, labels, languageN
   labels: Labels;
   languageName: string;
   onAid: (aid: PeekAid) => void;
+  onAnalyze?: () => void;
   onClose: () => void;
 }) {
   const shown = (aid: PeekAid) => peek?.wordId === word.id && peek[aid];
-  const written = shown("written");
+  const kana = (word.definition && kanaDefinition(word.definition)) ||
+    (word.definitionKana && kanaDefinition([[word.definitionKana]]));
   return (
     <section className="word-panel listen-panel" aria-label={format(labels.wordPosition, { current: position, total })}>
       <div className="word-panel-head">
         <strong className="word-panel-position">{format(labels.wordTarget, { current: position, total })}</strong>
         <span className="word-panel-actions">
+          {onAnalyze && <button type="button" className="icon-button" aria-label={labels.analyzeKanji} onClick={onAnalyze}><ScanSearch aria-hidden /></button>}
           <button type="button" className="icon-button" aria-label={labels.close} onClick={onClose}><X aria-hidden /></button>
         </span>
       </div>
       <div className="peek-actions" role="group" aria-label={labels.explanation}>
-        <button type="button" className="peek-button" aria-pressed={written} onClick={() => onAid("written")}>
-          {written ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          {written ? labels.hideWord : labels.showWord}
-        </button>
         <button type="button" className="peek-button" aria-pressed={shown("reading")} disabled={!word.reading} onClick={() => onAid("reading")}>
           <Captions aria-hidden />{labels.readingRequest}
-        </button>
-        <button type="button" className="peek-button" aria-pressed={shown("definition")} disabled={!word.definition} onClick={() => onAid("definition")}>
-          <BookA aria-hidden />{labels.definitionAid}
         </button>
         <button type="button" className="peek-button" aria-pressed={shown("meaning")} onClick={() => onAid("meaning")}>
           <Languages aria-hidden />{languageName}
         </button>
       </div>
-      {shown("definition") && word.definition && <p className="word-panel-definition" lang="ja"><Ruby segments={word.definition} /></p>}
+      {kana ? <p className="word-panel-definition" lang="ja">{kana}</p>
+        : word.definition ? <p className="word-panel-definition" lang="ja"><Ruby segments={word.definition} /></p>
+        : <p className="word-panel-note">{labels.noJapaneseAids}</p>}
       {shown("meaning") && <p className="word-panel-meaning-line" dir="auto">{word.meaning}</p>}
-      {(written || shown("reading")) && !shown("definition") && !shown("meaning") && <p className="word-panel-note">{labels.peekHint}</p>}
     </section>
   );
 }
@@ -111,13 +107,13 @@ export function ListenWordPanel({ word, position, total, peek, labels, languageN
 export type CycleStep = 0 | 1 | 2 | 3;
 
 /** A calm indicator of the learning cycle. It encourages the sequence without enforcing it. */
-export function StageCycle({ step, labels }: { step: CycleStep; labels: Labels }) {
+export function StageCycle({ step, labels, canNext, onStage, onNext }: { step: CycleStep; labels: Labels; canNext: boolean; onStage: (stage: "first" | "read" | "again") => void; onNext: () => void }) {
   const steps = [labels.cycleListen, labels.cycleRead, labels.cycleAgain, labels.cycleNext];
   return (
     <ol className="stage-cycle" aria-label={labels.cycleHint}>
       {steps.map((label, index) => (
         <li key={label} data-state={index < step ? "done" : index === step ? "current" : "next"} aria-current={index === step ? "step" : undefined}>
-          {label}
+          <button type="button" aria-pressed={index === step} disabled={(index === 2 && step < 1) || (index === 3 && !canNext)} onClick={() => index === 3 ? onNext() : onStage(index === 0 ? "first" : index === 1 ? "read" : "again")}>{label}</button>
         </li>
       ))}
     </ol>

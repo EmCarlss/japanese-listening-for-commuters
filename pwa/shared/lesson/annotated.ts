@@ -66,3 +66,9 @@ export function formatAnnotated(segments: readonly Segment[]) {
 export function segmentsText(segments: readonly Segment[]) {
   return segments.map(([text]) => text).join("");
 }
+
+/** Use only the model's established readings. Never infer a reading for an unannotated character. */
+export function kanaDefinition(segments: readonly Segment[]): string | undefined {
+  const kana = segments.map(([written, reading]) => reading ?? written).join("");
+  return /[ぁ-ゖァ-ヴ]/u.test(kana) && /^[ぁ-ゖァ-ヴー\p{P}\s〜～]+$/u.test(kana) ? kana : undefined;
+}

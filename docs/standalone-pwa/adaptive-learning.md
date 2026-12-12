@@ -1,5 +1,8 @@
 # Phase 3 report: adaptive learning, multimodal foundations, long-term retention
 
+This is the historical phase 3 report. The later one-tap word assistance and stage navigation are documented in
+[the production AI and UI update](production-ai-and-ui.md).
+
 Product owner's brief: "Japanese Listening — Phase 3" (2026-12-12). Branch `standalone-pwa`. **Nothing was deployed.**
 **No real language, speech or image provider was called**: no test budget was authorized, and the production limits
 ($1 a day, $5 a month) were not touched. Every result below comes from automated tests with mock providers, from

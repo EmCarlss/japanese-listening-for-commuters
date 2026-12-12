@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createAndOpenLesson, signIn } from "./helpers.ts";
+import { createAndOpenLesson, setPlaybackMode, signIn } from "./helpers.ts";
 
 // Images during first listening, with the mock planner and provider: prepared only on request, shown only where the
 // plan says they help, disclosed as what they are, withdrawn after reading, available again on request, and recorded
@@ -42,7 +42,7 @@ async function enableImages(page: Page, experiment = false) {
 test("an image accompanies the first listening where the plan says it helps, disclosed, and is withdrawn after reading", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
-  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
+  await setPlaybackMode(page, "sentence");
   await expect(page.locator(".sentence-image")).toHaveCount(0);
   await enableImages(page);
   const figure = page.locator(".sentence-image");
@@ -52,9 +52,9 @@ test("an image accompanies the first listening where the plan says it helps, dis
   expect(new Set(await page.locator(".japanese .word .glyphs").evaluateAll(items => items.map(item => getComputedStyle(item).color)))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
   await expect.poll(async () => (await unitEvents(page)).filter(item => item.kind === "image-shown").length).toBe(1);
   // Reading, then listening again: the image is withdrawn, and available on request.
-  await page.locator(".mode-row").getByRole("button", { name: "Read", exact: true }).click();
+  await page.locator(".stage-cycle").getByRole("button", { name: "Read", exact: true }).click();
   await expect(figure).toHaveCount(0);
-  await page.locator(".mode-row").getByRole("button", { name: "Listen", exact: true }).click();
+  await page.locator(".stage-cycle").getByRole("button", { name: "Listen again", exact: true }).click();
   await expect(figure).toHaveCount(0);
   await page.getByRole("button", { name: "Show image" }).click();
   await expect(figure).toBeVisible();
@@ -69,7 +69,7 @@ test("an image accompanies the first listening where the plan says it helps, dis
 test("the comparison withholds the image from some sentences, the same ones every time, and records which", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
-  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
+  await setPlaybackMode(page, "sentence");
   await enableImages(page, true);
   const next = page.locator(".transport-button", { hasText: "Next" });
   // The mock plan marks sentences 1, 4, 7 and 10 as helpful.

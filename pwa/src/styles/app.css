@@ -1065,13 +1065,19 @@ select.field {
   grid-area: top;
 }
 
-.progress {
+.progress-wrap {
   grid-area: progress;
+  display: grid;
+  gap: 5px;
+  padding: 2px 6px 0;
+}
+
+.progress {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   gap: 3px;
-  padding: 6px 8px 0;
+  padding: 0 2px;
 }
 
 .progress span {
@@ -1119,39 +1125,43 @@ select.field {
   display: none;
 }
 
-/* The learning cycle, quietly. */
+/* The learning cycle is the one stage control, directly under lesson progress. */
 .stage-cycle {
-  display: flex;
-  gap: 6px;
-  margin: 0 0 6px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.35fr 0.8fr;
+  gap: 3px;
+  margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--ink-3);
 }
 
 .stage-cycle li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: color 0.2s var(--ease);
+  min-width: 0;
 }
 
-.stage-cycle li + li::before {
-  content: "";
-  width: 12px;
-  height: 1px;
-  background: var(--line-strong);
+.stage-cycle button {
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 2px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-3);
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
 }
 
-.stage-cycle li[data-state="current"] {
-  color: var(--ink);
+.stage-cycle li[data-state="current"] button {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
-.stage-cycle li[data-state="done"] {
+.stage-cycle li[data-state="done"] button {
   color: var(--ink-2);
+}
+
+.stage-cycle button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* ---------- Japanese sentence ---------- */
@@ -1564,7 +1574,7 @@ select.field {
  * keep the selected word in view above the card instead of letting the card cover it.
  */
 .player[data-panel="tall"] {
-  --reserve: 252px;
+  --reserve: 212px;
 }
 .listen-panel {
   padding-right: 16px;
@@ -1585,7 +1595,7 @@ select.field {
 
 .peek-actions {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -1721,32 +1731,8 @@ select.field {
   grid-area: controls;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding-top: 4px;
-}
-
-.mode-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  padding: 0 2px;
-}
-
-.mode-row .segmented button {
-  min-height: 40px;
-  font-size: 13.5px;
-  gap: 5px;
-}
-
-.mode-row .segmented button svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-.stage-switch button[aria-pressed="true"] {
-  color: var(--accent);
+  gap: 4px;
+  padding-top: 6px;
 }
 
 .transport {
@@ -1914,7 +1900,7 @@ select.field {
     font-size: 17px;
   }
 
-  .progress {
+  .progress-wrap {
     max-width: 720px;
     width: 100%;
     justify-self: center;
@@ -3121,9 +3107,7 @@ table.results th {
     height: 64px;
   }
 
-  .stage-cycle {
-    display: none;
-  }
+  .stage-cycle button { font-size: 12px; }
 }
 
 @media (min-width: 720px) {

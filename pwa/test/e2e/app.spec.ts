@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { testPassword } from "../../playwright.config.ts";
-import { createAndOpenLesson, signIn } from "./helpers.ts";
+import { createAndOpenLesson, setPlaybackMode, signIn } from "./helpers.ts";
 
 // Functional tests of the installed-app experience against the real server with mock providers. They verify
 // behaviour and layout in Chromium and WebKit. They cannot hear audio or verify iOS-specific audio behaviour.
@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 
 const subtitle = (page: Page) => page.locator(".topbar-title p");
 const mainButton = (page: Page) => page.locator(".transport-button.main");
-const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).dispatchEvent("pointerdown", { button: 0 });
+const press = (page: Page, name: string) => page.locator(".transport").getByRole("button", { name, exact: true }).dispatchEvent("pointerdown", { button: 0 });
 
 test("the API refuses unauthenticated requests and the app requires the password", async ({ page, request }) => {
   expect((await request.get("/api/catalog")).status()).toBe(401);
@@ -48,9 +48,9 @@ test("switching listening mode keeps the position, and display settings never st
   for (let index = 0; index < 5; index++) await press(page, "Next");
   await page.getByRole("button", { name: "Stop" }).dispatchEvent("pointerdown", { button: 0 }).catch(() => undefined);
   await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · 2/5");
-  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
+  await setPlaybackMode(page, "sentence");
   await expect(subtitle(page)).toHaveText("Sentence 2 of 10");
-  await page.locator(".mode-row").getByRole("button", { name: "Phrase", exact: true }).click();
+  await setPlaybackMode(page, "phrase");
   await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · 2/5");
   await page.waitForTimeout(3500);
   await expect(mainButton(page)).not.toHaveAttribute("aria-label", "Stop");
@@ -59,7 +59,7 @@ test("switching listening mode keeps the position, and display settings never st
   await page.getByRole("button", { name: "Blur", exact: true }).click();
   await page.getByRole("button", { name: "Very slow", exact: true }).last().click();
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await page.locator(".mode-row").getByRole("button", { name: "Read", exact: true }).click();
+  await page.locator(".stage-cycle").getByRole("button", { name: "Read", exact: true }).click();
   await page.locator(".stage-actions").getByRole("button", { name: "Translation", exact: true }).click();
   await expect(page.locator(".translation")).toBeVisible();
   await expect(mainButton(page)).not.toHaveAttribute("aria-label", "Stop");
@@ -85,6 +85,25 @@ test("the position is restored after the app is reopened", async ({ page }) => {
   await page.waitForTimeout(300);
   await page.goto("/");
   await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · 3/4");
+});
+
+test("the playback unit persists and an older per-lesson choice is migrated", async ({ page }) => {
+  await signIn(page);
+  await createAndOpenLesson(page);
+  await setPlaybackMode(page, "sentence");
+  await expect(subtitle(page)).toHaveText("Sentence 1 of 10");
+  await page.reload();
+  await expect(subtitle(page)).toHaveText("Sentence 1 of 10");
+
+  // Simulate preferences saved before listeningMode became global. The existing lesson still remembers its unit.
+  await page.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem("jlc:prefs") ?? "{}");
+    delete prefs.listeningMode;
+    localStorage.setItem("jlc:prefs", JSON.stringify(prefs));
+  });
+  await page.reload();
+  await expect(subtitle(page)).toHaveText("Sentence 1 of 10");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("jlc:prefs") ?? "{}").listeningMode)).toBe("sentence");
 });
 
 test("pausing AI generation keeps saved lessons available and blocks new ones", async ({ page, baseURL }) => {

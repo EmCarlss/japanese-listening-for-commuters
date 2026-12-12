@@ -24,7 +24,7 @@ export type ResponseResult = {
   /** Every URL the web search tool reported consulting. */
   consulted: string[];
   searchCalls: number;
-  usage: { inputTokens: number; outputTokens: number };
+  usage: { inputTokens: number; cachedInputTokens: number; cacheWrite30mTokens: number; cacheWrite12hTokens: number; outputTokens: number; reasoningTokens: number };
   model: string;
 };
 
@@ -38,7 +38,7 @@ type ResponseBody = {
   status?: string;
   model?: unknown;
   output?: OutputItem[];
-  usage?: { input_tokens?: unknown; output_tokens?: unknown };
+  usage?: { input_tokens?: unknown; input_tokens_details?: { cached_tokens?: unknown; cache_write_tokens?: unknown; cache_write_tokens_details?: { ttl_30m_tokens?: unknown; ttl_12h_tokens?: unknown } }; output_tokens?: unknown; output_tokens_details?: { reasoning_tokens?: unknown } };
   incomplete_details?: { reason?: unknown };
   error?: { code?: unknown } | null;
 };
@@ -47,7 +47,17 @@ const asCount = (value: unknown) => (typeof value === "number" && Number.isFinit
 
 /** Extracts the answer, citations, consulted URLs, search calls and token usage from a Responses API body. */
 export function parseResponse(body: ResponseBody, requestedModel: string): ResponseResult {
-  const usage = { inputTokens: asCount(body.usage?.input_tokens), outputTokens: asCount(body.usage?.output_tokens) };
+  const details = body.usage?.input_tokens_details;
+  const write30 = asCount(details?.cache_write_tokens_details?.ttl_30m_tokens);
+  const write12 = asCount(details?.cache_write_tokens_details?.ttl_12h_tokens);
+  const usage = {
+    inputTokens: asCount(body.usage?.input_tokens),
+    cachedInputTokens: asCount(details?.cached_tokens),
+    cacheWrite30mTokens: write30 + write12 > 0 ? write30 : asCount(details?.cache_write_tokens),
+    cacheWrite12hTokens: write12,
+    outputTokens: asCount(body.usage?.output_tokens),
+    reasoningTokens: asCount(body.usage?.output_tokens_details?.reasoning_tokens),
+  };
   const output = Array.isArray(body.output) ? body.output : [];
   const searchCalls = output.filter(item => item.type === "web_search_call").length;
   const consulted = output.flatMap(item =>
@@ -64,7 +74,11 @@ export function parseResponse(body: ResponseBody, requestedModel: string): Respo
     const reason = typeof body.incomplete_details?.reason === "string" ? body.incomplete_details.reason : body.status;
     throw Object.assign(new ProviderError("OpenAI", "MODEL_INCOMPLETE", `The model stopped before finishing (${reason}).`, { charge: "unknown" }), meta);
   }
+  if (!body.usage || typeof body.usage.input_tokens !== "number" || typeof body.usage.output_tokens !== "number") {
+    throw Object.assign(new ProviderError("OpenAI", "PROVIDER_FORMAT", "OpenAI returned no usable token usage; the request may have been charged.", { charge: "unknown" }), { searchCalls });
+  }
   const text = parts.filter(part => part.type === "output_text" && typeof part.text === "string").map(part => part.text as string).join("");
+  if (!text.trim()) throw Object.assign(new ProviderError("OpenAI", "PROVIDER_FORMAT", "OpenAI returned no answer text.", { charge: "unknown" }), meta);
   const citations = parts.flatMap(part => part.annotations ?? [])
     .filter(annotation => annotation.type === "url_citation" && typeof annotation.url === "string")
     .map(annotation => ({ url: annotation.url as string, title: typeof annotation.title === "string" ? annotation.title : "" }));
@@ -89,6 +103,7 @@ export class OpenAiClient {
     if (request.schema) body.text = { format: { type: "json_schema", name: request.schema.name, schema: request.schema.schema, strict: true } };
     if (request.webSearch) {
       body.tools = [{ type: "web_search", search_context_size: request.webSearch.contextSize ?? "medium" }];
+      body.tool_choice = "required";
       body.max_tool_calls = request.webSearch.maxCalls;
       body.include = ["web_search_call.action.sources"];
     }

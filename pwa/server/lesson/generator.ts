@@ -5,7 +5,7 @@ import type { LessonSettings } from "../../shared/lesson/settings.ts";
 import type { LessonJobStage } from "../../shared/api.ts";
 import type { OpenAiClient, ResponseResult } from "../ai/openai.ts";
 import { ProviderError } from "../ai/provider-error.ts";
-import { openaiTextCost, type Pricing } from "../usage/pricing.ts";
+import { openaiReservationCost, openaiTextCost, type Pricing } from "../usage/pricing.ts";
 import { type Candidate, coverageGoal, parseSenseCheck, practiceCandidates, practiceReport, senseCheckInput } from "./practice.ts";
 import {
   coverageRepairInput,
@@ -151,7 +151,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
 
   #researchCost() {
     const { pricing, researchModel, maxSearchCalls } = this.#options;
-    return openaiTextCost(pricing, researchModel, {
+    return openaiReservationCost(pricing, researchModel, {
       inputTokens: promptTokens + maxSearchCalls * searchContentTokensPerCall,
       outputTokens: researchOutputTokens,
       searchCalls: maxSearchCalls,
@@ -161,7 +161,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
   #writeCost(sentenceCount: number, repair: boolean) {
     const { pricing, lessonModel } = this.#options;
     const output = lessonOutputTokens(sentenceCount);
-    return openaiTextCost(pricing, lessonModel, {
+    return openaiReservationCost(pricing, lessonModel, {
       inputTokens: promptTokens + researchOutputTokens + (repair ? output : 0),
       outputTokens: output,
       searchCalls: 0,
@@ -170,7 +170,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
 
   #checkCost(candidates: number) {
     const tokens = senseCheckTokens(candidates);
-    return openaiTextCost(this.#options.pricing, this.#options.semanticModel ?? this.#options.lessonModel, { inputTokens: tokens.input, outputTokens: tokens.output, searchCalls: 0 });
+    return openaiReservationCost(this.#options.pricing, this.#options.semanticModel ?? this.#options.lessonModel, { inputTokens: tokens.input, outputTokens: tokens.output, searchCalls: 0 });
   }
 
   estimate(settings: LessonSettings) {

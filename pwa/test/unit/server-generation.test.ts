@@ -65,6 +65,16 @@ describe("Responses API parsing", () => {
     expect(() => parseResponse({ status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: "no" }] }] } as never, "m")).toThrow(/declined/);
     expect(() => parseResponse({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [] } as never, "m")).toThrow(/max_output_tokens/);
   });
+  test("cached input and reasoning are reported without counting reasoning twice", () => {
+    const body = responseBody("ok");
+    body.usage = { ...body.usage, input_tokens_details: { cached_tokens: 300, cache_write_tokens_details: { ttl_30m_tokens: 100, ttl_12h_tokens: 50 } }, output_tokens_details: { reasoning_tokens: 200 } } as never;
+    expect(parseResponse(body as never, "m").usage).toMatchObject({ inputTokens: 1000, cachedInputTokens: 300, cacheWrite30mTokens: 100, cacheWrite12hTokens: 50, outputTokens: 500, reasoningTokens: 200 });
+  });
+  test("a completed answer without usage is not reported as free", () => {
+    const body = responseBody("ok");
+    expect(() => parseResponse({ ...body, usage: undefined } as never, "m")).toThrow(/no usable token usage/);
+    expect(() => parseResponse({ ...body, output: [] } as never, "m")).toThrow(/no answer text/);
+  });
 });
 
 describe("source grounding", () => {
@@ -93,7 +103,7 @@ describe("OpenAI lesson generation with a fake provider", () => {
     expect(outcome.lesson.sources.map(source => source.url)).toEqual([url]);
     expect(outcome.lesson.provenance).toMatchObject({ generator: "openai", researchModel: "gpt-6.1-terra", lessonModel: "gpt-test", repaired: false });
     const [first, second] = calls.map(call => call.body as Record<string, unknown>);
-    expect(first).toMatchObject({ model: "gpt-6.1-terra", store: false, tools: [{ type: "web_search" }], include: ["web_search_call.action.sources"], max_tool_calls: 4 });
+    expect(first).toMatchObject({ model: "gpt-6.1-terra", store: false, tools: [{ type: "web_search" }], tool_choice: "required", include: ["web_search_call.action.sources"], max_tool_calls: 4 });
     expect(second).toMatchObject({ model: "gpt-6.2-sol", store: false, text: { format: { type: "json_schema", strict: true } } });
     expect(second).not.toHaveProperty("tools");
     expect(String(calls[0].init.headers && (calls[0].init.headers as Record<string, string>).authorization)).toBe("Bearer sk-test-not-real");
@@ -173,6 +183,10 @@ describe("OpenAI lesson generation with a fake provider", () => {
   test("provider errors are reported with the right charge certainty", async () => {
     const auth = await generator(fakeFetch([() => json({ error: { code: "invalid_api_key" } }, 401)]).fetch).generate(input());
     expect(auth).toMatchObject({ ok: false, code: "PROVIDER_AUTH", costUsd: 0 });
+    const model = await generator(fakeFetch([() => json({ error: { code: "model_not_found" } }, 400)]).fetch).generate(input());
+    expect(model).toMatchObject({ ok: false, code: "PROVIDER_REJECTED", costUsd: 0 });
+    const limited = await generator(fakeFetch([() => json({ error: { code: "rate_limit_exceeded" } }, 429)]).fetch).generate(input());
+    expect(limited).toMatchObject({ ok: false, code: "PROVIDER_RATE_LIMIT", costUsd: 0 });
     const outage = await generator(fakeFetch([() => json({}, 503)]).fetch).generate(input());
     expect(outage).toMatchObject({ ok: false, code: "PROVIDER_UNAVAILABLE" });
     expect(outage.ok === false && outage.costUsd).toBeGreaterThan(0);

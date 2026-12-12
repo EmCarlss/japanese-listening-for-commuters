@@ -118,6 +118,7 @@ export type Lexeme = {
  * may mean difficulty, curiosity or checking. Review outcomes are retrieval evidence and weigh more.
  */
 export type EvidenceKind =
+  | "listen-word-help" // one tap opens written form and Japanese definition during listening
   | "slow-word" // heard the word slowly and continuously
   | "spell" // heard it mora by mora
   | "reveal-written" // showed its written form while listening

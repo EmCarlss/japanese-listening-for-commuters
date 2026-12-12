@@ -15,3 +15,11 @@ export async function createAndOpenLesson(page: Page, tile = "This week") {
   await page.getByRole("button", { name: "Open lesson" }).click();
   await expect(page.locator(".japanese")).toBeVisible();
 }
+
+/** Change the persisted playback unit through the same Settings control the learner uses. */
+export async function setPlaybackMode(page: Page, mode: "phrase" | "sentence") {
+  await page.goto("/settings");
+  await page.getByRole("group", { name: "Phrase or sentence" }).getByRole("button", { name: mode === "sentence" ? "Sentence" : "Phrase", exact: true }).click();
+  await page.goBack();
+  await expect(page.locator(".player")).toBeVisible();
+}

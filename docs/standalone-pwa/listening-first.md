@@ -1,5 +1,8 @@
 # Listening-first learning: phase report
 
+This report describes the original listening-first implementation. The subsequent lesson-control and word-assistance
+changes are documented in [the production AI and UI update](production-ai-and-ui.md).
+
 The standalone app's development phase of 2026-12-12, which turned the lesson player into a listening-first learning
 method. Written for the product owner and future agents. Implementation details are in
 [the architecture](architecture.md) (decisions 13–17); word articulation has [its own note](articulation.md); the

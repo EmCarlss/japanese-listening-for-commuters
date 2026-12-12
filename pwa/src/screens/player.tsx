@@ -1,7 +1,5 @@
 import {
-  BookOpen,
   ChevronLeft,
-  Ear,
   Ellipsis,
   EyeOff,
   Image as ImageIcon,
@@ -21,13 +19,14 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { languageName } from "../../shared/languages.ts";
+import { kanaDefinition } from "../../shared/lesson/annotated.ts";
 import { adjacentStep, type Lesson, locate, stepCount, type Word } from "../../shared/lesson/model.ts";
 import type { PlaybackState } from "../audio/controller.ts";
 import { useActiveBeats, usePlayback, useSpokenIndex } from "../audio/hooks.ts";
 import { useApp, useVoice } from "../app/context.tsx";
 import { get, put } from "../app/db.ts";
 import { format, type Labels, useLabels } from "../app/i18n.ts";
-import { getPrefs, type Prefs, setPrefs, usePrefs } from "../app/prefs.ts";
+import { getPrefs, restoreLegacyListeningMode, type Prefs, setPrefs, usePrefs } from "../app/prefs.ts";
 import { goBack, navigate } from "../app/router.ts";
 import { useReviewCount } from "./review.tsx";
 import { loadPlan, preparePlan, sentenceRequest, useSentenceImage, withheld } from "../app/visuals.ts";
@@ -63,6 +62,7 @@ export function PlayerScreen({ id }: { id: string }) {
     let active = true;
     void Promise.all([get("lessons", id), get("kv", `position:${id}`)]).then(([stored, position]) => {
       if (!active) return;
+      restoreLegacyListeningMode((position as { mode?: unknown } | undefined)?.mode);
       setSaved(position as { step?: number; mode?: string } | undefined);
       setLesson(stored ?? null);
     });
@@ -93,7 +93,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   const prefs = usePrefs();
   const { controller, library, online, catalog } = useApp();
   const { voice, model, mock } = useVoice();
-  const [session, dispatchRaw] = useReducer((state: SessionState, action: SessionAction) => reduceSession(lesson, state, action), undefined, () => initialSession(lesson, saved));
+  const [session, dispatchRaw] = useReducer((state: SessionState, action: SessionAction) => reduceSession(lesson, state, action), undefined, () => initialSession(lesson, { ...saved, mode: getPrefs().listeningMode }));
   const playback = usePlayback();
   const spokenIndex = useSpokenIndex(playback);
   const activeBeats = useActiveBeats(playback);
@@ -135,6 +135,10 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     sessionRef.current = reduceSession(lesson, sessionRef.current, action);
     dispatchRaw(action);
   }, [lesson]);
+
+  useEffect(() => {
+    if (sessionRef.current.mode !== prefs.listeningMode) dispatch({ type: "mode", mode: prefs.listeningMode });
+  }, [prefs.listeningMode, dispatch]);
 
   const { step, mode } = session;
   const { sentenceIndex, phraseIndex, sentence } = locate(lesson, step);
@@ -263,7 +267,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
    * Plays one word without revealing it. slow-word: slowly and continuously, from the very slow sentence recording
    * when timing allows. spell: mora by mora, a pause, then the whole word.
    */
-  const playWord = useCallback((word: Word, purpose: "slow-word" | "spell", tapAt = performance.now()) => {
+  const playWord = useCallback((word: Word, purpose: "slow-word" | "spell", tapAt = performance.now(), recordEvidence = true) => {
     if (!voice) return;
     const current = sessionRef.current;
     const located = locate(lesson, current.step);
@@ -279,7 +283,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     const unit = `${current.mode}:${current.mode === "sentence" ? located.sentenceIndex : current.step}`;
     if ((state.status === "playing" || state.status === "loading") && state.plan.kind === "japanese") setResume({ unit, wordId: word.id });
     void controller.articulate(outcome.plan, tapAt);
-    void observeWord(lesson, located.sentence, word, purpose, unitStage(lesson, current));
+    if (recordEvidence) void observeWord(lesson, located.sentence, word, purpose, unitStage(lesson, current));
   }, [lesson, voice, model, controller, labels.articulationUnsupported, labels.spellUnavailable]);
 
   const toggleMain = useCallback((tapAt: number) => {
@@ -301,15 +305,17 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   }, [act, controller, lesson, resume, voice, model]);
 
   /**
-   * A tap on a word. While listening it selects the word and plays it slowly, revealing nothing; its card then offers
-   * spelling and, only on request, the word itself. While reading, a visible word's help advances one step.
+   * A listening tap reveals exactly this word and its established Japanese definition, then plays it slowly.
    */
   const onWord = useCallback((word: Word, visible: boolean) => {
     const current = sessionRef.current;
     const located = locate(lesson, current.step);
     if (!visible) {
-      dispatch({ type: "target", wordId: word.id });
-      playWord(word, "slow-word");
+      const hasDefinition = !!((word.definition && kanaDefinition(word.definition)) ||
+        (word.definitionKana && kanaDefinition([[word.definitionKana]])));
+      dispatch({ type: "select-hidden", wordId: word.id, hasDefinition });
+      void observeWord(lesson, located.sentence, word, "listen-word-help", "listen");
+      playWord(word, "slow-word", performance.now(), false);
       return;
     }
     const before = current.assist[word.id];
@@ -329,7 +335,6 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     const sentence = locate(lesson, current.step).sentence;
     const kind = aid === "written" ? "reveal-written" : aid === "meaning" ? "translation" : aid;
     if (aid === "definition" && !word.definition) return;
-    if (aid === "reading" && !current.peek?.written) void observeWord(lesson, sentence, word, "reveal-written", "listen");
     void observeWord(lesson, sentence, word, kind, "listen");
   }, [lesson, dispatch]);
 
@@ -341,6 +346,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   }, [lesson, dispatch]);
 
   const setStage = useCallback((next: Stage) => dispatch({ type: "stage", stage: next }), [dispatch]);
+  const chooseCycleStage = useCallback((next: "first" | "read" | "again") => dispatch({ type: "stage", stage: next === "read" ? "read" : "listen", resetListen: next === "first" }), [dispatch]);
 
   // Hardware and lock-screen controls, where the platform provides them.
   useEffect(() => {
@@ -391,7 +397,12 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
         b: () => target && playWord(target, "spell"),
         h: () => {
           if (unitStage(lesson, current) !== "listen" || !target) return;
-          peek(target, "written");
+          if (current.peek?.wordId === target.id && current.peek.written) dispatch({ type: "conceal" });
+          else {
+            dispatch({ type: "select-hidden", wordId: target.id, hasDefinition: !!((target.definition && kanaDefinition(target.definition)) ||
+              (target.definitionKana && kanaDefinition([[target.definitionKana]]))) });
+            void observeWord(lesson, locate(lesson, current.step).sentence, target, "listen-word-help", "listen");
+          }
         },
         t: () => {
           if (unitStage(lesson, current) !== "read") return;
@@ -446,18 +457,20 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
         <button type="button" className="icon-button" aria-label={labels.display} onClick={() => setSheetOpen(true)}><SlidersHorizontal aria-hidden /></button>
       </header>
 
-      <div className="progress" aria-hidden="true">
-        {lesson.sentences.map((item, index) => {
-          const fill = index < sentenceIndex ? 1 : index > sentenceIndex ? 0 : mode === "sentence" ? 1 : (phraseIndex + 1) / item.phrases.length;
-          return <span key={item.id}><i style={{ width: `${fill * 100}%` }} /></span>;
-        })}
+      <div className="progress-wrap">
+        <div className="progress" aria-hidden="true">
+          {lesson.sentences.map((item, index) => {
+            const fill = index < sentenceIndex ? 1 : index > sentenceIndex ? 0 : mode === "sentence" ? 1 : (phraseIndex + 1) / item.phrases.length;
+            return <span key={item.id}><i style={{ width: `${fill * 100}%` }} /></span>;
+          })}
+        </div>
+        <StageCycle step={cycle} labels={labels} canNext={!atEnd && !!voice} onStage={chooseCycleStage} onNext={() => act("next")} />
       </div>
 
       <main className="stage-area">
         <div className="stage-center" ref={stageRef} onClick={event => {
           if (event.target === event.currentTarget) dispatch({ type: "clearSelection" });
         }}>
-          <StageCycle step={cycle} labels={labels} />
           {imageWanted && image && "asset" in image && (
             <figure className="sentence-image" data-disclosure={image.asset.disclosure}>
               <img src={image.url} alt={image.asset.alt} width={image.asset.width} height={image.asset.height} />
@@ -561,6 +574,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
               labels={labels}
               languageName={support}
               onAid={aid => peek(selected.word, aid)}
+              onAnalyze={kanjiIn(selected.word.text).length > 0 ? () => setKanjiWord(selected.word) : undefined}
               onClose={() => dispatch({ type: "clearSelection" })}
             />
           )
@@ -568,25 +582,6 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
       </aside>
 
       <footer className="controls">
-        <div className="mode-row">
-          <Segmented
-            label={labels.stageLabel}
-            className="stage-switch"
-            value={stage}
-            onChange={setStage}
-            options={[
-              { value: "listen", label: labels.listen, icon: <Ear aria-hidden /> },
-              { value: "read", label: labels.read, icon: <BookOpen aria-hidden /> },
-            ]}
-          />
-          <Segmented
-            label={labels.unitLabel}
-            className="unit-switch"
-            value={mode}
-            onChange={value => dispatch({ type: "mode", mode: value })}
-            options={[{ value: "phrase", label: labels.phraseMode }, { value: "sentence", label: labels.sentenceMode }]}
-          />
-        </div>
         <div className="transport">
           <TransportButton label={labels.previous} icon={<SkipBack aria-hidden />} disabled={previousStep === undefined || !voice} onPress={() => act("previous")} />
           <TransportButton label={labels.verySlow} icon={<Snail aria-hidden />} disabled={!voice} onPress={tapAt => act("very-slow", tapAt)} />

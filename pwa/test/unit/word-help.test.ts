@@ -80,6 +80,14 @@ describe("investigating one word while listening", () => {
   const start = run(initialSession(value), { type: "mode", mode: "sentence" });
   const [first, second] = words;
 
+  test("one tap reveals the selected word and Japanese definition; selecting another or closing conceals it", () => {
+    const selected = run(start, { type: "select-hidden", wordId: first.id, hasDefinition: true });
+    expect(selected.peek).toMatchObject({ wordId: first.id, written: true, definition: true, reading: false, meaning: false });
+    const other = run(selected, { type: "select-hidden", wordId: second.id, hasDefinition: true });
+    expect(other.peek?.wordId).toBe(second.id);
+    expect(run(other, { type: "clearSelection" }).peek).toBeUndefined();
+  });
+
   test("selecting a word reveals nothing; each aid is a separate request", () => {
     const selected = run(start, { type: "target", wordId: first.id });
     expect(selected.selectedWordId).toBe(first.id);

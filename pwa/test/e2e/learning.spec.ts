@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createAndOpenLesson, signIn } from "./helpers.ts";
+import { createAndOpenLesson, setPlaybackMode, signIn } from "./helpers.ts";
 
 // The listening-first learning cycle in a real browser, against the real server with mock providers: obscured text,
 // word articulation, progressive Japanese-first assistance, the difficult-word collection, layout stability, shared
@@ -16,8 +16,8 @@ test.beforeEach(async ({ page }) => {
 const cjk = /[぀-ヿ一-鿿]/u;
 const words = (page: Page) => page.locator(".japanese .word");
 const word = (page: Page, text: string) => page.locator(".japanese .word", { hasText: text }).first();
-const stageButton = (page: Page, name: "Listen" | "Read") => page.locator(".mode-row").getByRole("button", { name, exact: true });
-const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).dispatchEvent("pointerdown", { button: 0 });
+const stageButton = (page: Page, name: "Listen" | "Read") => page.locator(".stage-cycle").getByRole("button", { name, exact: true });
+const press = (page: Page, name: string) => page.locator(".transport").getByRole("button", { name, exact: true }).dispatchEvent("pointerdown", { button: 0 });
 const glyphColors = (page: Page) => page.locator(".japanese .word .glyphs").evaluateAll(elements => elements.map(element => getComputedStyle(element).color));
 /**
  * Every word's box relative to the sentence, and the sentence's own size: layout, independent of scrolling. (The
@@ -37,7 +37,7 @@ const boxes = (page: Page) => page.locator(".japanese").evaluate(paragraph => {
 });
 
 async function sentenceMode(page: Page) {
-  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
+  await setPlaybackMode(page, "sentence");
 }
 
 test("a new sentence starts in listening, with its words in place but unreadable and unexposed", async ({ page }) => {
@@ -70,36 +70,40 @@ test("highlighting follows the audio and keeps the spoken word obscured", async 
   expect(await page.locator(".stage-area").ariaSnapshot()).not.toMatch(cjk);
 });
 
-test("tapping an obscured word selects it and plays it slowly, revealing nothing", async ({ page }) => {
+test("tapping an obscured word reveals only it and its kana definition while playing it slowly", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
   await words(page).nth(7).click();
-  await expect(page.locator('.japanese .word[data-articulating="true"]')).toHaveAttribute("aria-label", "Word 8 of 14");
+  await expect(words(page).nth(7)).toHaveAttribute("data-articulating", "true");
   await expect(page.locator(".beats span")).toHaveCount(7);
-  // The word's card offers help but shows no Japanese until asked.
+  // The selected word and its Japanese explanation appear on the first tap.
   await expect(page.locator(".listen-panel")).toBeVisible();
-  expect(await page.locator(".listen-panel").innerText()).not.toMatch(cjk);
+  await expect(page.locator('.japanese .word[data-peek="true"]')).toHaveCount(1);
+  const definition = await page.locator(".listen-panel .word-panel-definition").innerText();
+  expect(definition).toMatch(/[ぁ-ゖァ-ヴ]/u);
+  expect(definition).not.toMatch(/[一-鿿A-Za-z]/u);
+  await expect(page.locator(".listen-panel .word-panel-meaning-line")).toHaveCount(0);
   await expect(page.locator(".annotation")).toHaveCount(0);
   await expect(page.locator(".translation")).toHaveCount(0);
   await expect(page.locator(".player")).toHaveAttribute("data-stage", "listen");
-  expect(new Set(await glyphColors(page))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
+  expect((await glyphColors(page)).filter(color => color !== "rgba(0, 0, 0, 0)")).toHaveLength(1);
   // The word controls name their target and act on it.
   await expect(page.locator(".word-tools-target")).toHaveText("Word 8/14");
   await expect(page.locator(".word-tools-target")).toHaveAttribute("data-selected", "true");
   await page.waitForTimeout(3000);
   await press(page, "Spell word 8 of 14, mora by mora");
-  await expect(page.locator('.japanese .word[data-articulating="true"]')).toHaveAttribute("aria-label", "Word 8 of 14");
+  await expect(words(page).nth(7)).toHaveAttribute("data-articulating", "true");
   await expect(page.locator(".word-tools .transport-button").nth(1)).toHaveAttribute("data-active", "true");
 });
 
-test("one word can be investigated while listening: only it becomes readable, each aid on request", async ({ page }) => {
+test("one word can be investigated while listening: first tap reveals Japanese help, translation stays optional", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
   await sentenceMode(page);
   const before = await boxes(page);
   await words(page).nth(3).click();
   const panel = page.locator(".listen-panel");
-  await panel.getByRole("button", { name: "Show word" }).click();
+  await expect(panel.getByRole("button", { name: "Show word" })).toHaveCount(0);
   // Exactly one word is readable: the selected one, in place; every other glyph stays transparent.
   await expect(page.locator('.japanese .word[data-visible="true"]')).toHaveCount(1);
   const shown = page.locator('.japanese .word[data-peek="true"]');
@@ -109,25 +113,24 @@ test("one word can be investigated while listening: only it becomes readable, ea
   expect(colors.filter(color => color !== "rgba(0, 0, 0, 0)")).toHaveLength(1);
   await expect(page.locator('.punct[data-visible="true"]')).toHaveCount(0);
   await expect(page.locator(".annotation")).toHaveCount(0);
-  // Its reading above it, its definition and its meaning are separate requests.
+  // Furigana and support-language meaning remain separate requests.
   await panel.getByRole("button", { name: "Reading", exact: true }).click();
   await expect(shown.locator(".annotation")).toHaveCount(1);
   await expect(page.locator(".annotation")).toHaveCount(1);
-  await panel.getByRole("button", { name: "Definition", exact: true }).click();
   await expect(panel.locator(".word-panel-definition")).toBeVisible();
   await panel.getByRole("button", { name: "English", exact: true }).click();
   await expect(panel.locator(".word-panel-meaning-line")).toBeVisible();
   await expect(page.locator(".player")).toHaveAttribute("data-stage", "listen");
   // Nothing moved.
   expect(await boxes(page)).toEqual(before);
-  // Hiding conceals it again; selecting another word conceals it too.
-  await panel.getByRole("button", { name: "Hide word" }).click();
-  await expect(page.locator('.japanese .word[data-visible="true"]')).toHaveCount(0);
-  await panel.getByRole("button", { name: "Show word" }).click();
+  // Selecting another word conceals the first; Close restores full concealment.
   await words(page).nth(5).click();
-  await expect(page.locator('.japanese .word[data-visible="true"]')).toHaveCount(0);
+  await expect(page.locator('.japanese .word[data-visible="true"]')).toHaveCount(1);
+  await expect(words(page).nth(3)).not.toHaveAttribute("data-peek", "true");
+  await expect(words(page).nth(5)).toHaveAttribute("data-peek", "true");
   await page.locator(".listen-panel").getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".listen-panel")).toHaveCount(0);
+  await expect(page.locator('.japanese .word[data-visible="true"]')).toHaveCount(0);
 });
 
 test("a phrase generated on its own is requested as a phrase, and its trailing punctuation is not sent to the voice", async ({ page }) => {
@@ -196,7 +199,7 @@ test("revealed readings and switching between listening and reading never move a
   await word(page, "政策金利").click();
   await expect(page.locator(".word-panel-meaning")).toBeVisible();
   expect(await boxes(page)).toEqual(listening);
-  await stageButton(page, "Listen").click();
+  await page.locator(".stage-cycle").getByRole("button", { name: "Listen again", exact: true }).click();
   expect(await boxes(page)).toEqual(listening);
   await expect(page.locator(".stage-cycle [aria-current=step]")).toHaveText("Listen again");
 });
@@ -295,7 +298,8 @@ test("desktop keyboard: L switches listening and reading, W plays the target wor
   await expect(page.locator(".word-tools .transport-button").nth(1)).toHaveAttribute("data-active", "true");
   await words(page).nth(2).click();
   await page.locator("body").click({ position: { x: 5, y: 400 } }).catch(() => undefined);
-  await words(page).nth(2).click();
+  await page.keyboard.press("h");
+  await expect(page.locator('.japanese .word[data-peek="true"]')).toHaveCount(0);
   await page.keyboard.press("h");
   await expect(page.locator('.japanese .word[data-peek="true"]')).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -328,14 +332,14 @@ test("rapid taps on words and controls never play two sounds at once, and the la
     let last: string | null | undefined;
     for (let index = 0; index < 120 && !last; index++) {
       await wait(10);
-      last = document.querySelector('.japanese .word[data-articulating="true"]')?.getAttribute("aria-label");
+      last = document.querySelector('.japanese .word[data-peek="true"]')?.textContent;
     }
     await wait(600);
     running = false;
     return { max, last };
   });
   expect(result.max).toBeLessThanOrEqual(1);
-  expect(result.last).toBe("Word 4 of 14");
+  expect(result.last).toBe(await words(page).nth(3).textContent());
 });
 
 test("a lesson from before schema 2 still plays, shows furigana and its meaning, and never invents a definition", async ({ page }) => {
@@ -357,7 +361,7 @@ test("a lesson from before schema 2 still plays, shows furigana and its meaning,
     legacy.id = "legacy-lesson-v1";
     legacy.title = "Legacy lesson";
     for (const sentence of legacy.sentences) for (const phrase of sentence.phrases) for (const token of phrase.tokens) {
-      for (const key of ["lemma", "lemmaReading", "pronunciation", "definition", "pos"]) delete token[key];
+      for (const key of ["lemma", "lemmaReading", "pronunciation", "definition", "definitionKana", "pos"]) delete token[key];
     }
     await new Promise<void>(resolve => {
       const transaction = db.transaction("lessons", "readwrite");

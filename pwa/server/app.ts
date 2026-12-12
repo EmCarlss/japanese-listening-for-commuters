@@ -62,6 +62,13 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
   const clock = dependencies.clock ?? Date.now;
   const db = dependencies.database ?? openDatabase(path.join(config.dataDir, "app.sqlite"));
   const pricing = new Pricing(config.pricingOverrides);
+  if (config.openai) {
+    // Unknown model prices must fail at startup, before a lesson request can create an unpriced paid job.
+    for (const model of new Set([config.openai.researchModel, config.openai.lessonModel, config.openai.semanticModel])) {
+      pricing.require(`openai:${model}:input`);
+      pricing.require(`openai:${model}:output`);
+    }
+  }
   const ledger = new UsageLedger(db, config.limits, clock);
   ledger.abandonStale();
   deleteExpiredSessions(db, clock());

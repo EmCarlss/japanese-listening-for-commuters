@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { type ArticulationSettings, defaultArticulation, migrateArticulation } from "../../shared/audio/articulation.ts";
 import type { SpeechSpeed, VoiceRef } from "../../shared/audio/speech.ts";
-import type { ContentSource, LearnerLevel, ReadingGuide, Register } from "../../shared/lesson/model.ts";
+import type { ContentSource, LearnerLevel, ListeningMode, ReadingGuide, Register } from "../../shared/lesson/model.ts";
 import { defaultLearnerLevel, sentenceCounts } from "../../shared/lesson/settings.ts";
 
 // Device preferences, stored in localStorage so the theme and typeface apply before the first paint. They stay on
@@ -31,6 +31,8 @@ export type Prefs = {
   readonly autoplay: boolean;
   /** auto: cut phrases from the sentence recording when timing exists. separate: always generate phrases. */
   readonly phraseAudio: "auto" | "separate";
+  /** The unit used by lesson navigation and playback. */
+  readonly listeningMode: ListeningMode;
   readonly prefetchSentences: number;
   readonly voice: VoiceRef | null;
   readonly translationVoice: VoiceRef | null;
@@ -56,6 +58,7 @@ export const defaultPrefs: Prefs = {
   engine: "webaudio",
   autoplay: true,
   phraseAudio: "auto",
+  listeningMode: "phrase",
   prefetchSentences: 1,
   voice: null,
   translationVoice: null,
@@ -71,6 +74,16 @@ export const slowingRates: Record<SpeechSpeed, number> = { natural: 1, slow: 0.8
 const key = "jlc:prefs";
 const listeners = new Set<() => void>();
 let current: Prefs = load();
+let legacyModePending = (() => {
+  try { return !Object.hasOwn(JSON.parse(localStorage.getItem(key) ?? "{}"), "listeningMode"); }
+  catch { return true; }
+})();
+
+/** Carry an existing lesson's mode into the new global preference once, before the learner changes it in Settings. */
+export function restoreLegacyListeningMode(mode: unknown) {
+  if (!legacyModePending || (mode !== "phrase" && mode !== "sentence")) return;
+  setPrefs({ listeningMode: mode });
+}
 
 /**
  * Preferences saved by earlier versions, brought to the current shape. The reading aid (none, furigana, romaji)
@@ -99,6 +112,7 @@ export function getPrefs() {
 }
 
 export function setPrefs(update: Partial<Prefs>) {
+  if (update.listeningMode) legacyModePending = false;
   current = { ...current, ...update };
   try {
     localStorage.setItem(key, JSON.stringify(current));

@@ -14,11 +14,9 @@ import { adjacentStep, clampStep, type Lesson, type ListeningMode, locate } from
 //   and a simple Japanese definition (level 1), then the meaning in the support language (level 2). Tapping the
 //   selected word at level 2 closes it. A word remembers the level it reached for as long as the learner stays in
 //   the sentence, and each word progresses independently.
-// - In listening, the learner can investigate one word without leaving listening or revealing the sentence: the
-//   selected word can be heard slowly or spelled (audio, nothing shown), and then, only if asked, its written form,
-//   its reading above it, its simple Japanese definition and its meaning in the support language. These are separate
-//   requests, not a sequence to step through. Only the selected word ever becomes readable: selecting another word,
-//   closing the selection, changing the stage or moving on conceals it again.
+// - In listening, one tap reveals only the selected word in place and its established Japanese definition while
+//   playing it slowly. Reading above the word and support-language meaning require deliberate requests. Selecting
+//   another word, closing the selection, changing the stage or moving on conceals it again.
 // No action here plays audio: playback is a separate, explicit step taken by the controls.
 
 export type Stage = "listen" | "read";
@@ -56,10 +54,12 @@ export type SessionAction =
   | { readonly type: "move"; readonly direction: 1 | -1 }
   | { readonly type: "goto"; readonly step: number }
   | { readonly type: "mode"; readonly mode: ListeningMode }
-  | { readonly type: "stage"; readonly stage: Stage }
+  | { readonly type: "stage"; readonly stage: Stage; readonly resetListen?: boolean }
   | { readonly type: "translation" }
   /** Selects a word as the articulation target without changing its assistance. */
   | { readonly type: "target"; readonly wordId: string | undefined }
+  /** One listening tap selects the word and reveals its written form and established Japanese definition. */
+  | { readonly type: "select-hidden"; readonly wordId: string; readonly hasDefinition: boolean }
   /** A deliberate tap on a visible word in reading: advances its assistance. */
   | { readonly type: "assist"; readonly wordId: string }
   /** The explicit request for the support-language meaning of the selected word, from the explanation panel. */
@@ -147,6 +147,7 @@ export function reduceSession(lesson: Lesson, state: SessionState, action: Sessi
       const phrases = { ...state.phrases };
       for (const id of ids) {
         if (action.stage === "read") phrases[id] = "read";
+        else if (action.resetListen) delete phrases[id];
         else if (phrases[id] === "read") phrases[id] = "again";
       }
       // The written translation belongs to reading; it is hidden again for listening.
@@ -156,6 +157,9 @@ export function reduceSession(lesson: Lesson, state: SessionState, action: Sessi
       return { ...state, translationShown: !state.translationShown };
     case "target":
       return state.selectedWordId === action.wordId ? state : { ...state, selectedWordId: action.wordId, peek: undefined };
+    case "select-hidden":
+      if (unitStage(lesson, state) !== "listen") return state;
+      return { ...state, selectedWordId: action.wordId, peek: { wordId: action.wordId, written: true, reading: false, definition: action.hasDefinition, meaning: false } };
     case "assist": {
       const level = state.assist[action.wordId];
       if (state.selectedWordId !== action.wordId) {

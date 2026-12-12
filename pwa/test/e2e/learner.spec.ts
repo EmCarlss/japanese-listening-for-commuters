@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { createAndOpenLesson, signIn } from "./helpers.ts";
+import { createAndOpenLesson, setPlaybackMode, signIn } from "./helpers.ts";
 
 // The learner model in a real browser: the IndexedDB upgrade from the version 1 collection, evidence recorded by
 // kind and stage, the filtered word list, kanji analysis with its attribution, the meaning comparison (mock) and
@@ -78,7 +78,7 @@ test("the version 1 difficult-word collection is migrated into lexemes, inventin
 test("evidence is recorded by kind and stage, and the word list says what kind of difficulty it suggests", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
-  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
+  await setPlaybackMode(page, "sentence");
   // Listening: the learner investigates word 4 and reveals its meaning, without reading the sentence.
   await words(page).nth(3).click();
   await page.locator(".listen-panel").getByRole("button", { name: "English", exact: true }).click();
@@ -94,7 +94,8 @@ test("evidence is recorded by kind and stage, and the word list says what kind o
   await expect.poll(async () => (await store(page, "evidence"))?.filter(item => item.subject === "unit" && item.kind === "replay").length).toBeGreaterThan(0);
   const evidence = await store(page, "evidence") ?? [];
   const wordEvents = evidence.filter(item => item.subject === "sense");
-  expect(wordEvents.map(item => [item.kind, item.stage])).toEqual(expect.arrayContaining([["slow-word", "listen"], ["translation", "listen"]]));
+  expect(wordEvents.map(item => [item.kind, item.stage])).toEqual(expect.arrayContaining([["listen-word-help", "listen"], ["translation", "listen"]]));
+  expect(wordEvents.some(item => item.kind === "slow-word" || item.kind === "reveal-written" || item.kind === "definition")).toBe(false);
   expect(evidence.filter(item => item.subject === "unit").every(item => !("lexemeId" in item))).toBe(true);
 
   await page.goto("/words");
@@ -115,8 +116,8 @@ test("evidence is recorded by kind and stage, and the word list says what kind o
 test("kanji analysis shows licensed data for the word's kanji, its contextual reading and the attribution", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
-  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
-  await page.locator(".mode-row").getByRole("button", { name: "Read", exact: true }).click();
+  await setPlaybackMode(page, "sentence");
+  await page.locator(".stage-cycle").getByRole("button", { name: "Read", exact: true }).click();
   await word(page, "政策金利").click();
   await page.getByRole("button", { name: "Analyze kanji" }).click();
   const sheet = page.getByRole("dialog");
@@ -171,8 +172,8 @@ test("meanings not yet compared can be compared on request; the mock says it is 
 test("the export contains the lexemes and the evidence, in the documented format", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
-  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
-  await page.locator(".mode-row").getByRole("button", { name: "Read", exact: true }).click();
+  await setPlaybackMode(page, "sentence");
+  await page.locator(".stage-cycle").getByRole("button", { name: "Read", exact: true }).click();
   await word(page, "方針").click();
   await word(page, "方針").click();
   await expect(page.locator(".word-panel-meaning")).toBeVisible();

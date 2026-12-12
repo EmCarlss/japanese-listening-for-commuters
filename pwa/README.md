@@ -6,8 +6,8 @@ An installable, mobile-first Progressive Web App for Japanese listening practice
 runs as its own small service: a React client and a Node server that holds the AI credentials, the sign-in and the
 cost controls. The Skybridge plugin at the repository root is separate and unchanged.
 
-Status: **phase 3 (adaptive learning) implemented on 2026-12-12 and verified with mock providers only; see
-[the phase 3 report](../docs/standalone-pwa/adaptive-learning.md). Listening-first learning phase before it.** The app is
+Status: **production integration and lesson UI update implemented on 2026-12-12 and verified with mock providers only; see
+[the integration report](../docs/standalone-pwa/production-ai-and-ui.md) and [the phase 3 report](../docs/standalone-pwa/adaptive-learning.md).** The app is
 deployed on Railway by the product owner; in this phase no real language or speech provider was called, because no
 paid test budget was authorized. Word articulation techniques and the Japanese explanations need human evaluation,
 ideally by a native speaker, before they are considered settled. See [the architecture](../docs/standalone-pwa/architecture.md),
@@ -18,15 +18,15 @@ ideally by a native speaker, before they are considered settled. See [the archit
 
 ## What is here
 
-- **Listening-first lessons.** Listen → Read and understand → Listen again → Next. New sentences start obscured as
+- **Listening-first lessons.** The touch-friendly progress indicator is the stage navigation: Listen → Read and understand → Listen again → Next. New sentences start obscured as
   word shapes with the spoken word highlighted; *Read* reveals them without moving a word. Phrase and sentence modes
-  share one position and one stable layout; play, replay, very slow, whole sentence, natural speed, previous and next.
+  share one position and one stable layout. Their persistent choice is in Settings; play, replay, very slow, whole sentence, natural speed, previous and next remain in the player.
 - **Slow word and Spell.** Tap a hidden word to hear it slowly and continuously (cut from the very slow sentence
   recording when timing allows). *Spell* plays it mora by mora, a pause, then whole, from the lesson's contextual
   pronunciation. Both sit under the name of the word they act on. Techniques are compared in the speech lab; none is
   approved yet.
-- **One word while listening.** The selected word's card reveals, only on request and one at a time, its written form
-  in place, its reading, a simple Japanese definition and its meaning. The rest of the sentence stays hidden.
+- **One word while listening.** A tap reveals only that word in place and its Japanese definition in Kana, and plays it slowly.
+  Furigana, the support-language meaning and Kanji analysis remain optional. The rest of the sentence stays hidden.
 - **Clean speech input.** Punctuation that a voice could read aloud is never sent: the server normalizes the text it
   sends by what is spoken (sentence, phrase or word), keeps lesson text unchanged and preserves timing.
 - **Japanese-first help.** First tap on a word while reading: furigana directly above it and a simple Japanese
@@ -65,7 +65,7 @@ ideally by a native speaker, before they are considered settled. See [the archit
 
 ## Quick start (development)
 
-Requires Node 22.12 or later (Node 24 recommended; Railway uses the `engines` range).
+Requires Node 24.x. `ts-fsrs@6.0.1` declares Node 24 or later; the app's package engine now selects Node 24 for Railway builds.
 
 ```sh
 cd pwa
@@ -119,7 +119,7 @@ documented response shapes.
 | `OPENAI_API_KEY` | for lessons | – | Enables real lesson generation and transcription. |
 | `OPENAI_RESEARCH_MODEL` / `OPENAI_LESSON_MODEL` | – | `gpt-6.1-terra` / `gpt-6.2-sol` | Models for news research and lesson writing. |
 | `OPENAI_RESEARCH_EFFORT` / `OPENAI_LESSON_EFFORT` | – | `low` / `low` | Reasoning effort. |
-| `OPENAI_RESEARCH_FORMAT` | – | `json` | `json` uses Structured Outputs together with web search. If the API rejects that combination, set `text`. |
+| `OPENAI_RESEARCH_FORMAT` | – | `text` | Research uses web search and JSON instructions, validated after the response. `json` tries Structured Outputs in the same request as web search; keep it for a separately verified combination. Lesson writing remains a strict-schema call. |
 | `OPENAI_MAX_SEARCH_CALLS` / `OPENAI_MAX_REPAIRS` | – | 6 / 1 | Bounds on web searches per research call and repair attempts. |
 | `OPENAI_TRANSCRIPTION_MODEL` | – | `gpt-transcribe` | For the lab's text-fidelity measurement. |
 | `ELEVENLABS_API_KEY` | for ElevenLabs | – | Enables ElevenLabs voices. |
@@ -135,13 +135,14 @@ documented response shapes.
 
 Secrets are read only on the server and never logged. Configuration problems are printed by name, never by value.
 
-## Deploying on Railway (manual; nothing is deployed automatically)
+## Deploying on Railway
 
 This app runs as its own Railway service (the product owner reports that the former MCP services have been
-discontinued). Nothing in this repository deploys automatically.
+discontinued). The production service is connected to `standalone-pwa`, and Railway may deploy a push to that branch
+automatically. See [the current deployment handoff](../docs/standalone-pwa/production-ai-and-ui.md) before pushing.
 
 1. In the existing Railway project, add a service from this repository and branch, with **Root Directory** `pwa`.
-2. Set **Build Command** `npm ci && npm run build` and **Start Command** `npm start`. Node comes from `engines`.
+2. Set **Build Command** `npm ci && npm run build` and **Start Command** `npm start`. Node 24 comes from `engines`.
 3. Add a **Volume** to the service, mounted at `/data`, and set `DATA_DIR=/data`.
 4. Generate a domain, then set `PUBLIC_ORIGIN=https://<that domain>` and `NODE_ENV=production`.
 5. Set `OWNER_PASSWORD_HASH` (from `npm run hash-password` on your own machine) and the limits you want.

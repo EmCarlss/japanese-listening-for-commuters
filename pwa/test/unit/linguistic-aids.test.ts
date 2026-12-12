@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { articulationUnits, moraRanges, speechKana } from "../../shared/audio/articulation.ts";
-import { formatAnnotated, parseAnnotated } from "../../shared/lesson/annotated.ts";
+import { formatAnnotated, kanaDefinition, parseAnnotated } from "../../shared/lesson/annotated.ts";
 import { moraCount, morae, moraVowel, toHiragana, toKatakana } from "../../shared/lesson/kana.ts";
 import { checkAids, validateLesson } from "../../server/lesson/validate.ts";
 import { lesson, output, settings } from "./fixtures.ts";
@@ -89,6 +89,12 @@ describe("annotated simple Japanese", () => {
       segments: [["中央", "ちゅうおう"], ["銀行", "ぎんこう"], ["が"], ["決", "き"], ["める"], ["金利", "きんり"], ["。"]],
     });
     if (parsed.ok) expect(formatAnnotated(parsed.segments)).toBe("中央[ちゅうおう]銀行[ぎんこう]が決[き]める金利[きんり]。");
+    if (parsed.ok) expect(kanaDefinition(parsed.segments)).toBe("ちゅうおうぎんこうがきめるきんり。");
+  });
+
+  it("never invents a kana definition when an old lesson lacks a complete reading", () => {
+    expect(kanaDefinition([["影響"]])).toBeUndefined();
+    expect(kanaDefinition([["影響", "えいきょう"], ["をうける。"]])).toBe("えいきょうをうける。");
   });
 
   it("treats digits and kanji together as one run needing a reading", () => {
@@ -116,6 +122,7 @@ describe("learning-aid validation", () => {
     expect(issues).toEqual([]);
     expect(aids.lemma).toBe("政策金利");
     expect(aids.definition?.[0]).toEqual(["中央", "ちゅうおう"]);
+    expect(aids.definitionKana).toBe("ちゅうおうぎんこうがきめるきんり。");
   });
 
   it("refuses a pronunciation whose mora count differs from the reading", () => {

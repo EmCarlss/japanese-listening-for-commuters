@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { parseAnnotated } from "../../shared/lesson/annotated.ts";
+import { kanaDefinition, parseAnnotated } from "../../shared/lesson/annotated.ts";
 import {
   characterRuns,
   hiraganaReading,
@@ -121,7 +121,7 @@ const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 export { needsReading };
 
 type TokenOutput = z.infer<typeof token>;
-type Aids = Pick<Word, "lemma" | "lemmaReading" | "pronunciation" | "definition" | "pos">;
+type Aids = Pick<Word, "lemma" | "lemmaReading" | "pronunciation" | "definition" | "definitionKana" | "pos">;
 
 /**
  * Checks a word's learning aids. Returns the aids that passed and a problem for each that did not. Lemma and lemma
@@ -180,6 +180,9 @@ export function checkAids(token: TokenOutput, reading: string | undefined): { ai
       issues.push({ field: "definition_ja", message: `must be at most ${maxDefinitionCharacters} characters without the readings` });
     } else {
       aids.definition = parsed.segments;
+      const kana = kanaDefinition(parsed.segments);
+      if (kana) aids.definitionKana = kana;
+      else issues.push({ field: "definition_ja", message: "cannot be rendered entirely in kana from its annotated readings" });
     }
   }
   return { aids, issues };

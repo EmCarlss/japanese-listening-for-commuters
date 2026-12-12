@@ -36,6 +36,8 @@ export type Word = {
   readonly pronunciation?: string;
   /** A short, simple Japanese definition of the word in this sentence, with readings for its kanji. */
   readonly definition?: readonly Segment[];
+  /** Kana-only rendering of the established annotated definition; optional in older lessons. */
+  readonly definitionKana?: string;
   readonly pos?: PartOfSpeech;
 };
 

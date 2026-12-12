@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createAndOpenLesson, signIn } from "./helpers.ts";
+import { createAndOpenLesson, setPlaybackMode, signIn } from "./helpers.ts";
 
 // Active recall and personalized material in a real browser with mock providers: the review session (silent recall,
 // self-rating, assistance recorded), postponing, the brief review offered between sentences, and practice material
@@ -33,7 +33,7 @@ async function lexemes(page: Page) {
 
 /** Reveals the meaning of hidden words while listening: a possible difficulty in meaning and in connected speech. */
 async function struggleWith(page: Page, indexes: number[]) {
-  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
+  await setPlaybackMode(page, "sentence");
   for (const index of indexes) {
     await words(page).nth(index).click();
     await page.locator(".listen-panel").getByRole("button", { name: "English", exact: true }).click();

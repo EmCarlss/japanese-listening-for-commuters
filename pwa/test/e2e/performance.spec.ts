@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { createAndOpenLesson, signIn } from "./helpers.ts";
+import { createAndOpenLesson, setPlaybackMode, signIn } from "./helpers.ts";
 
 // Measures responsiveness in the browser engine under test, with the mock voice. Results are written to
 // docs/standalone-pwa/measurements/<project>.json. These are desktop browser engines running headless on the
@@ -64,7 +64,7 @@ test("responsiveness", async ({ page }, info) => {
     }
     const mode: number[] = [];
     for (let index = 0; index < 10; index++) {
-      const target = [...document.querySelectorAll<HTMLButtonElement>(".mode-row .unit-switch button")][index % 2 === 0 ? 1 : 0];
+      const target = [...document.querySelectorAll<HTMLButtonElement>(".stage-cycle button")].find(item => item.textContent?.trim() === (index % 2 === 0 ? "Read" : "Listen")) as HTMLButtonElement;
       const started = performance.now();
       target.click();
       await frame();
@@ -111,7 +111,7 @@ test("responsiveness", async ({ page }, info) => {
     load,
     lessonCreateAndOpenMs,
     tapToPaintMs: stats(visual.next),
-    modeSwitchToPaintMs: stats(visual.mode),
+    stageSwitchToPaintMs: stats(visual.mode),
     cachedTapToAudioStartMs: cached.length > 0 ? stats(cached) : null,
     allTapToAudioStartMs: audio.length > 0 ? stats(audio.map(sample => sample.tapToStartMs)) : null,
     reportedOutputLatencyMs: audio.at(-1)?.outputLatencyMs ?? null,
@@ -130,7 +130,7 @@ test("learning interactions", async ({ page }, info) => {
   });
   await signIn(page);
   await createAndOpenLesson(page);
-  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
+  await setPlaybackMode(page, "sentence");
 
   // Highlighting: how late each highlighted word appears relative to the audio clock (not counting output latency).
   await page.evaluate(() => {
@@ -155,7 +155,7 @@ test("learning interactions", async ({ page }, info) => {
     const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
     const diagnostics = (window as Window & { jlcDiagnostics?: { status: () => string; latency: { tapToStartMs: number; engine: string; source: string }[]; vocabularyWrites: number[] } }).jlcDiagnostics;
-    const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>(".mode-row button")].find(item => item.textContent?.trim() === name) as HTMLButtonElement;
+    const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>(".stage-cycle button")].find(item => item.textContent?.trim() === name) as HTMLButtonElement;
     const word = (text: string) => [...document.querySelectorAll<HTMLElement>(".japanese .word")].find(item => item.textContent?.startsWith(text)) as HTMLElement;
     const until = async (check: () => boolean) => {
       for (let index = 0; index < 400 && !check(); index++) await new Promise(resolve => requestAnimationFrame(resolve));
@@ -207,13 +207,13 @@ test("learning interactions", async ({ page }, info) => {
     }
     const articulation = (diagnostics?.latency ?? []).filter(sample => sample.engine.endsWith(":articulation")).map(sample => sample.tapToStartMs);
 
-    // Showing and hiding the selected word while listening, from the word's card.
+    // Revealing the selected word in place, then closing its assistance.
     const peek: number[] = [];
     for (let index = 0; index < 10; index++) {
-      const toggle = [...document.querySelectorAll<HTMLButtonElement>(".listen-panel .peek-button")][0];
-      const showing = index % 2 === 0;
+      const showing = index % 2 === 1;
       const started = performance.now();
-      toggle.click();
+      if (showing) hidden.click();
+      else (document.querySelector(".listen-panel .icon-button[aria-label='Close']") as HTMLButtonElement).click();
       await until(() => !!document.querySelector('.japanese .word[data-peek="true"]') === showing);
       await frame();
       peek.push(performance.now() - started);
@@ -243,7 +243,7 @@ test("learning interactions", async ({ page }, info) => {
     difficultWordWriteMs: stats(measured.vocabularyWrites),
     cachedSlowWordTapToAudioStartMs: stats(measured.articulation),
     cachedSpellTapToAudioStartMs: stats(measured.spell),
-    listeningShowWordToPaintMs: stats(measured.peek),
+    listeningWordRevealOrCloseToPaintMs: stats(measured.peek),
     highlightLagBehindAudioClockMs: syncLags.length > 0 ? stats(syncLags) : null,
   };
   writeFileSync(`../docs/standalone-pwa/measurements/${info.project.name}-learning.json`, JSON.stringify(result, null, 2) + "\n");

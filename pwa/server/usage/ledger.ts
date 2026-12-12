@@ -92,7 +92,7 @@ export class UsageLedger {
           ok: false as const,
           code: "BUDGET_DAILY" as const,
           message: `This request could cost up to $${request.estimateUsd.toFixed(3)}, which would exceed the daily limit of ` +
-            `$${this.#limits.dailyUsd.toFixed(2)} ($${today.toFixed(3)} used today).`,
+            `$${this.#limits.dailyUsd.toFixed(2)} ($${today.toFixed(3)} used today).${request.kind === "lesson" ? " Try a shorter lesson with fewer sentences." : ""}`,
         };
       }
       const month = this.spent(request.owner, monthStart(now)).usd;
@@ -100,7 +100,7 @@ export class UsageLedger {
         return {
           ok: false as const,
           code: "BUDGET_MONTHLY" as const,
-          message: `This request would exceed the monthly limit of $${this.#limits.monthlyUsd.toFixed(2)} ($${month.toFixed(3)} used).`,
+          message: `This request would exceed the monthly limit of $${this.#limits.monthlyUsd.toFixed(2)} ($${month.toFixed(3)} used).${request.kind === "lesson" ? " Try a shorter lesson with fewer sentences." : ""}`,
         };
       }
       const id = randomUUID();

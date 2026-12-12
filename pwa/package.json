@@ -19,7 +19,7 @@
     "kanji-data": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/build-kanji-data.ts"
   },
   "engines": {
-    "node": ">=22.12 <25"
+    "node": "24.x"
   },
   "dependencies": {
     "lucide-react": "1.88.0",

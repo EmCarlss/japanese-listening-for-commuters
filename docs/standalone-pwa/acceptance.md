@@ -39,25 +39,25 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
 - [ ] A new sentence opens in **Listen**: word shapes are visible, the text is not. Nothing readable shows through in
       light or dark appearance, at larger text sizes, or when long-pressing a word (no selection, no Look Up).
 - [ ] *Play*: the spoken word lights up and stays unreadable. Note whether the highlight keeps pace with the real voice.
-- [ ] Tap a hidden word: it is selected (ring) and spoken slowly and continuously. Nothing is revealed. The sentence
-      stops and does not overlap; *Continue* resumes from that word. The selected ring and the spoken-word highlight
-      look clearly different.
+- [ ] Tap a hidden word: only that word becomes readable in place, its Kana-only Japanese definition appears, and it
+      is spoken slowly and continuously. The sentence stops without overlap; *Continue* resumes from that word. The
+      selected ring and the spoken-word highlight look clearly different.
 - [ ] *Slow word* and *Spell* sit together under the name of their target ("Word 5/14"). Without a selection the target
       follows the spoken word. *Spell* plays the morae, a pause, then the whole word; *Slow word* plays it continuously.
       Both are easy to hit with one thumb on the iPhone, and *Very slow* still plays the whole phrase or sentence.
-- [ ] The selected word's card, while listening: *Show word* reveals only that word, in place (nothing moves, every
-      other word and all punctuation stay hidden); *Reading* puts furigana above it; *Definition* and the support
-      language show the explanation and meaning; *Hide word* and closing the card conceal it again. Reach all of it
-      with one hand.
+- [ ] The selected word's card shows the Kana definition immediately. *Reading* puts furigana above the selected word;
+      the support-language meaning remains optional. Close the card or select another word to conceal the previous
+      word. Reach all of it with one hand.
 - [ ] With a real ElevenLabs voice in phrase mode, listen for punctuation read aloud (for example "ten" after 、, or a
       sound for 「」). Note the provider and model. Repeat with *Always generate phrases* in Settings.
 - [ ] *Read* reveals the sentence without moving any word. First tap on a word: furigana directly above it and a simple
       Japanese explanation, no English. Second tap: the meaning in the support language and "Added to difficult words".
       Third tap closes. Another word starts its own sequence.
-- [ ] *Listen* again obscures the sentence; the cycle indicator says *Listen again*; after listening, *Next* is gently
-      suggested.
+- [ ] The upper stage control switches directly between *Listen*, *Read* and *Listen again*. The latter obscures the
+      sentence; after listening, *Next* is gently suggested. The lower transport has no separate Listen/Read control.
 - [ ] Phrase mode: only the current phrase is emphasized and revealed; moving to the next phrase keeps what was read.
-- [ ] Switching Phrase/Sentence and changing any display setting never starts audio.
+- [ ] Switching Phrase/Sentence in Settings and changing any display setting never starts audio. The playback choice
+      survives another lesson and an app restart without changing the current position.
 - [ ] Written and spoken translations are offered only in reading, and only on request.
 - [ ] Rapid tapping of words, *Slow word*, *Spell*, *Play* and *Next* never overlaps audio, and the last tap wins.
 - [ ] *Words* (bookmark icon in the library) lists the words whose meaning was revealed, with their sentences; remove,

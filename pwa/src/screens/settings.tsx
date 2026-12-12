@@ -90,6 +90,10 @@ export function SettingsScreen({ onSignedOut }: { onSignedOut: () => void }) {
       <h2 className="section-label">{labels.playback}</h2>
       <div className="group">
         <div className="row stack">
+          <span className="row-label">{labels.unitLabel}</span>
+          <Segmented label={labels.unitLabel} value={prefs.listeningMode} onChange={listeningMode => setPrefs({ listeningMode })} options={[{ value: "phrase", label: labels.phraseMode }, { value: "sentence", label: labels.sentenceMode }]} />
+        </div>
+        <div className="row stack">
           <span className="row-label">{labels.engine}</span>
           <Segmented label={labels.engine} value={prefs.engine} onChange={engine => setPrefs({ engine })} options={[{ value: "webaudio", label: "Web Audio" }, { value: "media", label: "HTML audio" }]} />
         </div>

@@ -84,5 +84,9 @@ describe("pricing", () => {
     expect(pricing.price("gemini:gemini-3.8-flash-tts:audio_output", new Date("2027-01-01T00:00:00Z"))).toBe(18);
     expect(() => pricing.require("openai:unknown-model:input")).toThrow(UnknownPriceError);
     expect(openaiTextCost(new Pricing(), "gpt-6.2-sol", { inputTokens: 1_000_000, outputTokens: 100_000, searchCalls: 3 })).toBeCloseTo(2 + 1 + 0.03, 9);
+    // Reasoning tokens are already part of output_tokens; cached tokens are part of input_tokens.
+    expect(openaiTextCost(new Pricing(), "gpt-6.2-sol", { inputTokens: 1_000_000, cachedInputTokens: 200_000, outputTokens: 100_000, searchCalls: 0 })).toBeCloseTo(0.8 * 2 + 0.2 * 0.1 + 1, 9);
+    expect(openaiTextCost(new Pricing(), "gpt-6.2-sol", { inputTokens: 1_000_000, cachedInputTokens: 200_000, cacheWrite30mTokens: 100_000, cacheWrite12hTokens: 50_000, outputTokens: 100_000, searchCalls: 0 })).toBeCloseTo(0.65 * 2 + 0.2 * 0.1 + 0.1 * 2.5 + 0.05 * 5 + 1, 9);
+    expect(() => openaiTextCost(new Pricing(), "gpt-6.2-sol", { inputTokens: 100, cachedInputTokens: 101, outputTokens: 0, searchCalls: 0 })).toThrow(/exceed/);
   });
 });

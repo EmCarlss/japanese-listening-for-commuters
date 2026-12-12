@@ -20,6 +20,7 @@ export default defineConfig({
     { name: "chromium", testIgnore: /(screens|performance)\.spec/, use: { ...devices["Pixel 7"], browserName: "chromium" } },
     { name: "webkit", testIgnore: /(screens|performance)\.spec/, use: { ...devices["iPhone 14 Pro"], browserName: "webkit" } },
     { name: "screenshots", testMatch: /screens\.spec/, use: { ...devices["iPhone 14 Pro"], deviceScaleFactor: 2, browserName: "webkit" } },
+    { name: "screenshots-chromium", testMatch: /screens\.spec/, use: { ...devices["Pixel 7"], browserName: "chromium" } },
     { name: "performance-chromium", testMatch: /performance\.spec/, use: { ...devices["Pixel 7"], browserName: "chromium" } },
     { name: "performance-webkit", testMatch: /performance\.spec/, use: { ...devices["iPhone 14 Pro"], browserName: "webkit" } },
   ],

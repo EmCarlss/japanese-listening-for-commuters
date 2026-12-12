@@ -2,7 +2,7 @@ import { assessment, isPartition, type SenseAssessmentRequest, type SenseAssessm
 import { glossKey } from "../../shared/learner/identity.ts";
 import type { OpenAiClient } from "../ai/openai.ts";
 import { ProviderError } from "../ai/provider-error.ts";
-import type { Pricing } from "../usage/pricing.ts";
+import { openaiReservationCost, openaiTextCost, type Pricing } from "../usage/pricing.ts";
 
 // Sense assessment on the server: validation of the client's bounded request, one strict-schema language-model call,
 // and validation of the answer (every lexeme's senses partitioned exactly). The mock, used in tests and development,
@@ -116,7 +116,7 @@ export class OpenAiSenseAssessor implements SenseAssessor {
 
   estimate(request: SenseAssessmentRequest) {
     const inputTokens = 600 + Array.from(JSON.stringify(request)).length;
-    return (inputTokens * this.#pricing.require(`openai:${this.#model}:input`) + this.#maxOutputTokens(request) * this.#pricing.require(`openai:${this.#model}:output`)) / 1_000_000;
+    return openaiReservationCost(this.#pricing, this.#model, { inputTokens, outputTokens: this.#maxOutputTokens(request), searchCalls: 0 });
   }
 
   async assess(request: SenseAssessmentRequest) {
@@ -124,6 +124,7 @@ export class OpenAiSenseAssessor implements SenseAssessor {
       model: this.#model,
       instructions,
       input: JSON.stringify({ words: request.lexemes.map(lexeme => ({ lexeme_id: lexeme.lexemeId, lemma: lexeme.lemma, reading: lexeme.lemmaReading, senses: lexeme.senses })) }),
+      effort: "low",
       maxOutputTokens: this.#maxOutputTokens(request),
       schema: { name: "sense_groups", schema },
     });
@@ -137,7 +138,7 @@ export class OpenAiSenseAssessor implements SenseAssessor {
       lexemeId: String(item.lexeme_id ?? ""),
       groups: Array.isArray(item.groups) ? item.groups.filter(Array.isArray).map(group => group.map(String)) : [],
     }));
-    const costUsd = (response.usage.inputTokens * this.#pricing.require(`openai:${this.#model}:input`) + response.usage.outputTokens * this.#pricing.require(`openai:${this.#model}:output`)) / 1_000_000;
+    const costUsd = openaiTextCost(this.#pricing, this.#model, { ...response.usage, searchCalls: 0 });
     if (!validAnswer(request, lexemes)) {
       throw new ProviderError("OpenAI", "PROVIDER_FORMAT", "The sense assessment did not group every sense exactly once; nothing was changed.", { charge: "unknown" });
     }

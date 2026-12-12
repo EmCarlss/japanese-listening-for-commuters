@@ -39,6 +39,8 @@ type Signal = readonly [Dimension, 1 | 2];
 export function signalsOf(event: Pick<WordEvidence, "kind" | "stage">): readonly Signal[] {
   const listening = event.stage === "listen";
   switch (event.kind) {
+    case "listen-word-help":
+      return [["listening", 1], ["meaning", 1]];
     case "slow-word":
       return listening ? [["listening", 1], ["connected", 1]] : [["pronunciation", 1]];
     case "spell":

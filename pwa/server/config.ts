@@ -122,7 +122,7 @@ export function loadConfig(env: Env = process.env, cwd = process.cwd()): Config 
     if (url.origin !== publicOrigin) throw new Error("PUBLIC_ORIGIN must be an origin such as https://example.com, without a path");
     if (production && url.protocol !== "https:") throw new Error("PUBLIC_ORIGIN must use https in production");
   }
-  const researchFormat = text(env.OPENAI_RESEARCH_FORMAT) ?? "json";
+  const researchFormat = text(env.OPENAI_RESEARCH_FORMAT) ?? "text";
   if (researchFormat !== "json" && researchFormat !== "text") throw new Error("OPENAI_RESEARCH_FORMAT must be json or text");
 
   return {
