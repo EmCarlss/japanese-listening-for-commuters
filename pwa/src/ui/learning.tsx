@@ -1,5 +1,6 @@
-import { BookmarkCheck, Ear, Keyboard, Languages, Snail, X } from "lucide-react";
+import { BookmarkCheck, BookA, Captions, Ear, Eye, EyeOff, Keyboard, Languages, Snail, X } from "lucide-react";
 import type { Word } from "../../shared/lesson/model.ts";
+import type { Peek, PeekAid } from "../lesson/session.ts";
 import { format, type Labels } from "../app/i18n.ts";
 import { Ruby } from "./japanese-text.tsx";
 
@@ -52,6 +53,54 @@ export function WordPanel({ word, level, labels, languageName, onRevealMeaning, 
           {format(labels.meaningIn, { language: languageName })}
         </button>
       )}
+    </section>
+  );
+}
+
+/**
+ * Investigating the selected word while listening. Each aid is a separate request the learner can make in any order:
+ * the written form (in place in the sentence), its reading above it, a simple Japanese definition, and the meaning in
+ * the support language. Hearing it slowly and spelling it are the transport's word controls. Nothing else of the
+ * sentence is shown.
+ */
+export function ListenWordPanel({ word, position, total, peek, labels, languageName, onAid, onClose }: {
+  word: Word;
+  position: number;
+  total: number;
+  peek: Peek | undefined;
+  labels: Labels;
+  languageName: string;
+  onAid: (aid: PeekAid) => void;
+  onClose: () => void;
+}) {
+  const shown = (aid: PeekAid) => peek?.wordId === word.id && peek[aid];
+  const written = shown("written");
+  return (
+    <section className="word-panel listen-panel" aria-label={format(labels.wordPosition, { current: position, total })}>
+      <div className="word-panel-head">
+        <strong className="word-panel-position">{format(labels.wordTarget, { current: position, total })}</strong>
+        <span className="word-panel-actions">
+          <button type="button" className="icon-button" aria-label={labels.close} onClick={onClose}><X aria-hidden /></button>
+        </span>
+      </div>
+      <div className="peek-actions" role="group" aria-label={labels.explanation}>
+        <button type="button" className="peek-button" aria-pressed={written} onClick={() => onAid("written")}>
+          {written ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+          {written ? labels.hideWord : labels.showWord}
+        </button>
+        <button type="button" className="peek-button" aria-pressed={shown("reading")} disabled={!word.reading} onClick={() => onAid("reading")}>
+          <Captions aria-hidden />{labels.readingRequest}
+        </button>
+        <button type="button" className="peek-button" aria-pressed={shown("definition")} disabled={!word.definition} onClick={() => onAid("definition")}>
+          <BookA aria-hidden />{labels.definitionAid}
+        </button>
+        <button type="button" className="peek-button" aria-pressed={shown("meaning")} onClick={() => onAid("meaning")}>
+          <Languages aria-hidden />{languageName}
+        </button>
+      </div>
+      {shown("definition") && word.definition && <p className="word-panel-definition" lang="ja"><Ruby segments={word.definition} /></p>}
+      {shown("meaning") && <p className="word-panel-meaning-line" dir="auto">{word.meaning}</p>}
+      {(written || shown("reading")) && !shown("definition") && !shown("meaning") && <p className="word-panel-note">{labels.peekHint}</p>}
     </section>
   );
 }

@@ -261,7 +261,14 @@ describe("preferences from earlier versions", () => {
     expect(migratePrefs({ textDisplay: "full" }).highlight).toBe(false);
     expect(migratePrefs({ textDisplay: "progressive" }).highlight).toBe(true);
     expect(migratePrefs({ textDisplay: "hidden" })).not.toHaveProperty("textDisplay");
-    expect(migratePrefs({ articulation: { technique: "slow-word" } }).articulation).toMatchObject({ technique: "slow-word", units: "mora" });
+  });
+
+  test("a continuous slow-word technique chosen before Slow word and Spell were separate becomes the Slow word source", () => {
+    expect(migratePrefs({ articulation: { technique: "slow-word" } }).articulation).toMatchObject({ technique: "mora-clips", slowWord: "generated", units: "mora" });
+    expect(migratePrefs({ articulation: { technique: "slow-word-stretched", units: "syllable" } }).articulation).toMatchObject({ technique: "mora-clips", slowWord: "generated", units: "syllable" });
+    expect(migratePrefs({ articulation: { technique: "mora-chant" } }).articulation).toMatchObject({ technique: "mora-chant", slowWord: "context" });
+    expect(migratePrefs({}).articulation).toMatchObject({ technique: "mora-clips", slowWord: "context" });
+    expect(migratePrefs({ articulation: { technique: "unknown", slowWord: "nonsense" } }).articulation).toMatchObject({ technique: "mora-clips", slowWord: "context" });
   });
 });
 

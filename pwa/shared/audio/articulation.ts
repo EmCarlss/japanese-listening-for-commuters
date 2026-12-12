@@ -16,15 +16,32 @@ import { kanaOnly, morae, moraVowel, toHiragana } from "../lesson/kana.ts";
 // Which of these sounds correct and helps learners is a listening question for the speech lab and a native
 // speaker. Nothing here is approved for production by itself.
 
-/** How the slow part is produced. See docs/standalone-pwa/articulation.md. */
+/**
+ * How the slow part is produced. See docs/standalone-pwa/articulation.md. The two mora techniques are what the Spell
+ * control plays; the two slow-word techniques remain for comparison in the speech lab, while the Slow word control
+ * has its own source setting (SlowWordSource).
+ */
 export type ArticulationTechnique = "mora-clips" | "mora-chant" | "slow-word" | "slow-word-stretched";
 export const articulationTechniques = ["mora-clips", "mora-chant", "slow-word", "slow-word-stretched"] as const satisfies readonly ArticulationTechnique[];
+
+export type SpellTechnique = "mora-clips" | "mora-chant";
+export const spellTechniques = ["mora-clips", "mora-chant"] as const satisfies readonly SpellTechnique[];
+
+/**
+ * Where the Slow word control's audio comes from. context: the word cut from the very slow recording of its own
+ * sentence, which keeps its contextual reading, accent and connection to its neighbours; it falls back to generated
+ * when the recording's timing cannot locate the word. generated: the word's pronunciation generated on its own.
+ */
+export type SlowWordSource = "context" | "generated";
+export const slowWordSources = ["context", "generated"] as const satisfies readonly SlowWordSource[];
 
 export type UnitPolicy = "mora" | "syllable";
 export const unitPolicies = ["mora", "syllable"] as const satisfies readonly UnitPolicy[];
 
 export type ArticulationSettings = {
-  readonly technique: ArticulationTechnique;
+  /** The Spell control's technique. */
+  readonly technique: SpellTechnique;
+  readonly slowWord: SlowWordSource;
   readonly units: UnitPolicy;
   /** Silence between units of the slow part, in milliseconds. */
   readonly unitPauseMs: number;
@@ -36,6 +53,7 @@ export type ArticulationSettings = {
 
 export const defaultArticulation: ArticulationSettings = {
   technique: "mora-clips",
+  slowWord: "context",
   units: "mora",
   unitPauseMs: 260,
   naturalPauseMs: 700,
@@ -43,6 +61,21 @@ export const defaultArticulation: ArticulationSettings = {
 };
 
 /** Extra pitch-preserving slowing applied by slow-word-stretched on top of the slowest generated speed. */
+/**
+ * Settings saved before Slow word and Spell were separate controls. A continuous slow-word technique chosen then is
+ * kept as the Slow word source; Spell takes the default mora technique.
+ */
+export function migrateArticulation(stored: Record<string, unknown> | undefined): ArticulationSettings {
+  const value = { ...defaultArticulation, ...(stored ?? {}) } as Record<string, unknown>;
+  const technique = value.technique;
+  if (technique === "slow-word" || technique === "slow-word-stretched") {
+    return { ...(value as unknown as ArticulationSettings), technique: defaultArticulation.technique, slowWord: stored?.slowWord === "context" ? "context" : "generated" };
+  }
+  if (!spellTechniques.includes(technique as SpellTechnique)) value.technique = defaultArticulation.technique;
+  if (!slowWordSources.includes(value.slowWord as SlowWordSource)) value.slowWord = defaultArticulation.slowWord;
+  return value as unknown as ArticulationSettings;
+}
+
 export const stretchRate = 0.75;
 
 export type ArticulationUnit = {

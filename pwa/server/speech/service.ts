@@ -1,5 +1,6 @@
 import type { ProviderInfo, SpeechResult } from "../../shared/api.ts";
-import { canonicalJson, sha256Hex, type SpeechForm, type SpeechRequest, speechKey, speechSpeeds, unitForm } from "../../shared/audio/speech.ts";
+import { normalizationVersion, speechInput } from "../../shared/audio/normalize.ts";
+import { canonicalJson, sha256Hex, type SpeechForm, type SpeechRequest, speechKey, speechSpeeds, unitForm, type Utterance, utterances } from "../../shared/audio/speech.ts";
 import { kanaOnly } from "../../shared/lesson/kana.ts";
 import { ProviderError } from "../ai/provider-error.ts";
 import { canonicalLanguage } from "../lesson/validate.ts";
@@ -91,6 +92,9 @@ export class SpeechService {
       if (units.join("") !== text) return bad("text must equal the units joined.");
       form = { kind: "units", units: [...units], pauseMs };
     }
+    if (input.utterance !== undefined && !utterances.includes(input.utterance as Utterance)) return bad("utterance must be sentence, phrase, word or verbatim.");
+    const utterance = input.utterance === "sentence" ? undefined : input.utterance as Utterance | undefined;
+    if (speechInput(text, language, utterance).text.length === 0) return bad("text has nothing to speak.");
     const provider = this.#providers.get(voice.provider);
     if (!provider) return bad(`The speech provider ${JSON.stringify(voice.provider)} is not configured.`, "PROVIDER_NOT_CONFIGURED");
     if (!findModel(provider.info, voice.model)) return bad(`Unknown model ${JSON.stringify(voice.model)}.`, "MODEL_UNKNOWN");
@@ -103,6 +107,7 @@ export class SpeechService {
       voice: { provider: voice.provider, model: voice.model, voice: voice.voice },
       speed: input.speed as SpeechRequest["speed"],
       ...(form ? { form } : {}),
+      ...(utterance ? { utterance } : {}),
     };
     const params = provider.params(voice.model, request.speed, form);
     if (!params) {
@@ -131,8 +136,10 @@ export class SpeechService {
   async #generate(owner: string, key: string, request: SpeechRequest, provider: SpeechProvider): Promise<SpeechOutcome> {
     const ai = this.#aiEnabled();
     if (!ai.enabled) return { ok: false, status: 403, code: "AI_DISABLED", message: ai.reason ?? "AI generation is disabled." };
+    // The provider speaks the normalized text; the lesson text in the request is kept as it is.
+    const input = speechInput(request.text, request.language, request.utterance);
     const synthesis = {
-      text: request.text,
+      text: input.text,
       language: request.language,
       model: request.voice.model,
       voice: request.voice.voice,
@@ -152,7 +159,7 @@ export class SpeechService {
       provider: provider.info.id,
       model: request.voice.model,
       estimateUsd: estimate,
-      detail: `${Array.from(request.text).length} chars, ${request.speed}, ${request.language}${request.form ? `, ${request.form.units.length} units` : ""}`,
+      detail: `${Array.from(input.text).length} chars, ${request.speed}, ${request.language}${request.form ? `, ${request.form.units.length} units` : ""}`,
     });
     if (!reservation.ok) return { ok: false, status: reservation.code === "BUSY" ? 409 : 429, code: reservation.code, message: reservation.message };
     const started = performance.now();
@@ -166,6 +173,7 @@ export class SpeechService {
         ...(result.durationSec !== undefined ? { durationSec: result.durationSec } : {}),
         alignment: result.alignment,
         request,
+        ...(input.changed ? { input: { text: input.text, normalization: normalizationVersion } } : {}),
         createdAt: new Date(this.#clock()).toISOString(),
         generationMs,
         costUsd: result.costUsd,

@@ -206,7 +206,30 @@ test("learning interactions", async ({ page }, info) => {
       await wait(150);
     }
     const articulation = (diagnostics?.latency ?? []).filter(sample => sample.engine.endsWith(":articulation")).map(sample => sample.tapToStartMs);
-    return { stage, furigana, definition, translation, articulation: articulation.slice(1), vocabularyWrites: [...(diagnostics?.vocabularyWrites ?? [])] };
+
+    // Showing and hiding the selected word while listening, from the word's card.
+    const peek: number[] = [];
+    for (let index = 0; index < 10; index++) {
+      const toggle = [...document.querySelectorAll<HTMLButtonElement>(".listen-panel .peek-button")][0];
+      const showing = index % 2 === 0;
+      const started = performance.now();
+      toggle.click();
+      await until(() => !!document.querySelector('.japanese .word[data-peek="true"]') === showing);
+      await frame();
+      peek.push(performance.now() - started);
+      await wait(60);
+    }
+
+    // Spelling from cached audio: the second and later spellings of one word.
+    const spellButton = document.querySelectorAll<HTMLButtonElement>(".word-tools .transport-button")[1];
+    const before = (diagnostics?.latency ?? []).length;
+    for (let index = 0; index < 6; index++) {
+      spellButton.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      await until(() => diagnostics?.status() === "articulating");
+      await wait(150);
+    }
+    const spell = (diagnostics?.latency ?? []).slice(before).filter(sample => sample.engine.endsWith(":articulation")).map(sample => sample.tapToStartMs);
+    return { stage, furigana, definition, translation, articulation: articulation.slice(1), peek, spell: spell.slice(1), vocabularyWrites: [...(diagnostics?.vocabularyWrites ?? [])] };
   });
 
   const result = {
@@ -218,7 +241,9 @@ test("learning interactions", async ({ page }, info) => {
     firstTapToDefinitionMs: stats(measured.definition),
     secondTapToTranslationMs: stats(measured.translation),
     difficultWordWriteMs: stats(measured.vocabularyWrites),
-    cachedWordArticulationTapToAudioStartMs: stats(measured.articulation),
+    cachedSlowWordTapToAudioStartMs: stats(measured.articulation),
+    cachedSpellTapToAudioStartMs: stats(measured.spell),
+    listeningShowWordToPaintMs: stats(measured.peek),
     highlightLagBehindAudioClockMs: syncLags.length > 0 ? stats(syncLags) : null,
   };
   writeFileSync(`../docs/standalone-pwa/measurements/${info.project.name}-learning.json`, JSON.stringify(result, null, 2) + "\n");

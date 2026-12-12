@@ -57,8 +57,14 @@ export type SpeechResult = {
   readonly bytes: number;
   /** Length of the audio in seconds, when the server could determine it. */
   readonly durationSec?: number;
+  /** Character timing of the text the provider spoke: input.text when present, otherwise request.text. */
   readonly alignment: CharAlignment | null;
   readonly request: SpeechRequest;
+  /**
+   * The normalized text sent to the provider, when normalization changed the request text (shared/audio/normalize.ts).
+   * It differs from the request text only in punctuation, symbols and spaces.
+   */
+  readonly input?: { readonly text: string; readonly normalization: number };
   readonly cached: boolean;
   /** Provider generation time on the server, in milliseconds. Zero for cached audio. */
   readonly generationMs: number;

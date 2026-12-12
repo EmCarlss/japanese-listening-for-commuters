@@ -1,47 +1,59 @@
 {
   "project": "performance-chromium",
-  "measuredAt": "2026-12-12T08:09:49.823Z",
+  "measuredAt": "2026-12-12T12:29:54.134Z",
   "environment": "Headless Playwright browser on the development Mac, mock voice. Not an iPhone measurement.",
   "listenReadSwitchToPaintMs": {
     "n": 10,
-    "median": 13.5,
-    "p95": 16.3,
-    "max": 16.3
+    "median": 14.4,
+    "p95": 14.8,
+    "max": 14.8
   },
   "firstTapToFuriganaPaintMs": {
     "n": 10,
-    "median": 9.8,
-    "p95": 24.2,
-    "max": 24.2
+    "median": 10.6,
+    "p95": 24.9,
+    "max": 24.9
   },
   "firstTapToDefinitionMs": {
     "n": 10,
-    "median": 9.8,
-    "p95": 24.2,
-    "max": 24.2
+    "median": 10.6,
+    "p95": 24.8,
+    "max": 24.8
   },
   "secondTapToTranslationMs": {
     "n": 10,
     "median": 25,
-    "p95": 26.4,
-    "max": 26.4
+    "p95": 25.8,
+    "max": 25.8
   },
   "difficultWordWriteMs": {
-    "n": 32,
-    "median": 2,
-    "p95": 7.2,
-    "max": 11.7
+    "n": 38,
+    "median": 1.9,
+    "p95": 10.8,
+    "max": 11
   },
-  "cachedWordArticulationTapToAudioStartMs": {
+  "cachedSlowWordTapToAudioStartMs": {
     "n": 11,
+    "median": 0.9,
+    "p95": 1.1,
+    "max": 1.1
+  },
+  "cachedSpellTapToAudioStartMs": {
+    "n": 5,
     "median": 1,
-    "p95": 1.2,
-    "max": 1.2
+    "p95": 1.1,
+    "max": 1.1
+  },
+  "listeningShowWordToPaintMs": {
+    "n": 10,
+    "median": 22.1,
+    "p95": 24.5,
+    "max": 24.5
   },
   "highlightLagBehindAudioClockMs": {
     "n": 14,
-    "median": 6.2,
-    "p95": 11,
-    "max": 11
+    "median": 6.1,
+    "p95": 11.4,
+    "max": 11.4
   }
 }

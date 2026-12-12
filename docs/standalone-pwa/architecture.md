@@ -292,20 +292,47 @@ One React tree serves every width; CSS grid areas place the same elements differ
 screen or loses state (end-to-end test: resizing during playback keeps the position, the open word and the audio).
 
 - **Phone** (iPhone 14 Pro first): two control rows within thumb reach (Listen/Read with Phrase/Sentence; transport
-  with Previous, Very slow, Play, Word, Next), unit actions above them (whole sentence or natural speed; translation
+  with Previous, Very slow, Play, the word pair Slow word and Spell under their target's name, Next), unit actions above them (whole sentence or natural speed; translation
   and spoken translation only in reading), and the explanation as a card in the reserve.
 - **Tablet:** the phone layout with larger type; on tall screens the sentence rests just above the reserve.
 - **Desktop** (from 1024 px): a navigation rail (Lessons, Words, Speech lab, Settings) beside every screen, a focused
   centre with larger type and an assistance column for explanations, guidance and keyboard shortcuts (Space, ← →, L,
-  B, R, S, T, Esc). Shortcuts never fire in text fields, and Space and Enter keep activating a focused control.
+  W, M, H, R, S, T, Esc). Shortcuts never fire in text fields, and Space and Enter keep activating a focused control.
 
 ### 17. A bounded audio cache
 
-`AUDIO_CACHE_MAX_MB` (default 500) limits the server's audio cache. After a write takes it over the limit, the least
+`AUDIO_CACHE_MAX_MB` (default 200, the product owner's limit since phase 3) limits the server's audio cache. After a write takes it over the limit, the least
 recently used recordings are removed until it is under 90%. Use is recorded as the metadata file's modification time,
 so the order survives restarts; metadata is removed before audio, so a reader never sees a half-removed recording.
 There is no timer or background task: the service can still sleep. An evicted recording costs a new generation only
 if it is requested again; devices keep their own copies.
+
+### 18. Speech-text normalization (2026-12-12, phase 3)
+
+The provider never receives punctuation it could read aloud. The server derives the provider input from the request
+text with deterministic rules that depend on what is spoken: a complete sentence, a phrase generated on its own, or an
+isolated word. Lesson text is never changed, every spoken character reaches the provider unchanged and in order (so
+timing still maps), and the cache key includes the input only when the rules changed it. Existing audio keeps its key;
+audio made from raw text that the rules now change is never served again. Details, examples and open questions:
+[`speech-normalization.md`](speech-normalization.md).
+
+### 19. Three slowing controls (phase 3)
+
+Very slow (the unit), **Slow word** (the word continuously, by default cut from the very slow sentence recording) and
+**Spell** (mora by mora, then the whole word) are separate controls. Slow word and Spell sit together under the name of
+the word they act on. A tap on a hidden word plays Slow word, the gentler and context-preserving help; Spell is a
+deliberate second request and refuses words without a contextual pronunciation. Both are ordinary articulation plans
+for the one playback controller, so cancellation, caching and the no-overlap guarantee are unchanged. See
+[`articulation.md`](articulation.md).
+
+### 20. Investigating one word while listening (phase 3)
+
+The session reducer gained a `peek` for the selected word. Its written form (in place, nothing moves), its reading
+above it, its simple Japanese definition and its support-language meaning are separate requests, made from the word's
+card in any order. Only the selected word can be readable. Selecting another word, closing, changing the stage or the
+unit, or moving on conceals it. The rest of the sentence, its punctuation and every other word stay veiled
+(end-to-end test). While the definition or meaning is open, the reserve below the sentence grows so the card never
+covers the selected word.
 
 ## Reused and new
 

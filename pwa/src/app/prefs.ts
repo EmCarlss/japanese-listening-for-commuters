@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { type ArticulationSettings, defaultArticulation } from "../../shared/audio/articulation.ts";
+import { type ArticulationSettings, defaultArticulation, migrateArticulation } from "../../shared/audio/articulation.ts";
 import type { SpeechSpeed, VoiceRef } from "../../shared/audio/speech.ts";
 import type { ContentSource, LearnerLevel, ReadingGuide, Register } from "../../shared/lesson/model.ts";
 import { defaultLearnerLevel, sentenceCounts } from "../../shared/lesson/settings.ts";
@@ -76,8 +76,8 @@ export function migratePrefs(stored: Record<string, unknown>): Prefs {
   const migrated: Record<string, unknown> = { ...rest };
   if (migrated.readingGuide === undefined && readingAid !== undefined) migrated.readingGuide = readingAid === "romaji" ? "romaji" : "furigana";
   if (migrated.highlight === undefined && textDisplay !== undefined) migrated.highlight = textDisplay !== "full";
-  const articulation = typeof migrated.articulation === "object" && migrated.articulation ? migrated.articulation : {};
-  return { ...defaultPrefs, ...migrated, articulation: { ...defaultArticulation, ...articulation } } as Prefs;
+  const articulation = typeof migrated.articulation === "object" && migrated.articulation ? migrated.articulation as Record<string, unknown> : undefined;
+  return { ...defaultPrefs, ...migrated, articulation: migrateArticulation(articulation) } as Prefs;
 }
 
 function load(): Prefs {

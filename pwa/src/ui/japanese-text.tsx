@@ -9,6 +9,9 @@ import type { Phrase, ReadingGuide, Segment, Token, Word } from "../../shared/le
 // highlighted and stays obscured. Obscured glyphs are hidden from assistive technology, never shown in a tooltip,
 // and cannot be selected or looked up; a hidden word is announced only by its position ("Word 3 of 9").
 //
+// Investigating one word while listening: only that word becomes visible, in place, optionally with its reading;
+// everything else stays obscured.
+//
 // Reading: words in revealed phrases are visible. A word's reading guide (furigana by default, romaji if preferred,
 // never both) appears directly above it once the learner asks for help with it, positioned inside the line's reserved
 // half-leading so that nothing moves. Furigana sits over the kanji its reading belongs to.
@@ -33,6 +36,8 @@ type Props = {
   spoken: SpokenState | null;
   /** The word being articulated slowly. */
   articulatingId?: string;
+  /** The one word shown while listening, and whether its reading guide shows above it. */
+  peek?: { readonly wordId: string; readonly reading: boolean } | undefined;
   veil: "silhouette" | "blur";
   onWord: (word: Word, visible: boolean) => void;
   /** Accessible name of an obscured word, from its position. */
@@ -82,11 +87,13 @@ function Glyphs({ segments, furigana }: { segments: readonly Segment[]; furigana
   );
 }
 
-function WordView({ word, position, total, visible, inUnit, selected, level, guide, state, articulating, onWord, wordLabel }: {
+function WordView({ word, position, total, visible, peeked, peekReading, inUnit, selected, level, guide, state, articulating, onWord, wordLabel }: {
   word: Word;
   position: number;
   total: number;
   visible: boolean;
+  peeked: boolean;
+  peekReading: boolean;
   inUnit: boolean;
   selected: boolean;
   level: number | undefined;
@@ -96,22 +103,24 @@ function WordView({ word, position, total, visible, inUnit, selected, level, gui
   onWord: Props["onWord"];
   wordLabel: Props["wordLabel"];
 }) {
-  const guided = visible && level !== undefined && level >= 1;
+  const guided = (visible && level !== undefined && level >= 1) || (peeked && peekReading);
   const furigana = guided && guide === "furigana" && word.reading !== undefined;
   const romaji = guided && guide === "romaji";
+  const readable = visible || peeked;
   return (
     <span
       className="word"
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      aria-label={visible ? undefined : wordLabel(position, total)}
-      data-visible={visible}
+      aria-label={readable ? undefined : wordLabel(position, total)}
+      data-visible={readable}
+      data-peek={peeked || undefined}
       data-unit={inUnit}
       data-spoken={state}
-      data-assist={visible ? level : undefined}
+      data-assist={visible ? level : peeked && peekReading ? 1 : undefined}
       data-articulating={articulating || undefined}
-      lang={visible ? "ja" : undefined}
+      lang={readable ? "ja" : undefined}
       onClick={event => {
         event.stopPropagation();
         onWord(word, visible);
@@ -124,7 +133,7 @@ function WordView({ word, position, total, visible, inUnit, selected, level, gui
         }
       }}
     >
-      <span className="glyphs" aria-hidden={visible ? undefined : true}>
+      <span className="glyphs" aria-hidden={readable ? undefined : true}>
         <Glyphs segments={word.segments} furigana={furigana} />
       </span>
       {romaji && <span className="annotation romaji" lang="ja-Latn" aria-hidden="true">{word.romaji}</span>}
@@ -133,7 +142,7 @@ function WordView({ word, position, total, visible, inUnit, selected, level, gui
 }
 
 export const JapaneseText = memo(function JapaneseText(props: Props) {
-  const { phrases, unitPhraseIds, visiblePhraseIds, assist, selectedId, guide, spoken, articulatingId, veil, onWord, wordLabel, hiddenLabel } = props;
+  const { phrases, unitPhraseIds, visiblePhraseIds, assist, selectedId, guide, spoken, articulatingId, peek, veil, onWord, wordLabel, hiddenLabel } = props;
   const position = new Map(spoken?.order.map((id, index) => [id, index]));
   const words = phrases.flatMap(phrase => phrase.tokens.filter((token): token is Word => token.kind === "word"));
   const order = new Map(words.map((word, index) => [word.id, index + 1]));
@@ -170,6 +179,8 @@ export const JapaneseText = memo(function JapaneseText(props: Props) {
                           position={order.get(token.id) ?? 0}
                           total={words.length}
                           visible={visible}
+                          peeked={!visible && peek?.wordId === token.id}
+                          peekReading={!visible && peek?.wordId === token.id && peek.reading}
                           inUnit={inUnit}
                           selected={token.id === selectedId}
                           level={assist[token.id]}

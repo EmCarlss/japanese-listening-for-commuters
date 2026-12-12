@@ -193,3 +193,32 @@ voice. **Not an iPhone.** Paint measurements wait for the DOM change and two ani
 
 The first articulation of a word with a real voice is not measured: it depends on generating up to one short
 recording per mora (at most two at a time). Later plays are cached, and the mora inventory is shared by every word.
+
+## 20. Phase 3, milestone A: speech normalization and word help while listening
+
+**Normalizer trials before writing the tests.** A first version removed `%`, because `%` is Unicode punctuation and
+unknown punctuation was removed. Marks that are read as words (`% ‰ # & @ ′ ″ §`) are now always kept. It also put a
+pause after a closing parenthesis (`日本銀行（日銀）、は`), which is not how the text is read aloud. A parenthetical now
+gets a pause before it and none after it. A third trial dropped slashes from dates in isolated words. A slash between
+digits or Latin letters is now always kept.
+
+**The card clipped its definition (found in screenshots).** On an iPhone in dark appearance, the listening card with
+both the definition and the meaning open was taller than the reserve below the sentence. The second line of the
+definition was cut off with no sign it could scroll. The aid buttons became 6 px shorter, and while the definition or
+meaning is open the reserve grows (252 px; 224 px on short screens; unchanged on desktop, where the card is a column).
+The stage scrolls again so the selected word stays above the card.
+
+**The word pair's grouping.** The first version drew an outline around the Slow word and Spell discs. On phones it read
+as a stray arc. It became a thin rule above both discs, interrupted by the target's name.
+
+**A bug caught end to end.** After *Hide word*, the word stayed readable while its definition or meaning was open,
+because the sentence was told about the peek rather than about the written form. Only `peek.written` now reveals the
+word. The test that found it checks that exactly one word, and no punctuation, is ever readable.
+
+| Metric (median / p95), headless, mock voice, not an iPhone | Chromium | WebKit |
+| --- | --- | --- |
+| *Show word* while listening → painted | 22 / 25 ms | 38 / 40 ms |
+| Cached Slow word: tap → first sound scheduled | 1 / 1 ms | 2 / 4 ms |
+| Cached Spell: tap → first sound scheduled | 1 / 1 ms | 3 / 4 ms |
+| Listen ↔ read switch → painted (unchanged) | 14 / 15 ms | 22 / 29 ms |
+| First tap in reading → furigana and definition painted (unchanged) | 11 / 25 ms | 21 / 49 ms |

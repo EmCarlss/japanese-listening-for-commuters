@@ -4,7 +4,7 @@ import type { SpeechRequest } from "../../shared/audio/speech.ts";
 import { PlaybackController, type PlaybackState } from "../../src/audio/controller.ts";
 import type { AudioEngine, PlaybackHandle, PlayOptions } from "../../src/audio/engines.ts";
 import { AudioUnavailableError, type AudioLibrary, type LoadedAudio } from "../../src/audio/library.ts";
-import { articulationPlan } from "../../src/lesson/articulation.ts";
+import { articulationPlan, slowWordPlan, spellPlan } from "../../src/lesson/articulation.ts";
 import type { AudioPlan } from "../../src/lesson/plan.ts";
 import { lesson } from "./fixtures.ts";
 
@@ -174,7 +174,7 @@ describe("playback controller", () => {
 
 describe("word articulation playback", () => {
   const timed = { id: "m", label: "m", generatedSpeeds: ["natural", "slow", "very-slow"] as const, alignment: true, unitPauses: true, estimatedUsdPer1kChars: 0 };
-  const settings = { technique: "mora-clips" as const, units: "mora" as const, unitPauseMs: 1, naturalPauseMs: 1, natural: "cut" as const };
+  const settings = { technique: "mora-clips" as const, slowWord: "context" as const, units: "mora" as const, unitPauseMs: 1, naturalPauseMs: 1, natural: "cut" as const };
   const prefs = { speed: "slow", slowing: "generated", phraseAudio: "auto" } as const;
   const words = sentence.phrases.flatMap(phrase => phrase.tokens).filter(token => token.kind === "word");
   const word = (text: string) => words.find(token => token.text === text) as Extract<typeof words[number], { kind: "word" }>;
@@ -251,5 +251,44 @@ describe("word articulation playback", () => {
     await settle();
     const offset = sentence.text.indexOf("政策金利");
     expect(webaudio.played[0].options.offset).toBeCloseTo(0.2 + offset * 0.1 - 0.12, 5);
+  });
+
+  test("Slow word plays the word's span of the very slow sentence recording, with a little air and no neighbours", async () => {
+    const { controller, webaudio } = setup();
+    const outcome = slowWordPlan({ word: word("政策金利"), sentence, voice, model: { ...timed, generatedSpeeds: [...timed.generatedSpeeds] }, settings, prefs });
+    if (!outcome.ok) throw new Error(outcome.reason);
+    void controller.articulate(outcome.plan);
+    await drive(webaudio, controller);
+    expect(webaudio.played).toHaveLength(1);
+    const offset = sentence.text.indexOf("政策金利");
+    expect(webaudio.played[0].key).toBe(sentence.text);
+    expect(webaudio.played[0].options.offset).toBeGreaterThan(0.2 + (offset - 1) * 0.1);
+    expect(webaudio.played[0].options.offset).toBeLessThan(0.2 + offset * 0.1);
+    expect((webaudio.played[0].options.offset ?? 0) + (webaudio.played[0].options.duration ?? 0)).toBeLessThan(0.3 + (offset + 4) * 0.1 + 0.15);
+  });
+
+  test("Slow word slowed by playback rate goes through the pitch-preserving engine, and falls back to the word alone", async () => {
+    const naturalOnly = { ...timed, generatedSpeeds: ["natural" as const] };
+    const { controller, media } = setup({ alignment: false });
+    const outcome = slowWordPlan({ word: word("政策金利"), sentence, voice, model: naturalOnly, settings, prefs });
+    if (!outcome.ok) throw new Error(outcome.reason);
+    void controller.articulate(outcome.plan);
+    await drive(media, controller);
+    // No timing in the recording: the cut is impossible, so the generated word plays, at the same slow rate.
+    expect(media.played).toHaveLength(1);
+    expect(media.played[0].key).toBe("せーさくきんり");
+    expect(media.played[0].options.rate).toBeLessThan(1);
+  });
+
+  test("Spell right after Slow word: only the spelling plays", async () => {
+    const { controller, webaudio } = setup({ delays: { [sentence.text]: 15 } });
+    const options = { word: word("方針"), sentence, voice, model: { ...timed, generatedSpeeds: [...timed.generatedSpeeds] }, settings, prefs };
+    const slow = slowWordPlan(options);
+    const spelled = spellPlan(options);
+    if (!slow.ok || !spelled.ok) throw new Error("plan");
+    void controller.articulate(slow.plan);
+    void controller.articulate(spelled.plan);
+    await drive(webaudio, controller);
+    expect(webaudio.played.map(item => item.key)).toEqual(["ほ", "お", "し", "ん", sentence.text]);
   });
 });

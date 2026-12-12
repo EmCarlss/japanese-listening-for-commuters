@@ -1553,6 +1553,85 @@ select.field {
   color: var(--ink-3);
 }
 
+/*
+ * Investigating one word while listening: four separate requests, none of which reveals the sentence. With its
+ * definition or meaning open the card needs more room, so the sentence's reserve grows with it: the stage scrolls to
+ * keep the selected word in view above the card instead of letting the card cover it.
+ */
+.player[data-panel="tall"] {
+  --reserve: 252px;
+}
+.listen-panel {
+  padding-right: 16px;
+}
+
+.listen-panel .word-panel-head {
+  min-height: 30px;
+  align-items: center;
+  padding-right: 40px;
+}
+
+.word-panel-position {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.peek-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.peek-button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 6px 2px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  transition: background-color 0.15s, color 0.15s, transform 0.12s var(--ease);
+}
+
+.peek-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.peek-button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.peek-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.peek-button:disabled {
+  opacity: 0.35;
+}
+
+.word-panel-meaning-line {
+  font-size: 16px;
+  line-height: 1.45;
+  animation: fade-in 0.2s var(--ease);
+}
+
+/* The one word shown while listening: readable, marked as the learner's choice, the rest still veiled. */
+.word[data-peek="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
 .meaning-button {
   justify-self: start;
   display: inline-flex;
@@ -1667,17 +1746,65 @@ select.field {
 
 .transport {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.25fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1.2fr 2.15fr 1fr;
   align-items: end;
   justify-items: center;
   padding: 4px 0 2px;
+}
+
+/*
+ * The word controls: Slow word and Spell act on one word, named above them ("Word 5/14") on a thin rule that spans
+ * both, so the name visibly belongs to the pair. The name turns to the accent when the learner chose the word.
+ */
+.word-tools {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  justify-items: center;
+  width: 100%;
+  padding-top: 15px;
+}
+
+.word-tools::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 14%;
+  right: 14%;
+  border-top: 1px solid var(--line-strong);
+  pointer-events: none;
+}
+
+.word-tools-target {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 8px;
+  background: var(--bg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.word-tools-target[data-selected] {
+  color: var(--accent);
+}
+
+.word-tools .transport-button {
+  min-width: 0;
+  width: 100%;
 }
 
 .transport-button {
   display: grid;
   justify-items: center;
   gap: 4px;
-  min-width: 64px;
+  min-width: 56px;
   padding: 4px 0;
   color: var(--ink);
   border-radius: var(--radius-m);
@@ -1831,7 +1958,8 @@ select.field {
     display: block;
   }
 
-  .player {
+  .player,
+  .player[data-panel="tall"] {
     --reserve: 96px;
   }
 
@@ -2479,6 +2607,73 @@ table.results th {
   font-weight: 600;
 }
 
+/* Punctuation experiments */
+.punctuation-lab {
+  display: grid;
+  gap: 14px;
+}
+
+.punctuation-items {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.punctuation-item {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.punctuation-texts {
+  display: grid;
+  gap: 2px;
+}
+
+.punctuation-texts .field-label {
+  margin: 0;
+}
+
+.punctuation-original {
+  font: 500 17px/1.5 var(--font-ja);
+}
+
+.punctuation-input {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.punctuation-input span {
+  font-family: var(--font-ja);
+  color: var(--ink-2);
+}
+
+.punctuation-variants {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.punctuation-variant {
+  display: grid;
+  justify-items: stretch;
+  gap: 4px;
+  align-content: start;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.punctuation-variant .button {
+  justify-self: start;
+}
+
+.rating-row.compact {
+  grid-template-columns: minmax(0, 1fr) repeat(2, 40px);
+}
+
 /* Word articulation experiments */
 .articulation-lab {
   display: grid;
@@ -2627,6 +2822,10 @@ table.results th {
     --reserve: 150px;
   }
 
+  .player[data-panel="tall"] {
+    --reserve: 224px;
+  }
+
   .japanese[data-size="s"] {
     font-size: clamp(21px, 5.8vw, 25px);
   }
@@ -2634,6 +2833,22 @@ table.results th {
   .japanese[data-size="xs"] {
     font-size: clamp(19px, 5.2vw, 22px);
     line-height: 2.2;
+  }
+}
+
+@media (max-width: 380px) {
+  .transport-button .disc {
+    width: 48px;
+    height: 48px;
+  }
+
+  .transport-button.main .disc {
+    width: 68px;
+    height: 68px;
+  }
+
+  .transport-button .label {
+    font-size: 11px;
   }
 }
 

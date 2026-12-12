@@ -243,3 +243,13 @@ Product-owner decisions of 2026-12-12 (listening-first phase):
 - Hosting stays within the existing Railway service and plan: one instance, no new services, databases or background
   timers; the audio cache is bounded.
 
+Product-owner decisions of 2026-12-12 (phase 3: adaptive learning):
+
+- Production spending limits stay at `LIMIT_DAILY_USD=1` and `LIMIT_MONTHLY_USD=5`; the server audio cache limit is
+  200 MB (`AUDIO_CACHE_MAX_MB`, now also the default). Do not raise them, change credentials or touch Tekisei.
+- Text sent to a speech provider is normalized on the server by what is spoken (sentence, phrase, word); lesson text is
+  never changed and every spoken character must reach the provider unchanged and in order. See
+  `docs/standalone-pwa/speech-normalization.md`. Raise `normalizationVersion` whenever the rules change.
+- Very slow, Slow word and Spell are separate controls. While listening, only the selected word may ever become
+  readable, and only on the learner's request.
+

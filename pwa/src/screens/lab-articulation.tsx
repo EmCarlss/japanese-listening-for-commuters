@@ -74,8 +74,8 @@ export function ArticulationLab({ sentence, voice, providers }: { sentence: Sent
     setDraft({});
   }, [sentence]);
 
-  const settings = (variant: Variant): ArticulationSettings => ({ technique: variant.technique, units: variant.units, unitPauseMs, naturalPauseMs, natural });
-  const planOf = (variant: Variant) => (voice && word ? articulationPlan({ word, sentence, voice, model, settings: settings(variant), prefs: getPrefs() }) : undefined);
+  const settings = (variant: Variant): ArticulationSettings => ({ technique: "mora-clips", slowWord: "generated", units: variant.units, unitPauseMs, naturalPauseMs, natural });
+  const planOf = (variant: Variant) => (voice && word ? articulationPlan({ word, sentence, voice, model, settings: settings(variant), prefs: getPrefs(), technique: variant.technique }) : undefined);
   const shown = blind ? blind.order.map(id => variants.find(item => item.id === id) as Variant) : variants;
   const nameOf = (variant: Variant, index: number) => (blind && !blind.revealed ? `Sample ${String.fromCharCode(65 + index)}` : variant.label);
 
@@ -166,7 +166,10 @@ export function ArticulationLab({ sentence, voice, providers }: { sentence: Sent
             const unavailable = outcome && !outcome.ok ? (outcome.reason === "FORM_UNSUPPORTED" ? "This model cannot pause between units" : "No kana for this word") : undefined;
             const requests = plan ? articulationRequests(plan).length : 0;
             const current = playback.status === "articulating" && playback.plan === plan;
-            const isCurrent = prefs.articulation.technique === variant.technique && prefs.articulation.units === variant.units;
+            const spelled = variant.technique === "mora-clips" || variant.technique === "mora-chant";
+            const isCurrent = spelled
+              ? prefs.articulation.technique === variant.technique && prefs.articulation.units === variant.units
+              : variant.technique === "slow-word" && prefs.articulation.slowWord === "generated";
             return (
               <div key={variant.id} className="articulation-sample">
                 <button type="button" className="sample" disabled={!plan} data-playing={current} onPointerDown={event => event.button === 0 && void play(variant)} onKeyDown={event => (event.key === "Enter" || event.key === " ") && void play(variant)}>
@@ -184,8 +187,8 @@ export function ArticulationLab({ sentence, voice, providers }: { sentence: Sent
                         ))}
                       </div>
                     ))}
-                    {(!blind || blind.revealed) && (
-                      <button type="button" className="button quiet" disabled={isCurrent} onClick={() => setPrefs({ articulation: { ...prefs.articulation, technique: variant.technique, units: variant.units } })}>
+                    {(!blind || blind.revealed) && variant.technique !== "slow-word-stretched" && (
+                      <button type="button" className="button quiet" disabled={isCurrent} onClick={() => setPrefs({ articulation: useVariant(prefs.articulation, variant) })}>
                         {isCurrent ? "Used in lessons" : "Use in lessons"}
                       </button>
                     )}
@@ -236,4 +239,10 @@ function shuffle<T>(items: readonly T[]) {
     [copy[index], copy[other]] = [copy[other], copy[index]];
   }
   return copy;
+}
+
+/** The lesson settings after choosing a variant: a mora technique for Spell, a slow-word technique for Slow word. */
+function useVariant(current: ArticulationSettings, variant: Variant): ArticulationSettings {
+  if (variant.technique === "mora-clips" || variant.technique === "mora-chant") return { ...current, technique: variant.technique, units: variant.units };
+  return { ...current, slowWord: "generated" };
 }

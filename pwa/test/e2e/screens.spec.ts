@@ -45,7 +45,17 @@ async function cycle(page: Page, prefix: string, all: boolean) {
   await word(page, "金融緩和").click();
   await page.waitForTimeout(700);
   await shot(page, `${prefix}-03-word-slowly`);
-  await page.waitForTimeout(6000);
+  await page.waitForTimeout(3000);
+  const panel = page.locator(".listen-panel");
+  await panel.getByRole("button", { name: "Show word" }).click();
+  await panel.getByRole("button", { name: "Reading", exact: true }).click();
+  await shot(page, `${prefix}-03b-listen-show-word`);
+  if (all) {
+    await panel.getByRole("button", { name: "Definition", exact: true }).click();
+    await panel.getByRole("button", { name: "English", exact: true }).click();
+    await shot(page, `${prefix}-03c-listen-word-help`);
+  }
+  await panel.getByRole("button", { name: "Close" }).click();
   await page.locator(".mode-row").getByRole("button", { name: "Read", exact: true }).click();
   await shot(page, `${prefix}-04-read`);
   await word(page, "政策金利").click();
@@ -94,6 +104,9 @@ for (const theme of ["light", "dark"] as const) {
     await shot(page, `${theme}-15-new-lesson`);
     await page.goto("/lab");
     await expect(page.getByRole("heading", { name: "Speech lab" })).toBeVisible();
+    await page.locator(".punctuation-lab").scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, -80));
+    await shot(page, `${theme}-16b-lab-punctuation`);
     await page.locator(".articulation-lab").scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, -80));
     await page.locator(".articulation-sample .sample").first().dispatchEvent("pointerdown", { button: 0 });
@@ -101,7 +114,7 @@ for (const theme of ["light", "dark"] as const) {
     await shot(page, `${theme}-16-lab-articulation`);
     await page.goto("/settings");
     await expect(page.getByText(/Usage and costs/)).toBeVisible();
-    await page.getByText("Hearing a word slowly").scrollIntoViewIfNeeded();
+    await page.getByText("Slow word and spelling").scrollIntoViewIfNeeded();
     await shot(page, `${theme}-17-settings`);
     await context.close();
   });

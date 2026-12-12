@@ -2,6 +2,7 @@ import {
   BookOpen,
   ChevronLeft,
   Ear,
+  Ellipsis,
   Languages,
   Play,
   RotateCcw,
@@ -12,9 +13,9 @@ import {
   Square,
   StepForward,
   TextQuote,
+  Turtle,
   Volume2,
   Wind,
-  ZoomIn,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { languageName } from "../../shared/languages.ts";
@@ -27,13 +28,14 @@ import { format, type Labels, useLabels } from "../app/i18n.ts";
 import { getPrefs, type Prefs, setPrefs, usePrefs } from "../app/prefs.ts";
 import { goBack } from "../app/router.ts";
 import { recordWord } from "../app/vocabulary.ts";
-import { articulationPlan } from "../lesson/articulation.ts";
+import { slowWordPlan, spellPlan } from "../lesson/articulation.ts";
 import { type PlayerAction, planFor, prefetchRequests } from "../lesson/plan.ts";
 import {
   initialSession,
   listeningAgain,
   reduceSession,
   type SessionAction,
+  type PeekAid,
   type SessionState,
   type Stage,
   unitPhraseIds,
@@ -41,7 +43,7 @@ import {
 } from "../lesson/session.ts";
 import { Segmented, Sheet, Switch } from "../ui/controls.tsx";
 import { JapaneseText, type SpokenState } from "../ui/japanese-text.tsx";
-import { AssistGuide, Beats, type CycleStep, StageCycle, WordPanel } from "../ui/learning.tsx";
+import { AssistGuide, Beats, type CycleStep, ListenWordPanel, StageCycle, WordPanel } from "../ui/learning.tsx";
 
 export function PlayerScreen({ id }: { id: string }) {
   const [lesson, setLesson] = useState<Lesson | null | undefined>(undefined);
@@ -167,11 +169,12 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
 
   // Keep the selected word clear of the explanation below it, on screens too short for long sentences.
   const stageRef = useRef<HTMLDivElement>(null);
+  const tallCard = !!(session.peek?.definition || session.peek?.meaning);
   useEffect(() => {
     if (!session.selectedWordId) return;
     const element = stageRef.current?.querySelector<HTMLElement>('.word[aria-pressed="true"]');
     element?.scrollIntoView({ block: "nearest" });
-  }, [session.selectedWordId]);
+  }, [session.selectedWordId, tallCard]);
 
   const act = useCallback((action: PlayerAction, tapAt = performance.now()) => {
     if (!voice) return;
@@ -192,14 +195,18 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     void controller.play(plan, tapAt);
   }, [lesson, voice, model, controller, dispatch]);
 
-  /** Plays one word extremely slowly: its morae, a pause, then the whole word. Reveals nothing. */
-  const articulate = useCallback((word: Word, tapAt = performance.now()) => {
+  /**
+   * Plays one word without revealing it. slow-word: slowly and continuously, from the very slow sentence recording
+   * when timing allows. spell: mora by mora, a pause, then the whole word.
+   */
+  const playWord = useCallback((word: Word, purpose: "slow-word" | "spell", tapAt = performance.now()) => {
     if (!voice) return;
     const current = sessionRef.current;
     const located = locate(lesson, current.step);
-    const outcome = articulationPlan({ word, sentence: located.sentence, voice, model, settings: getPrefs().articulation, prefs: getPrefs() });
+    const options = { word, sentence: located.sentence, voice, model, settings: getPrefs().articulation, prefs: getPrefs() };
+    const outcome = purpose === "spell" ? spellPlan(options) : slowWordPlan(options);
     if (!outcome.ok) {
-      setNotice(labels.articulationUnsupported);
+      setNotice(outcome.reason === "NO_PRONUNCIATION" ? labels.spellUnavailable : labels.articulationUnsupported);
       return;
     }
     setNotice(null);
@@ -209,7 +216,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     if ((state.status === "playing" || state.status === "loading") && state.plan.kind === "japanese") setResume({ unit, wordId: word.id });
     void controller.articulate(outcome.plan, tapAt);
     void recordWord(lesson, located.sentence, word, "pronunciation");
-  }, [lesson, voice, model, controller, labels.articulationUnsupported]);
+  }, [lesson, voice, model, controller, labels.articulationUnsupported, labels.spellUnavailable]);
 
   const toggleMain = useCallback((tapAt: number) => {
     const state = controller.state;
@@ -229,13 +236,16 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     act("play", tapAt);
   }, [act, controller, lesson, resume, voice, model]);
 
-  /** A tap on a word: an obscured word is heard slowly; a visible word's help advances one step. */
+  /**
+   * A tap on a word. While listening it selects the word and plays it slowly, revealing nothing; its card then offers
+   * spelling and, only on request, the word itself. While reading, a visible word's help advances one step.
+   */
   const onWord = useCallback((word: Word, visible: boolean) => {
     const current = sessionRef.current;
     const located = locate(lesson, current.step);
     if (!visible) {
       dispatch({ type: "target", wordId: word.id });
-      articulate(word);
+      playWord(word, "slow-word");
       return;
     }
     const before = current.assist[word.id];
@@ -243,7 +253,18 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     const after = sessionRef.current.assist[word.id];
     if (before === undefined && after === 1 && word.definition) void recordWord(lesson, located.sentence, word, "definition");
     if (before === 1 && after === 2) void recordWord(lesson, located.sentence, word, "translation");
-  }, [lesson, dispatch, articulate]);
+  }, [lesson, dispatch, playWord]);
+
+  /** One of the listening aids for the selected word: its written form, reading, definition or meaning. */
+  const peek = useCallback((word: Word, aid: PeekAid) => {
+    const current = sessionRef.current;
+    const before = current.peek?.wordId === word.id ? current.peek[aid] : false;
+    dispatch({ type: "peek", wordId: word.id, aid });
+    if (before) return;
+    const sentence = locate(lesson, current.step).sentence;
+    if (aid === "definition" && word.definition) void recordWord(lesson, sentence, word, "definition");
+    if (aid === "meaning") void recordWord(lesson, sentence, word, "translation");
+  }, [lesson, dispatch]);
 
   const revealMeaning = useCallback((word: Word) => {
     const current = sessionRef.current;
@@ -298,7 +319,13 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
         s: () => act("very-slow"),
         r: () => act("play"),
         l: () => setStage(unitStage(lesson, current) === "read" ? "listen" : "read"),
-        b: () => target && articulate(target),
+        w: () => target && playWord(target, "slow-word"),
+        m: () => target && playWord(target, "spell"),
+        b: () => target && playWord(target, "spell"),
+        h: () => {
+          if (unitStage(lesson, current) !== "listen" || !target) return;
+          peek(target, "written");
+        },
         t: () => {
           if (unitStage(lesson, current) !== "read") return;
           if (!current.translationShown) dispatch({ type: "clearSelection" });
@@ -315,7 +342,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [act, toggleMain, sheetOpen, setStage, lesson, articulate, target, dispatch]);
+  }, [act, toggleMain, sheetOpen, setStage, lesson, playWord, peek, target, dispatch]);
 
   const spoken = useMemo((): SpokenState | null => {
     if (!prefs.highlight || playback.status !== "playing" || playback.plan.kind !== "japanese" || !playback.tokens) return null;
@@ -334,12 +361,15 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     : `${format(labels.sentenceOf, { current: sentenceIndex + 1, total: lesson.sentences.length })} · ${phraseIndex + 1}/${sentence.phrases.length}`;
   const atEnd = nextStep === undefined;
   const assistLevel = selected && selectedVisible ? session.assist[selected.word.id] : undefined;
-  const panelOpen = selected !== undefined && selectedVisible && assistLevel !== undefined;
+  const readPanel = selected !== undefined && selectedVisible && assistLevel !== undefined;
+  const listenPanel = selected !== undefined && !selectedVisible && stage === "listen";
+  const panelOpen = readPanel || listenPanel;
+  const selectedPosition = selected ? words.findIndex(item => item.word.id === selected.word.id) + 1 : 0;
   const articulatingPosition = articulatingId ? words.findIndex(item => item.word.id === articulatingId) + 1 : 0;
   const beatCount = articulation?.beats ?? 0;
 
   return (
-    <div className="player" data-stage={stage} data-panel={panelOpen || undefined}>
+    <div className="player" data-stage={stage} data-panel={panelOpen ? (listenPanel && (session.peek?.definition || session.peek?.meaning) ? "tall" : true) : undefined}>
       <header className="topbar player-top">
         <button type="button" className="icon-button" aria-label={labels.back} onClick={goBack}><ChevronLeft aria-hidden /></button>
         <div className="topbar-title">
@@ -370,6 +400,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
             guide={prefs.readingGuide}
             spoken={spoken}
             articulatingId={articulatingId}
+            peek={session.peek?.written ? { wordId: session.peek.wordId, reading: session.peek.reading } : undefined}
             veil={prefs.veil}
             onWord={onWord}
             wordLabel={wordLabel}
@@ -377,7 +408,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
           />
           <div className="beats-slot">
             {beatCount > 0 && (
-              <Beats count={beatCount} active={activeBeats ?? []} label={format(labels.articulatingWord, { current: articulatingPosition, total: words.length })} />
+              <Beats count={beatCount} active={activeBeats ?? []} label={format(articulation?.purpose === "spell" ? labels.spellingWord : labels.articulatingWord, { current: articulatingPosition, total: words.length })} />
             )}
           </div>
           {stage === "read" && session.translationShown && (
@@ -405,7 +436,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
       </main>
 
       <aside className="assist" data-open={panelOpen || undefined}>
-        {panelOpen && selected && assistLevel !== undefined
+        {readPanel && selected && assistLevel !== undefined
           ? (
             <WordPanel
               key={selected.word.id}
@@ -414,7 +445,21 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
               labels={labels}
               languageName={support}
               onRevealMeaning={() => revealMeaning(selected.word)}
-              onHear={() => articulate(selected.word)}
+              onHear={() => playWord(selected.word, "slow-word")}
+              onClose={() => dispatch({ type: "clearSelection" })}
+            />
+          )
+          : listenPanel && selected
+          ? (
+            <ListenWordPanel
+              key={selected.word.id}
+              word={selected.word}
+              position={selectedPosition}
+              total={words.length}
+              peek={session.peek}
+              labels={labels}
+              languageName={support}
+              onAid={aid => peek(selected.word, aid)}
               onClose={() => dispatch({ type: "clearSelection" })}
             />
           )
@@ -445,14 +490,27 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
           <TransportButton label={labels.previous} icon={<SkipBack aria-hidden />} disabled={previousStep === undefined || !voice} onPress={() => act("previous")} />
           <TransportButton label={labels.verySlow} icon={<Snail aria-hidden />} disabled={!voice} onPress={tapAt => act("very-slow", tapAt)} />
           <TransportButton main label={mainLabel} icon={mainIcon} disabled={!voice} loading={showLoading} onPress={toggleMain} />
-          <TransportButton
-            label={labels.wordSlowly}
-            caption={target ? `${labels.word} ${targetPosition}/${words.length}` : labels.word}
-            icon={<ZoomIn aria-hidden />}
-            disabled={!voice || !target}
-            active={articulatingId !== undefined}
-            onPress={tapAt => target && articulate(target, tapAt)}
-          />
+          <div className="word-tools" role="group" aria-label={target ? format(labels.wordPosition, { current: targetPosition, total: words.length }) : labels.word}>
+            <span className="word-tools-target" aria-hidden="true" data-selected={selected !== undefined || undefined}>
+              {target ? format(labels.wordTarget, { current: targetPosition, total: words.length }) : labels.word}
+            </span>
+            <TransportButton
+              label={format(labels.slowWordOf, { current: targetPosition, total: words.length })}
+              caption={labels.slowWord}
+              icon={<Turtle aria-hidden />}
+              disabled={!voice || !target}
+              active={articulation?.purpose === "slow-word"}
+              onPress={tapAt => target && playWord(target, "slow-word", tapAt)}
+            />
+            <TransportButton
+              label={format(labels.spellOf, { current: targetPosition, total: words.length })}
+              caption={labels.spell}
+              icon={<Ellipsis aria-hidden />}
+              disabled={!voice || !target}
+              active={articulation?.purpose === "spell"}
+              onPress={tapAt => target && playWord(target, "spell", tapAt)}
+            />
+          </div>
           <TransportButton label={labels.next} icon={<SkipForward aria-hidden />} disabled={atEnd || !voice} onPress={() => act("next")} invite={cycle === 3 && !atEnd} />
         </div>
       </footer>

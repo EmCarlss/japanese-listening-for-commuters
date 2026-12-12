@@ -91,7 +91,8 @@ export function planFor(options: {
   if (wholeSentence) {
     return { kind: "japanese", request: sentenceRequest, phrases: sentence.phrases, cut: null, fallback: null, rate, speed };
   }
-  const phraseRequest: SpeechRequest = { text: phrase.text, language: "ja", voice, speed: requestSpeed };
+  // A phrase generated on its own is normalized as a phrase: punctuation at its edges is not sent to the provider.
+  const phraseRequest: SpeechRequest = { text: phrase.text, language: "ja", voice, speed: requestSpeed, utterance: "phrase" };
   const single = sentence.phrases.length === 1;
   const cutFromSentence = !single && prefs.phraseAudio === "auto" && model?.alignment === true;
   if (single || cutFromSentence) {
@@ -130,7 +131,7 @@ export function prefetchRequests(options: {
     const sentence = lesson.sentences[index];
     if (mode === "phrase" && separate && sentence.phrases.length > 1) {
       const start = index === sentenceIndex ? locate(lesson, step).phraseIndex : 0;
-      for (const item of sentence.phrases.slice(start)) requests.push({ text: item.text, language: "ja", voice, speed: requestSpeed });
+      for (const item of sentence.phrases.slice(start)) requests.push({ text: item.text, language: "ja", voice, speed: requestSpeed, utterance: "phrase" });
     } else {
       requests.push({ text: sentence.text, language: "ja", voice, speed: requestSpeed });
     }

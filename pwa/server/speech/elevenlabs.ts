@@ -144,9 +144,13 @@ export class ElevenLabsProvider implements SpeechProvider {
     };
   }
 
-  /** The text sent to ElevenLabs: plain text, or units separated by break tags built here from validated kana. */
+  /**
+   * The text sent to ElevenLabs: plain text, or units separated by break tags built here from validated kana. Angle
+   * brackets in plain text become their full-width forms, so lesson text can never be read as control markup
+   * (ElevenLabs interprets tags such as <break> in the text). Both are symbols, which timing ignores.
+   */
   static input(request: Pick<SynthesisRequest, "text" | "form">) {
-    if (!request.form) return { text: request.text, separator: "" };
+    if (!request.form) return { text: request.text.replaceAll("<", "＜").replaceAll(">", "＞"), separator: "" };
     const separator = `<break time="${(request.form.pauseMs / 1000).toFixed(2)}s" />`;
     return { text: request.form.units.join(separator), separator };
   }

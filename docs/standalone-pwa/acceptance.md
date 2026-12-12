@@ -39,9 +39,18 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
 - [ ] A new sentence opens in **Listen**: word shapes are visible, the text is not. Nothing readable shows through in
       light or dark appearance, at larger text sizes, or when long-pressing a word (no selection, no Look Up).
 - [ ] *Play*: the spoken word lights up and stays unreadable. Note whether the highlight keeps pace with the real voice.
-- [ ] Tap a hidden word: it is spoken extremely slowly, then whole. Nothing is revealed. The sentence stops and does not
-      overlap; *Continue* resumes from that word.
-- [ ] *Word* names its target ("Word 5/14") and plays that word. Its target follows the spoken word during playback.
+- [ ] Tap a hidden word: it is selected (ring) and spoken slowly and continuously. Nothing is revealed. The sentence
+      stops and does not overlap; *Continue* resumes from that word. The selected ring and the spoken-word highlight
+      look clearly different.
+- [ ] *Slow word* and *Spell* sit together under the name of their target ("Word 5/14"). Without a selection the target
+      follows the spoken word. *Spell* plays the morae, a pause, then the whole word; *Slow word* plays it continuously.
+      Both are easy to hit with one thumb on the iPhone, and *Very slow* still plays the whole phrase or sentence.
+- [ ] The selected word's card, while listening: *Show word* reveals only that word, in place (nothing moves, every
+      other word and all punctuation stay hidden); *Reading* puts furigana above it; *Definition* and the support
+      language show the explanation and meaning; *Hide word* and closing the card conceal it again. Reach all of it
+      with one hand.
+- [ ] With a real ElevenLabs voice in phrase mode, listen for punctuation read aloud (for example "ten" after 、, or a
+      sound for 「」). Note the provider and model. Repeat with *Always generate phrases* in Settings.
 - [ ] *Read* reveals the sentence without moving any word. First tap on a word: furigana directly above it and a simple
       Japanese explanation, no English. Second tap: the meaning in the support language and "Added to difficult words".
       Third tap closes. Another word starts its own sequence.
@@ -50,12 +59,22 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
 - [ ] Phrase mode: only the current phrase is emphasized and revealed; moving to the next phrase keeps what was read.
 - [ ] Switching Phrase/Sentence and changing any display setting never starts audio.
 - [ ] Written and spoken translations are offered only in reading, and only on request.
-- [ ] Rapid tapping of words, *Word*, *Play* and *Next* never overlaps audio, and the last tap wins.
+- [ ] Rapid tapping of words, *Slow word*, *Spell*, *Play* and *Next* never overlaps audio, and the last tap wins.
 - [ ] *Words* (bookmark icon in the library) lists the words whose meaning was revealed, with their sentences; remove,
       undo, export and import work. Close the app fully and reopen: the words are still there.
 - [ ] Rotate to landscape and back during playback: nothing resets.
 - [ ] An older lesson (created before this version) still opens, plays, shows furigana and its meanings, and says that
       it has no Japanese explanations.
+
+## Punctuation in speech (per provider and model)
+
+Follow [speech-normalization.md](speech-normalization.md#speech-lab-punctuation-experiments):
+
+- [ ] In the Speech lab → *Punctuation*, for each configured provider and model, hear every item *As written* and
+      *Normalized* (and *Cut from sentence* for phrases). Mark whether punctuation was spoken and rate naturalness.
+- [ ] Record whether Eleven v4 Turbo returns timing (the lab's alignment inspector shows it). Without timing, phrases
+      are always generated on their own and highlighting is unavailable.
+- [ ] Export the ratings and keep them with the decision.
 
 ## Word articulation (native-speaker evaluation, required before approval)
 

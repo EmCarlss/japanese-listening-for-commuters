@@ -11,7 +11,7 @@ deployed on Railway by the product owner; in this phase no real language or spee
 paid test budget was authorized. Word articulation techniques and the Japanese explanations need human evaluation,
 ideally by a native speaker, before they are considered settled. See [the architecture](../docs/standalone-pwa/architecture.md),
 [the listening-first phase report](../docs/standalone-pwa/listening-first.md),
-[word articulation](../docs/standalone-pwa/articulation.md), [provider research](../docs/standalone-pwa/provider-research.md),
+[word articulation](../docs/standalone-pwa/articulation.md), [speech normalization](../docs/standalone-pwa/speech-normalization.md), [provider research](../docs/standalone-pwa/provider-research.md),
 [iOS notes](../docs/standalone-pwa/ios-pwa.md), [experiment log](../docs/standalone-pwa/experiments.md) and
 [acceptance checklist](../docs/standalone-pwa/acceptance.md).
 
@@ -20,8 +20,14 @@ ideally by a native speaker, before they are considered settled. See [the archit
 - **Listening-first lessons.** Listen → Read and understand → Listen again → Next. New sentences start obscured as
   word shapes with the spoken word highlighted; *Read* reveals them without moving a word. Phrase and sentence modes
   share one position and one stable layout; play, replay, very slow, whole sentence, natural speed, previous and next.
-- **Word articulation.** Tap a hidden word, or *Word*, to hear it extremely slowly by its morae, a pause, then whole,
-  from the lesson's contextual pronunciation. Four techniques, compared in the speech lab; none approved yet.
+- **Slow word and Spell.** Tap a hidden word to hear it slowly and continuously (cut from the very slow sentence
+  recording when timing allows). *Spell* plays it mora by mora, a pause, then whole, from the lesson's contextual
+  pronunciation. Both sit under the name of the word they act on. Techniques are compared in the speech lab; none is
+  approved yet.
+- **One word while listening.** The selected word's card reveals, only on request and one at a time, its written form
+  in place, its reading, a simple Japanese definition and its meaning. The rest of the sentence stays hidden.
+- **Clean speech input.** Punctuation that a voice could read aloud is never sent: the server normalizes the text it
+  sends by what is spoken (sentence, phrase or word), keeps lesson text unchanged and preserves timing.
 - **Japanese-first help.** First tap on a word while reading: furigana directly above it and a simple Japanese
   definition (romaji only as a preference). Second tap: the meaning in the support language.
 - **Difficult words.** Words whose meaning was revealed are collected on the device, identified by lemma and reading,
@@ -34,8 +40,8 @@ ideally by a native speaker, before they are considered settled. See [the archit
   column and keyboard shortcuts on desktop; one state for every width.
 - **Speech lab.** Compare providers, models, voices and speeds on identical authored material, generated slow speech
   against pitch-preserving playback rate, phrase cuts against separately generated phrases, inspect timing on a
-  waveform, measure latency, cost and text fidelity, run blinded listening comparisons, and rate word articulation
-  techniques blind.
+  waveform, measure latency, cost and text fidelity, run blinded listening comparisons, rate word articulation
+  techniques blind, and check punctuation (as written, normalized and cut from the sentence) per provider and model.
 - **Offline and installable.** Service worker shell, lessons, audio and vocabulary in IndexedDB, session restoration.
 - **Private and cost-controlled.** Owner password, server-side sessions, durable spending limits, a kill switch, a
   bounded audio cache.
@@ -105,7 +111,7 @@ documented response shapes.
 | `GEMINI_API_KEY` | for Gemini | – | Enables Gemini 3.8 TTS voices. |
 | `DEFAULT_VOICE` | – | first configured | `provider:model:voice`, for example `elevenlabs:eleven_multilingual_v2:abc123`. |
 | `PRICING_OVERRIDES` | – | – | JSON object of price keys to USD, overriding the built-in table in `server/usage/pricing.ts`. |
-| `AUDIO_CACHE_MAX_MB` | – | 500 | Size limit of the server's audio cache. Beyond it the least recently used recordings are removed after each write (no timers). |
+| `AUDIO_CACHE_MAX_MB` | – | 200 | Size limit of the server's audio cache. Beyond it the least recently used recordings are removed after each write (no timers). |
 | `MOCK_PROVIDERS` | – | dev: `true`, prod: `false` | Adds the mock voice and, without an OpenAI key, the mock lesson generator. |
 | `TRUST_PROXY` | – | prod: `true` | Use the last `X-Forwarded-For` entry for sign-in rate limiting. |
 

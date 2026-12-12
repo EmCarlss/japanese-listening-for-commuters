@@ -134,7 +134,7 @@ export function loadConfig(env: Env = process.env, cwd = process.cwd()): Config 
     staticDir: path.resolve(cwd, text(env.STATIC_DIR) ?? "dist"),
     mockProviders: flag(env.MOCK_PROVIDERS, !production),
     mockDelayMs: number(env.MOCK_DELAY_MS, 600, { max: 10_000 }),
-    audioCacheMaxBytes: number(env.AUDIO_CACHE_MAX_MB, 500, { min: 10, max: 100_000 }) * 1024 * 1024,
+    audioCacheMaxBytes: number(env.AUDIO_CACHE_MAX_MB, 200, { min: 10, max: 100_000 }) * 1024 * 1024,
     aiEnabledByEnv: flag(env.AI_GENERATION_ENABLED, true),
     limits: {
       dailyUsd: number(env.LIMIT_DAILY_USD, 2, { max: 1000 }),

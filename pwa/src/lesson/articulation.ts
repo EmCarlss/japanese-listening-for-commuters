@@ -25,6 +25,11 @@ import { type PlanPreferences, speedSource } from "./plan.ts";
 //
 // Then a pause and the whole word at natural pronunciation: cut from the sentence recording the learner heard when
 // the provider's timing allows, otherwise generated from the pronunciation.
+//
+// The learner reaches these through two controls (spellPlan and slowWordPlan below):
+// - Spell: a mora technique followed by the natural word. Only for words with a contextual pronunciation.
+// - Slow word: the word slowly and continuously, by default cut from the very slow recording of its own sentence, so
+//   that its reading and accent are exactly those of the sentence; generated on its own when that cannot be done.
 
 /** One beat of the word, and the characters of a recording's text that sound it. from/to -1: the whole recording. */
 export type BeatSpan = { readonly beat: number; readonly from: number; readonly to: number };
@@ -41,20 +46,24 @@ export type ArticulationPart =
   }
   | {
     readonly kind: "cut";
-    readonly role: "natural";
+    readonly role: "slow" | "natural";
     /** The sentence recording to cut the word from, and the phrases it contains. */
     readonly sentence: SpeechRequest;
     readonly phrases: readonly Phrase[];
     readonly tokenId: string;
-    /** Played instead when the recording's timing cannot locate the word. */
+    readonly rate: number;
+    /** Played instead when the recording's timing cannot locate the word, at fallbackRate. */
     readonly fallback: SpeechRequest;
+    readonly fallbackRate: number;
   }
   | { readonly kind: "gap"; readonly ms: number; readonly beats: readonly number[] };
 
 export type ArticulationPlan = {
   readonly kind: "articulation";
+  /** Which control asked for it: the lab's comparisons count as spell. */
+  readonly purpose: "spell" | "slow-word";
   readonly wordId: string;
-  readonly technique: ArticulationTechnique;
+  readonly technique: ArticulationTechnique | "context";
   /** Number of morae, shown as beats. */
   readonly beats: number;
   readonly parts: readonly ArticulationPart[];
@@ -62,7 +71,9 @@ export type ArticulationPlan = {
   readonly basis: "pronunciation" | "reading";
 };
 
-export type ArticulationOutcome = { readonly ok: true; readonly plan: ArticulationPlan } | { readonly ok: false; readonly reason: "FORM_UNSUPPORTED" | "NO_KANA" };
+export type ArticulationOutcome =
+  | { readonly ok: true; readonly plan: ArticulationPlan }
+  | { readonly ok: false; readonly reason: "FORM_UNSUPPORTED" | "NO_KANA" | "NO_PRONUNCIATION" };
 
 /** Length of a silent beat (the geminate closure in the mora policy), in milliseconds. */
 export const silentBeatMs = 320;
@@ -78,7 +89,7 @@ export function articulationPlan(options: {
   technique?: ArticulationTechnique;
 }): ArticulationOutcome {
   const { word, sentence, voice, model, settings, prefs } = options;
-  const ja = (text: string, speed: SpeechRequest["speed"]): SpeechRequest => ({ text, language: "ja", voice, speed });
+  const ja = (text: string, speed: SpeechRequest["speed"]): SpeechRequest => ({ text, language: "ja", voice, speed, utterance: "word" });
 
   // Older lessons have no contextual pronunciation. Their reading is orthographic (は is written は, not ワ), so only
   // the continuous slow word is honest: splitting it into morae would assert a pronunciation the lesson never gave.
@@ -151,11 +162,76 @@ export function articulationPlan(options: {
   if (settings.natural === "cut" && model?.alignment) {
     // The recording the learner hears for this sentence at their chosen speed, which is usually already on the device.
     const { requestSpeed } = speedSource(model, prefs.speed, prefs.slowing);
-    parts.push({ kind: "cut", role: "natural", sentence: ja(sentence.text, requestSpeed), phrases: sentence.phrases, tokenId: word.id, fallback: naturalWord });
+    const recording: SpeechRequest = { text: sentence.text, language: "ja", voice, speed: requestSpeed };
+    parts.push({ kind: "cut", role: "natural", sentence: recording, phrases: sentence.phrases, tokenId: word.id, rate: 1, fallback: naturalWord, fallbackRate: 1 });
   } else {
     parts.push({ kind: "clip", role: "natural", request: naturalWord, rate: 1, beats: [], trim: true });
   }
-  return { ok: true, plan: { kind: "articulation", wordId: word.id, technique, beats: beatCount, parts, basis } };
+  return { ok: true, plan: { kind: "articulation", purpose: "spell", wordId: word.id, technique, beats: beatCount, parts, basis } };
+}
+
+type WordPlanOptions = {
+  word: Word;
+  sentence: Sentence;
+  voice: VoiceRef;
+  model: ModelInfo | undefined;
+  settings: ArticulationSettings;
+  prefs: PlanPreferences;
+};
+
+/**
+ * The Spell control: the word mora by mora with the configured technique, then the whole word. A word without a
+ * contextual pronunciation (lessons before schema 2) cannot be spelled honestly, because its orthographic reading does
+ * not say how it is pronounced (は read as ワ, long vowels); Slow word remains available for it.
+ */
+export function spellPlan(options: WordPlanOptions): ArticulationOutcome {
+  if (!options.word.pronunciation) return { ok: false, reason: "NO_PRONUNCIATION" };
+  return articulationPlan({ ...options, technique: options.settings.technique });
+}
+
+/**
+ * The Slow word control: the word slowly and continuously. From the very slow recording of its sentence (the same
+ * recording the Very slow control plays, so usually already loaded) when the provider gives timing; otherwise, or
+ * when the learner chose it, the word's pronunciation (or reading, in older lessons) generated on its own.
+ */
+export function slowWordPlan(options: WordPlanOptions): ArticulationOutcome {
+  const { word, sentence, voice, model, settings, prefs } = options;
+  const written = word.reading ?? (kanaOnly.test(word.text) ? word.text : undefined);
+  const kana = word.pronunciation ? speechKana(word.pronunciation, word.text) : written;
+  const beats = word.pronunciation ? morae(word.pronunciation).length : written ? morae(toKatakana(written)).length : 0;
+  const slowest = speedSource(model, "very-slow", prefs.slowing);
+  const generated: SpeechRequest | undefined = kana ? { text: kana, language: "ja", voice, speed: slowest.requestSpeed, utterance: "word" } : undefined;
+  const basis = word.pronunciation ? "pronunciation" : "reading";
+  if (settings.slowWord === "context" && model?.alignment) {
+    const recording: SpeechRequest = { text: sentence.text, language: "ja", voice, speed: slowest.requestSpeed };
+    if (!generated) return { ok: false, reason: "NO_KANA" };
+    return {
+      ok: true,
+      plan: {
+        kind: "articulation",
+        purpose: "slow-word",
+        wordId: word.id,
+        technique: "context",
+        beats,
+        basis,
+        parts: [{ kind: "cut", role: "slow", sentence: recording, phrases: sentence.phrases, tokenId: word.id, rate: slowest.rate, fallback: generated, fallbackRate: slowest.rate }],
+      },
+    };
+  }
+  if (!generated || !kana) return { ok: false, reason: "NO_KANA" };
+  const spans = moraRanges(kana).map((range, index) => ({ beat: index, ...range }));
+  return {
+    ok: true,
+    plan: {
+      kind: "articulation",
+      purpose: "slow-word",
+      wordId: word.id,
+      technique: "slow-word",
+      beats,
+      basis,
+      parts: [{ kind: "clip", role: "slow", request: generated, rate: slowest.rate, beats: spans, trim: true }],
+    },
+  };
 }
 
 /** The recordings a plan needs, for prefetching and bounded-concurrency loading. */

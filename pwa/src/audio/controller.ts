@@ -186,7 +186,7 @@ export class PlaybackController {
    */
   async articulate(plan: ArticulationPlan, tapAt = performance.now()) {
     const intent = ++this.#intent;
-    const stretched = plan.parts.some(part => part.kind === "clip" && part.rate !== 1);
+    const stretched = plan.parts.some(part => (part.kind === "clip" && part.rate !== 1) || (part.kind === "cut" && (part.rate !== 1 || part.fallbackRate !== 1)));
     const engine = stretched || this.#preferred() === "media" ? this.#engines.media : this.#engines.webaudio;
     engine.unlock();
     this.#engines.webaudio.stop();
@@ -219,12 +219,12 @@ export class PlaybackController {
         const span = await this.#wordSpan(part, sentence, engine);
         if (!current()) return;
         if (span) {
-          steps.push({ kind: "sound", role: "natural", audio: sentence, segment: span, rate: 1, beatTimes: null, wholeBeats: [] });
+          steps.push({ kind: "sound", role: part.role, audio: sentence, segment: span, rate: part.rate, beatTimes: null, wholeBeats: [] });
         } else {
           // The word cannot be located in the sentence recording, so the separately generated word is played.
           const audio = await this.#library.load(part.fallback);
           if (!current()) return;
-          steps.push({ kind: "sound", role: "natural", audio, segment: spokenSpan(audio), rate: 1, beatTimes: null, wholeBeats: [] });
+          steps.push({ kind: "sound", role: part.role, audio, segment: spokenSpan(audio), rate: part.fallbackRate, beatTimes: null, wholeBeats: [] });
         }
       }
       await Promise.all(steps.flatMap(step => (step.kind === "sound" ? [engine.warm(step.audio)] : [])));
@@ -283,7 +283,7 @@ export class PlaybackController {
 }
 
 function requestKey(request: SpeechRequest) {
-  return JSON.stringify([request.text, request.language, request.voice.provider, request.voice.model, request.voice.voice, request.speed, request.form ?? null]);
+  return JSON.stringify([request.text, request.language, request.voice.provider, request.voice.model, request.voice.voice, request.speed, request.form ?? null, request.utterance ?? null]);
 }
 
 function uniqueRequests(parts: readonly ArticulationPart[]) {

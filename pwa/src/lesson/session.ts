@@ -14,10 +14,27 @@ import { adjacentStep, clampStep, type Lesson, type ListeningMode, locate } from
 //   and a simple Japanese definition (level 1), then the meaning in the support language (level 2). Tapping the
 //   selected word at level 2 closes it. A word remembers the level it reached for as long as the learner stays in
 //   the sentence, and each word progresses independently.
+// - In listening, the learner can investigate one word without leaving listening or revealing the sentence: the
+//   selected word can be heard slowly or spelled (audio, nothing shown), and then, only if asked, its written form,
+//   its reading above it, its simple Japanese definition and its meaning in the support language. These are separate
+//   requests, not a sequence to step through. Only the selected word ever becomes readable: selecting another word,
+//   closing the selection, changing the stage or moving on conceals it again.
 // No action here plays audio: playback is a separate, explicit step taken by the controls.
 
 export type Stage = "listen" | "read";
 export type AssistLevel = 1 | 2;
+
+/** What of the selected word is shown while listening. The rest of the sentence stays obscured. */
+export type PeekAid = "written" | "reading" | "definition" | "meaning";
+export type Peek = {
+  readonly wordId: string;
+  /** The written form, in place in the sentence. */
+  readonly written: boolean;
+  /** The reading above the written form; implies the written form. */
+  readonly reading: boolean;
+  readonly definition: boolean;
+  readonly meaning: boolean;
+};
 
 export type SessionState = {
   readonly step: number;
@@ -31,6 +48,8 @@ export type SessionState = {
   readonly selectedWordId: string | undefined;
   /** The assistance level each word of the current sentence has reached. */
   readonly assist: Readonly<Record<string, AssistLevel>>;
+  /** Listening assistance for the selected word; always about selectedWordId when present. */
+  readonly peek: Peek | undefined;
 };
 
 export type SessionAction =
@@ -45,6 +64,10 @@ export type SessionAction =
   | { readonly type: "assist"; readonly wordId: string }
   /** The explicit request for the support-language meaning of the selected word, from the explanation panel. */
   | { readonly type: "reveal-meaning"; readonly wordId: string }
+  /** Shows or hides one aid for the selected word while listening. */
+  | { readonly type: "peek"; readonly wordId: string; readonly aid: PeekAid }
+  /** Conceals everything shown of the selected word while listening, keeping it selected. */
+  | { readonly type: "conceal" }
   | { readonly type: "clearSelection" };
 
 export function initialSession(lesson: Lesson, saved?: { step?: unknown; mode?: unknown }): SessionState {
@@ -57,7 +80,24 @@ export function initialSession(lesson: Lesson, saved?: { step?: unknown; mode?: 
     translationShown: false,
     selectedWordId: undefined,
     assist: {},
+    peek: undefined,
   };
+}
+
+/** Whether the aid is shown for the word while listening. */
+export function peeking(state: SessionState, wordId: string, aid: PeekAid) {
+  return state.peek?.wordId === wordId && state.peek[aid];
+}
+
+function togglePeek(peek: Peek | undefined, wordId: string, aid: PeekAid): Peek | undefined {
+  const base: Peek = peek?.wordId === wordId ? peek : { wordId, written: false, reading: false, definition: false, meaning: false };
+  const on = !base[aid];
+  const next: Peek = aid === "written"
+    ? { ...base, written: on, reading: on ? base.reading : false }
+    : aid === "reading"
+    ? { ...base, reading: on, written: on ? true : base.written }
+    : { ...base, [aid]: on };
+  return next.written || next.reading || next.definition || next.meaning ? next : undefined;
 }
 
 /** The phrase ids of the unit the learner is on: the current phrase, or the whole sentence in sentence mode. */
@@ -85,10 +125,10 @@ function moveTo(lesson: Lesson, state: SessionState, step: number): SessionState
   if (step === state.step) return state;
   const { sentenceIndex } = locate(lesson, step);
   if (sentenceIndex !== state.sentenceIndex) {
-    return { ...state, step, sentenceIndex, phrases: {}, assist: {}, selectedWordId: undefined, translationShown: false };
+    return { ...state, step, sentenceIndex, phrases: {}, assist: {}, selectedWordId: undefined, peek: undefined, translationShown: false };
   }
   // Another phrase of the same sentence: what was revealed stays revealed. The translation belonged to the old unit.
-  return { ...state, step, selectedWordId: undefined, translationShown: state.mode === "sentence" ? state.translationShown : false };
+  return { ...state, step, selectedWordId: undefined, peek: undefined, translationShown: state.mode === "sentence" ? state.translationShown : false };
 }
 
 export function reduceSession(lesson: Lesson, state: SessionState, action: SessionAction): SessionState {
@@ -101,7 +141,7 @@ export function reduceSession(lesson: Lesson, state: SessionState, action: Sessi
       return moveTo(lesson, state, clampStep(lesson, action.step));
     case "mode":
       if (action.mode === state.mode) return state;
-      return { ...state, mode: action.mode, selectedWordId: undefined, translationShown: false };
+      return { ...state, mode: action.mode, selectedWordId: undefined, peek: undefined, translationShown: false };
     case "stage": {
       const ids = unitPhraseIds(lesson, state);
       const phrases = { ...state.phrases };
@@ -110,26 +150,34 @@ export function reduceSession(lesson: Lesson, state: SessionState, action: Sessi
         else if (phrases[id] === "read") phrases[id] = "again";
       }
       // The written translation belongs to reading; it is hidden again for listening.
-      return { ...state, phrases, translationShown: action.stage === "read" ? state.translationShown : false };
+      return { ...state, phrases, peek: undefined, translationShown: action.stage === "read" ? state.translationShown : false };
     }
     case "translation":
       return { ...state, translationShown: !state.translationShown };
     case "target":
-      return state.selectedWordId === action.wordId ? state : { ...state, selectedWordId: action.wordId };
+      return state.selectedWordId === action.wordId ? state : { ...state, selectedWordId: action.wordId, peek: undefined };
     case "assist": {
       const level = state.assist[action.wordId];
       if (state.selectedWordId !== action.wordId) {
         // Selecting a word starts its own sequence, or shows what it already reached.
-        return { ...state, selectedWordId: action.wordId, assist: level ? state.assist : { ...state.assist, [action.wordId]: 1 } };
+        return { ...state, selectedWordId: action.wordId, peek: undefined, assist: level ? state.assist : { ...state.assist, [action.wordId]: 1 } };
       }
       if (level === undefined) return { ...state, assist: { ...state.assist, [action.wordId]: 1 } };
       if (level === 1) return { ...state, assist: { ...state.assist, [action.wordId]: 2 } };
-      return { ...state, selectedWordId: undefined };
+      return { ...state, selectedWordId: undefined, peek: undefined };
     }
     case "reveal-meaning":
       if (state.selectedWordId !== action.wordId || state.assist[action.wordId] !== 1) return state;
       return { ...state, assist: { ...state.assist, [action.wordId]: 2 } };
+    case "peek": {
+      // Only the word being investigated, and only in listening: reading shows everything anyway.
+      if (unitStage(lesson, state) !== "listen") return state;
+      const peek = togglePeek(state.selectedWordId === action.wordId ? state.peek : undefined, action.wordId, action.aid);
+      return { ...state, selectedWordId: action.wordId, peek };
+    }
+    case "conceal":
+      return state.peek === undefined ? state : { ...state, peek: undefined };
     case "clearSelection":
-      return state.selectedWordId === undefined ? state : { ...state, selectedWordId: undefined };
+      return state.selectedWordId === undefined && state.peek === undefined ? state : { ...state, selectedWordId: undefined, peek: undefined };
   }
 }

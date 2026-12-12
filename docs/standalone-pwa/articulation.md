@@ -4,17 +4,44 @@ How the app lets a learner hear one word extremely slowly, why it is built this 
 out by listening. Written for the product owner, a native-speaker evaluator and future agents. Status on 2026-12-12:
 **implemented and verified with the mock voice only; no technique is approved for production.**
 
-## What the learner gets
+## What the learner gets (updated in phase 3)
 
-Tapping an obscured word while listening, or pressing **Word** (which names its target, "Word 5/14"), plays:
+There are three separate slowing controls in the transport, so the learner never has to guess what a button will play:
 
-1. the word's units slowly and separately,
-2. a pause (700 ms by default),
-3. the whole word, naturally.
+| Control | Plays | Acts on |
+| --- | --- | --- |
+| **Very slow** | The current phrase or sentence, very slow but intelligible | The unit |
+| **Slow word** | The selected word slowly and continuously, keeping its unity as a word | The word named above the pair ("Word 5/14") |
+| **Spell** | The word mora by mora (the technique below), a pause (700 ms by default), then the whole word naturally | The same word |
 
-Nothing is revealed: no kanji, kana, romaji, definition or translation. A row of dots, one per mora, shows the rhythm
-and lights the sounding beat. If a sentence was playing, it stops (never overlaps), and the main button offers
-**Continue** from that word.
+Tapping an obscured word while listening selects it and plays **Slow word** at once. Nothing is revealed: no kanji,
+kana, romaji, definition or translation. While a word is sounding, a row of dots (one per mora) shows its rhythm; when
+the timing is known, the dot for the sounding beat lights. If a sentence was playing, it stops (never overlaps), and the
+main button offers **Continue** from that word. The pair's caption names the selected word, or else the word being
+spoken, or else the unit's first word, and turns to the accent colour when the learner chose the word. Keyboard: `W`
+slow word, `M` spell (`B` still works).
+
+### Slow word
+
+By default the word is **cut from the very slow recording of its own sentence**: the same recording the Very slow
+control plays, usually already loaded. The reading, accent and devoicing are exactly those of the sentence, because
+the provider spoke the word in context. The cut stops halfway into the gap to each neighbouring word. A voice that
+cannot generate slow speech (Eleven v4 Turbo, v3) is slowed with pitch-preserving playback rate (0.65).
+
+When the recording's timing cannot locate the word, the word's pronunciation is generated on its own at the slowest
+speed instead, and so it is when the learner chooses "The word alone" in Settings. This works for older lessons too,
+from the sentence or from their reading.
+
+### Spell
+
+Spell uses the configured mora technique (Settings → Slow word and spelling: mora clips by default, or mora chant) and
+needs the word's **contextual pronunciation**. Older lessons (schema 1) have only an orthographic reading, so Spell
+refuses their words with a message instead of guessing (`は` would be spelled ハ, `せい` as セ・イ). Slow word still
+works for them.
+
+The continuous slow-word techniques remain in the speech lab for comparison. Choosing "Slow word" there with **Use in
+lessons** sets the Slow word control to "The word alone". Settings saved by the previous version with a slow-word
+technique are migrated the same way, and Spell gets the default mora technique.
 
 ## What it rests on
 
@@ -71,8 +98,9 @@ exactly the contextual pronunciation) when the provider's timing locates it, oth
 on its own. A cut never reaches into the neighbouring words: it stops halfway into the gap. Without timing (Gemini) the
 whole word is always generated, never estimated.
 
-Older lessons (schema 1) have no pronunciation, only an orthographic reading. For them only the continuous slow word is
-played, from the reading, because splitting `は` or `せい` into morae would assert a pronunciation the lesson never gave.
+Older lessons (schema 1) have no pronunciation, only an orthographic reading. For them only Slow word is offered: from
+the sentence recording, or from the reading. Splitting `は` or `せい` into morae would assert a pronunciation the
+lesson never gave, so Spell refuses.
 
 ### Why mora clips is the provisional default
 
@@ -134,3 +162,16 @@ and export as JSON. **Use in lessons** sets the technique the player uses; Setti
 - Does Gemini read 、-separated kana as separate syllables, or merge them, or read the commas?
 - Is a cut of the word from slow connected speech natural enough, or should the whole word be generated alone?
 - Is ElevenLabs' minimum slow speed (0.7) slow enough for "slow word", and does a further 0.75 stretch sound acceptable?
+- Is a slow word cut from the very slow sentence clean at its edges, or does it carry fragments of its neighbours?
+  Is it more helpful than the word generated alone, which loses context but has clean edges?
+
+### Linguistic caution (phase 3)
+
+Spelling is deterministic in timing, not in correctness. Separately generated morae lose **coarticulation** and
+**pitch accent**, and they cannot show **vowel devoicing**: in 示しました the i of し is normally devoiced, yet a
+generated し alone is voiced. **Long vowels** (セ・エ versus セー), the **moraic nasal** alone (ン), the **geminate**
+silence, and **combined kana** (キョ as one unit) are handled by explicit rules (above). Their pedagogical value is
+unknown. **Context-dependent readings** are safe only because the units come from the lesson's contextual
+pronunciation, which the language model wrote for this sentence. The orthographic reading is never used for that.
+For these reasons the continuous Slow word, with its context and accent, is the first control offered on a tap. Spell
+stays a second, deliberate request, and both remain provisional until a native speaker has rated them.
