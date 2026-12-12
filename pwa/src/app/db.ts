@@ -1,9 +1,11 @@
 import type { SpeechResult } from "../../shared/api.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
+import type { VocabularyItem } from "../../shared/vocabulary.ts";
 
-// Local persistence in IndexedDB: lessons, generated audio with its metadata, the request-to-audio index and small
-// records such as lesson positions and evaluation ratings. Everything the learner needs offline is here. When
-// IndexedDB is unavailable the app keeps working for the session with memory storage and says so.
+// Local persistence in IndexedDB: lessons, generated audio with its metadata, the request-to-audio index, the
+// learner's vocabulary and small records such as lesson positions and evaluation ratings. Everything the learner needs
+// offline is here. When IndexedDB is unavailable the app keeps working for the session with memory storage and says
+// so. Browser storage can still be cleared by the system or the learner, and nothing here syncs between devices.
 
 export type StoredAudio = { readonly meta: SpeechResult; readonly bytes: ArrayBuffer; readonly storedAt: number };
 
@@ -12,13 +14,15 @@ type Stores = {
   audio: StoredAudio;
   audioIndex: string;
   kv: unknown;
+  vocabulary: VocabularyItem;
 };
 
 export type StoreName = keyof Stores;
 
 const name = "japanese-listening";
-const version = 1;
-const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv"];
+// 1: lessons, audio, audioIndex, kv. 2: adds vocabulary. Upgrades only add stores; existing data is untouched.
+const version = 2;
+const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "vocabulary"];
 
 let opening: Promise<IDBDatabase | undefined> | undefined;
 const memory = new Map<string, Map<string, unknown>>();
@@ -35,7 +39,15 @@ function open() {
     request.onupgradeneeded = () => {
       for (const store of storeNames) if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store);
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      // A newer version of the app in another tab needs to upgrade: let it, and reopen on the next access.
+      db.onversionchange = () => {
+        db.close();
+        opening = undefined;
+      };
+      resolve(db);
+    };
     request.onerror = () => {
       persistentStorage = false;
       resolve(undefined);
@@ -88,6 +100,33 @@ export async function remove(store: StoreName, key: string) {
   } catch {
     memoryStore(store).delete(key);
   }
+}
+
+/**
+ * Reads, changes and writes one record in a single transaction, so that concurrent updates of the same record
+ * cannot overwrite each other.
+ */
+export async function update<S extends StoreName>(store: S, key: string, change: (value: Stores[S] | undefined) => Stores[S]): Promise<Stores[S]> {
+  const db = await open();
+  if (!db) {
+    const map = memoryStore(store);
+    const next = change(map.get(key) as Stores[S] | undefined);
+    map.set(key, next);
+    return next;
+  }
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(store, "readwrite");
+    const objectStore = transaction.objectStore(store);
+    let next: Stores[S];
+    const read = objectStore.get(key);
+    read.onsuccess = () => {
+      next = change(read.result as Stores[S] | undefined);
+      objectStore.put(next, key);
+    };
+    transaction.oncomplete = () => resolve(next);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
 }
 
 export async function all<S extends StoreName>(store: S): Promise<Stores[S][]> {

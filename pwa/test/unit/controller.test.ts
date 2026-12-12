@@ -4,6 +4,7 @@ import type { SpeechRequest } from "../../shared/audio/speech.ts";
 import { PlaybackController, type PlaybackState } from "../../src/audio/controller.ts";
 import type { AudioEngine, PlaybackHandle, PlayOptions } from "../../src/audio/engines.ts";
 import { AudioUnavailableError, type AudioLibrary, type LoadedAudio } from "../../src/audio/library.ts";
+import { articulationPlan } from "../../src/lesson/articulation.ts";
 import type { AudioPlan } from "../../src/lesson/plan.ts";
 import { lesson } from "./fixtures.ts";
 
@@ -168,5 +169,87 @@ describe("playback controller", () => {
     await settle();
     expect(states).toEqual(["loading", "playing", "idle"]);
     expect(controller.latency).toHaveLength(1);
+  });
+});
+
+describe("word articulation playback", () => {
+  const timed = { id: "m", label: "m", generatedSpeeds: ["natural", "slow", "very-slow"] as const, alignment: true, unitPauses: true, estimatedUsdPer1kChars: 0 };
+  const settings = { technique: "mora-clips" as const, units: "mora" as const, unitPauseMs: 1, naturalPauseMs: 1, natural: "cut" as const };
+  const prefs = { speed: "slow", slowing: "generated", phraseAudio: "auto" } as const;
+  const words = sentence.phrases.flatMap(phrase => phrase.tokens).filter(token => token.kind === "word");
+  const word = (text: string) => words.find(token => token.text === text) as Extract<typeof words[number], { kind: "word" }>;
+  const articulation = (text: string, overrides: Partial<Parameters<typeof articulationPlan>[0]> = {}) => {
+    const outcome = articulationPlan({ word: word(text), sentence, voice, model: { ...timed, generatedSpeeds: [...timed.generatedSpeeds] }, settings, prefs, ...overrides });
+    if (!outcome.ok) throw new Error(outcome.reason);
+    return outcome.plan;
+  };
+  /** Ends each sound as soon as it starts, until the controller is idle. */
+  async function drive(engine: FakeEngine, controller: PlaybackController) {
+    for (let index = 0; index < 200 && controller.state.status !== "idle"; index++) {
+      await new Promise(resolve => setTimeout(resolve, 3));
+      if (controller.state.status === "articulating" && controller.state.handle) engine.finish();
+    }
+  }
+
+  test("plays the units in order with pauses, then the natural word cut from the sentence recording", async () => {
+    const { controller, webaudio, states } = setup();
+    const done = controller.articulate(articulation("政策金利"));
+    await drive(webaudio, controller);
+    await done;
+    expect(webaudio.played.map(item => item.key)).toEqual(["せ", "え", "さ", "く", "き", "ん", "り", sentence.text]);
+    const cut = webaudio.played.at(-1)?.options;
+    expect(cut?.offset).toBeGreaterThan(0);
+    expect(cut?.duration).toBeGreaterThan(0);
+    // Every unit is played from its own timing, without the recording's leading silence.
+    expect(webaudio.played[0].options.offset).toBeCloseTo(0.16, 5);
+    expect(states).toContain("articulating");
+    expect(controller.state.status).toBe("idle");
+  });
+
+  test("a new request supersedes an articulation midway: nothing from it plays afterwards", async () => {
+    const { controller, webaudio } = setup();
+    void controller.articulate(articulation("政策金利"));
+    for (let index = 0; index < 20 && webaudio.played.length < 2; index++) {
+      await new Promise(resolve => setTimeout(resolve, 3));
+      if (controller.state.status === "articulating" && controller.state.handle) webaudio.finish();
+    }
+    void controller.play(plan("next sentence"));
+    await settle();
+    webaudio.finish();
+    await settle();
+    const after = webaudio.played.slice(webaudio.played.findIndex(item => item.key === "next sentence"));
+    expect(after.map(item => item.key)).toEqual(["next sentence"]);
+  });
+
+  test("rapid taps on different words play only the last word", async () => {
+    const { controller, webaudio } = setup({ delays: { せ: 20 } });
+    void controller.articulate(articulation("政策金利"));
+    void controller.articulate(articulation("方針"));
+    await drive(webaudio, controller);
+    expect(webaudio.played.map(item => item.key)).toEqual(["ほ", "お", "し", "ん", sentence.text]);
+  });
+
+  test("without timing the separately generated natural word is played instead of a guessed cut", async () => {
+    const { controller, webaudio } = setup({ alignment: false });
+    void controller.articulate(articulation("政策金利"));
+    await drive(webaudio, controller);
+    expect(webaudio.played.at(-1)?.key).toBe("せーさくきんり");
+  });
+
+  test("the stretched technique plays through the pitch-preserving media engine", async () => {
+    const { controller, webaudio, media } = setup();
+    void controller.articulate(articulation("政策金利", { technique: "slow-word-stretched" }));
+    await drive(media, controller);
+    expect(media.played[0]).toMatchObject({ key: "せーさくきんり", options: { rate: 0.75 } });
+    expect(webaudio.played).toHaveLength(0);
+  });
+
+  test("continuing after a word starts the unit at that word", async () => {
+    const { controller, webaudio } = setup();
+    const target = word("政策金利");
+    void controller.play({ ...plan(sentence.text, { phrases: sentence.phrases }), startAtToken: target.id });
+    await settle();
+    const offset = sentence.text.indexOf("政策金利");
+    expect(webaudio.played[0].options.offset).toBeCloseTo(0.2 + offset * 0.1 - 0.12, 5);
   });
 });

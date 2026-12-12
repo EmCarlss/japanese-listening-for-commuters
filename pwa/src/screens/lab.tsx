@@ -14,6 +14,7 @@ import { goBack } from "../app/router.ts";
 import type { AudioPlan } from "../lesson/plan.ts";
 import { Segmented } from "../ui/controls.tsx";
 import { JapaneseText } from "../ui/japanese-text.tsx";
+import { ArticulationLab } from "./lab-articulation.tsx";
 
 // The speech evaluation lab (Milestone A). It compares providers, models, voices and speeds on identical authored
 // material; contrasts generated slow speech with pitch-preserving playback-rate adjustment; plays phrases cut from
@@ -241,7 +242,19 @@ export function LabScreen() {
         ))}
       </div>
       <div className="card lab-text" style={{ marginTop: 6 }}>
-        <JapaneseText tokens={sentence.phrases.flatMap(item => item.tokens)} phraseEnds={new Set(sentence.phrases.map(item => item.tokens.at(-1)?.id ?? ""))} unit="sentence" display="highlight" aid="furigana" selectedId={undefined} onSelect={() => undefined} spoken={spoken} label={sentence.text} />
+        <JapaneseText
+          phrases={sentence.phrases}
+          unitPhraseIds={new Set(sentence.phrases.map(item => item.id))}
+          visiblePhraseIds={new Set(sentence.phrases.map(item => item.id))}
+          assist={{}}
+          selectedId={undefined}
+          guide="furigana"
+          spoken={spoken}
+          veil="silhouette"
+          onWord={() => undefined}
+          wordLabel={(current, total) => `Word ${current} of ${total}`}
+          hiddenLabel=""
+        />
         <p className="translation">{sentence.translation}</p>
         <p className="lab-challenge">Tests: {labMaterial[sentenceIndex]?.challenge ?? ""}</p>
       </div>
@@ -343,6 +356,8 @@ export function LabScreen() {
           }} />
         </>
       )}
+
+      <ArticulationLab sentence={sentence} voice={slots[active?.slot ?? 0]} providers={providers} />
 
       <LatencyPanel />
 

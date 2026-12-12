@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId } from "react";
 
 export function Segmented<T extends string>({ options, value, onChange, label, className }: {
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; icon?: ReactNode }[];
   value: T;
   onChange: (value: T) => void;
   label: string;
@@ -18,6 +18,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
       />
       {options.map(option => (
         <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => option.value !== value && onChange(option.value)}>
+          {option.icon}
           {option.label}
         </button>
       ))}

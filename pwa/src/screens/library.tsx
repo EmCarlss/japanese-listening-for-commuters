@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  BookmarkCheck,
   CalendarDays,
   Check,
   ChevronRight,
@@ -23,6 +24,7 @@ import { all, get, remove } from "../app/db.ts";
 import { format, type Labels, useLabels } from "../app/i18n.ts";
 import { setPrefs, usePrefs } from "../app/prefs.ts";
 import { navigate } from "../app/router.ts";
+import { useDifficultWords } from "../app/vocabulary.ts";
 import { createLesson, dismissCreation, retryCreation, useCreation } from "../lesson/creation.ts";
 
 type SavedLesson = Lesson & { savedAt: number };
@@ -48,6 +50,7 @@ export function LibraryScreen() {
   const [lessons, setLessons] = useState<SavedLesson[] | null>(null);
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [confirming, setConfirming] = useState<string>();
+  const difficult = useDifficultWords();
 
   async function load() {
     const stored = (await all("lessons")).sort((a, b) => b.savedAt - a.savedAt);
@@ -75,7 +78,7 @@ export function LibraryScreen() {
   function quickCreate(source: ContentSource) {
     const supportLanguage = prefs.supportLanguage ?? defaultSupportLanguage(navigator.language);
     setPrefs({ lastSource: source, supportLanguage });
-    createLesson({ source, sentenceCount: prefs.sentenceCount, supportLanguage, register: prefs.register, date: localDate(new Date()) });
+    createLesson({ source, sentenceCount: prefs.sentenceCount, supportLanguage, register: prefs.register, learnerLevel: prefs.learnerLevel, date: localDate(new Date()) });
   }
 
   return (
@@ -85,7 +88,10 @@ export function LibraryScreen() {
           <h1 className="large-title">{labels.listening}</h1>
           <p className="subtitle">{labels.motto}</p>
         </div>
-        <button type="button" className="icon-button" aria-label={labels.settings} onClick={() => navigate({ name: "settings" })}><Settings aria-hidden /></button>
+        <div className="library-actions">
+          <button type="button" className="icon-button" aria-label={labels.words} onClick={() => navigate({ name: "words" })}><BookmarkCheck aria-hidden /></button>
+          <button type="button" className="icon-button" aria-label={labels.settings} onClick={() => navigate({ name: "settings" })}><Settings aria-hidden /></button>
+        </div>
       </header>
 
       {!online && <p className="notice" style={{ marginTop: 16 }}><WifiOff aria-hidden />{labels.offline}</p>}
@@ -93,6 +99,17 @@ export function LibraryScreen() {
       {continued && <ContinueCard lesson={continued} position={positions[continued.id]} labels={labels} />}
 
       <CreationCard labels={labels} />
+
+      {difficult && difficult.length > 0 && (
+        <button type="button" className="card words-card" onClick={() => navigate({ name: "words" })}>
+          <span className="tile-icon"><BookmarkCheck aria-hidden /></span>
+          <span>
+            <strong>{labels.words}</strong>
+            <span>{format(labels.wordCount, { count: difficult.length })} · {labels.wordsHint}</span>
+          </span>
+          <ChevronRight aria-hidden style={{ color: "var(--ink-3)", width: 20 }} />
+        </button>
+      )}
 
       <h2 className="section-label">{labels.newLesson}</h2>
       {catalog && !aiEnabled && online && <p className="notice warning" style={{ marginBottom: 10 }}><TriangleAlert aria-hidden />{catalog.ai.reason ?? labels.aiDisabled}</p>}
@@ -179,7 +196,8 @@ function ContinueCard({ lesson, position, labels }: { lesson: Lesson; position?:
     <button type="button" className="card continue-card" onClick={() => navigate({ name: "lesson", id: lesson.id })}>
       <span className="eyebrow"><AudioLines aria-hidden style={{ width: 16 }} />{labels.continue}</span>
       <h2 lang={lesson.supportLanguage} dir="auto">{lesson.title}</h2>
-      <p className="preview" lang="ja">{lesson.sentences[sentenceIndex].text}</p>
+      {/* Not the Japanese of the next sentence: it is heard before it is read. */}
+      <p className="preview" lang={lesson.supportLanguage} dir="auto">{lesson.topic}</p>
       <span className="continue-footer">
         <span className="continue-play" aria-hidden="true"><Play /></span>
         <span className="meter"><span style={{ width: `${((step + 1) / total) * 100}%` }} /></span>

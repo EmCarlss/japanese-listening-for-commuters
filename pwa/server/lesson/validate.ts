@@ -1,8 +1,23 @@
 import * as z from "zod";
+import { parseAnnotated } from "../../shared/lesson/annotated.ts";
+import {
+  characterRuns,
+  hiraganaReading,
+  kanaOnly,
+  katakanaPronunciation,
+  moraCount,
+  needsReading,
+  toHiragana,
+  toKatakana,
+} from "../../shared/lesson/kana.ts";
 import {
   contentSources,
+  learnerLevels,
   type Lesson,
   type LessonProvenance,
+  lessonSchemaVersion,
+  type PartOfSpeech,
+  partsOfSpeech,
   type Punctuation,
   registers,
   type Segment,
@@ -10,11 +25,25 @@ import {
   type Source,
   type Word,
 } from "../../shared/lesson/model.ts";
-import { addDays, daysBetween, isDate, type LessonSettings, newsWindow, sentenceCounts, topicMaxLength } from "../../shared/lesson/settings.ts";
+import {
+  addDays,
+  daysBetween,
+  defaultLearnerLevel,
+  isDate,
+  type LessonSettings,
+  newsWindow,
+  sentenceCounts,
+  topicMaxLength,
+} from "../../shared/lesson/settings.ts";
 
 // Deterministic validation of a lesson written by the language model, and the identities assigned to its units.
 // Adapted from the Skybridge plugin's src/lesson/validate.ts: the reconstruction, reading and romanization checks are
 // unchanged. The checks cover structure, reconstruction and consistency. They cannot judge linguistic quality or facts.
+//
+// Schema 2 adds learning aids to each word (lemma, lemma reading, pronunciation, part of speech, simple Japanese
+// definition). Their problems are reported to the model like any other. On the last attempt, a lesson whose core is
+// valid is accepted with the still-invalid aids left out, so that one bad definition never discards a whole lesson,
+// and nothing invalid is shown to the learner.
 
 const filled = (max: number) => z.string().max(max).regex(/\S/u, "must not be empty");
 /** Strict Structured Outputs express optional fields as null. */
@@ -26,6 +55,7 @@ export const settingsSchema = z.object({
   sentenceCount: z.int().min(sentenceCounts.min).max(sentenceCounts.max),
   supportLanguage: z.string().min(2).max(35),
   register: z.enum(registers),
+  learnerLevel: z.enum(learnerLevels).optional(),
   date: z.string(),
 }).strict();
 
@@ -34,6 +64,11 @@ const token = z.object({
   reading: optional(z.string().max(80)),
   romaji: optional(z.string().max(120)),
   meaning: optional(z.string().max(300)),
+  lemma: optional(z.string().max(40)),
+  lemma_reading: optional(z.string().max(80)),
+  pronunciation: optional(z.string().max(80)),
+  pos: optional(z.string().max(20)),
+  definition_ja: optional(z.string().max(200)),
 });
 
 const phrase = z.object({
@@ -57,35 +92,82 @@ export const lessonOutputSchema = z.object({
 
 export type LessonOutput = z.infer<typeof lessonOutputSchema>;
 
-export type Validation = { readonly ok: true; readonly lesson: Lesson } | { readonly ok: false; readonly issues: string[] };
+export type Validation =
+  | { readonly ok: true; readonly lesson: Lesson; readonly omittedAids: readonly string[] }
+  | { readonly ok: false; readonly issues: string[] };
 
 const maxIssues = 25;
-const kanaCharacter = /[ぁ-ゖァ-ヴー]/u;
-const markCharacter = /[\p{P}\p{S}\s]/u;
+/** Longest simple Japanese definition, in characters without the reading annotations. */
+export const maxDefinitionCharacters = 60;
 const marksOnly = /^[\p{P}\p{S}\s]+$/u;
-const hiragana = /^[ぁ-ゖー]+$/u;
 const romanized = /^[\p{Script=Latin}\p{M}0-9 '’.,!?-]+$/u;
 const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
-function toHiragana(text: string) {
-  return text.replace(/[ァ-ヶ]/gu, character => String.fromCharCode(character.charCodeAt(0) - 0x60));
-}
+export { needsReading };
 
-type Run = { kind: "kana" | "mark" | "other"; text: string };
+type TokenOutput = z.infer<typeof token>;
+type Aids = Pick<Word, "lemma" | "lemmaReading" | "pronunciation" | "definition" | "pos">;
 
-function runs(text: string) {
-  const result: Run[] = [];
-  for (const character of text) {
-    const kind = kanaCharacter.test(character) ? "kana" : markCharacter.test(character) ? "mark" : "other";
-    const last = result.at(-1);
-    if (last?.kind === kind) last.text += character;
-    else result.push({ kind, text: character });
+/**
+ * Checks a word's learning aids. Returns the aids that passed and a problem for each that did not. Lemma and lemma
+ * reading form the word's identity and are kept or dropped together.
+ */
+export function checkAids(token: TokenOutput, reading: string | undefined): { aids: Aids; issues: { field: string; message: string }[] } {
+  const issues: { field: string; message: string }[] = [];
+  const aids: { -readonly [K in keyof Aids]: Aids[K] } = {};
+
+  const lemma = token.lemma?.trim();
+  const lemmaReading = token.lemma_reading?.trim();
+  let identity = true;
+  if (!lemma) {
+    issues.push({ field: "lemma", message: "is required for a word" });
+    identity = false;
   }
-  return result;
-}
+  if (!lemmaReading) {
+    issues.push({ field: "lemma_reading", message: "is required for a word" });
+    identity = false;
+  } else if (!hiraganaReading.test(lemmaReading)) {
+    issues.push({ field: "lemma_reading", message: "must be written in hiragana" });
+    identity = false;
+  }
+  if (identity && lemma && lemmaReading) {
+    aids.lemma = lemma;
+    aids.lemmaReading = lemmaReading;
+  }
 
-export function needsReading(text: string) {
-  return runs(text).some(run => run.kind === "other");
+  const pronunciation = token.pronunciation?.trim();
+  if (!pronunciation) issues.push({ field: "pronunciation", message: "is required for a word" });
+  else if (!katakanaPronunciation.test(pronunciation)) issues.push({ field: "pronunciation", message: "must be written in katakana, with ー for long vowels" });
+  else {
+    // The pronunciation respells the same morae; a different count means a mora was lost or added.
+    const written = reading ?? (kanaOnly.test(token.text) ? token.text : undefined);
+    const expected = written === undefined ? undefined : moraCount(toKatakana(written));
+    const actual = moraCount(pronunciation);
+    if (expected !== undefined && expected !== actual) {
+      issues.push({ field: "pronunciation", message: `${JSON.stringify(pronunciation)} has ${actual} morae, but the reading ${JSON.stringify(written)} has ${expected}` });
+    } else {
+      aids.pronunciation = pronunciation;
+    }
+  }
+
+  const pos = token.pos?.trim();
+  if (!pos) issues.push({ field: "pos", message: "is required for a word" });
+  else if (!(partsOfSpeech as readonly string[]).includes(pos)) issues.push({ field: "pos", message: `must be one of ${partsOfSpeech.join(", ")}` });
+  else aids.pos = pos as PartOfSpeech;
+
+  const definition = token.definition_ja?.trim();
+  if (!definition) issues.push({ field: "definition_ja", message: "is required for a word" });
+  else {
+    const parsed = parseAnnotated(definition);
+    if (!parsed.ok) issues.push({ field: "definition_ja", message: parsed.reason });
+    else if (!japanese.test(parsed.plain)) issues.push({ field: "definition_ja", message: "must be written in Japanese" });
+    else if (Array.from(parsed.plain).length > maxDefinitionCharacters) {
+      issues.push({ field: "definition_ja", message: `must be at most ${maxDefinitionCharacters} characters without the readings` });
+    } else {
+      aids.definition = parsed.segments;
+    }
+  }
+  return { aids, issues };
 }
 
 function merge(segments: Segment[]) {
@@ -104,7 +186,7 @@ function merge(segments: Segment[]) {
  * one placement, the reading covers the whole word. Returns undefined when the reading does not fit the word.
  */
 export function alignReading(text: string, reading: string): Segment[] | undefined {
-  const parts = runs(text);
+  const parts = characterRuns(text);
   const found: Segment[][] = [];
   const walk = (index: number, position: number, segments: Segment[]) => {
     if (found.length > 1) return;
@@ -184,6 +266,7 @@ export function checkSettings(input: unknown, now: Date):
       sentenceCount: settings.sentenceCount,
       supportLanguage: supportLanguage as string,
       register: settings.register,
+      learnerLevel: settings.learnerLevel ?? defaultLearnerLevel,
       date: settings.date,
     },
   };
@@ -217,6 +300,11 @@ export function validateLesson(request: {
   output: unknown;
   sources: readonly Source[];
   provenance: LessonProvenance;
+  /**
+   * Accept a lesson whose only remaining problems are in learning aids, leaving those aids out. Used on the last
+   * attempt, after the model has had the chance to repair them.
+   */
+  acceptAidIssues?: boolean;
 }): Validation {
   const parsed = lessonOutputSchema.safeParse(request.output);
   if (!parsed.success) {
@@ -228,6 +316,7 @@ export function validateLesson(request: {
   const { settings } = request;
   const lesson = parsed.data;
   const issues: string[] = [];
+  const aidIssues: string[] = [];
   const add = (path: string, message: string) => issues.push(`${path}: ${message}`);
 
   if (lesson.sentences.length !== settings.sentenceCount) {
@@ -275,17 +364,23 @@ export function validateLesson(request: {
             const meaning = token.meaning?.trim() ?? "";
             if (!meaning) add(`${tokenPath}.meaning`, "is required for a word");
             let reading: string | undefined;
+            let readingValid = true;
             let segments: Segment[] = [[token.text]];
             if (needsReading(token.text)) {
               reading = token.reading?.trim();
+              readingValid = false;
               if (!reading) add(`${tokenPath}.reading`, "is required for a word with kanji, digits or Latin letters");
-              else if (!hiragana.test(reading)) add(`${tokenPath}.reading`, "must be written in hiragana");
+              else if (!hiraganaReading.test(reading)) add(`${tokenPath}.reading`, "must be written in hiragana");
               else {
                 const aligned = alignReading(token.text, reading);
-                if (aligned) segments = aligned;
-                else add(`${tokenPath}.reading`, `${JSON.stringify(reading)} does not match the kana in ${JSON.stringify(token.text)}`);
+                if (aligned) {
+                  segments = aligned;
+                  readingValid = true;
+                } else add(`${tokenPath}.reading`, `${JSON.stringify(reading)} does not match the kana in ${JSON.stringify(token.text)}`);
               }
             }
+            const checked = checkAids(token, readingValid ? reading : undefined);
+            for (const issue of checked.issues) aidIssues.push(`${tokenPath}.${issue.field}: ${issue.message}`);
             return {
               id: `${id}w${++words}`,
               kind: "word",
@@ -294,6 +389,7 @@ export function validateLesson(request: {
               segments,
               romaji,
               meaning,
+              ...checked.aids,
             };
           }),
         };
@@ -303,25 +399,30 @@ export function validateLesson(request: {
 
   issues.push(...checkSources(settings, request.sources));
 
-  if (issues.length > 0) {
-    const shown = issues.slice(0, maxIssues);
-    if (issues.length > maxIssues) shown.push(`…and ${issues.length - maxIssues} more problems`);
+  // Core problems come first, so that the model sees them even when there are many aid problems.
+  const all = request.acceptAidIssues && issues.length === 0 ? [] : [...issues, ...aidIssues];
+  if (all.length > 0) {
+    const shown = all.slice(0, maxIssues);
+    if (all.length > maxIssues) shown.push(`…and ${all.length - maxIssues} more problems`);
     return { ok: false, issues: shown };
   }
   return {
     ok: true,
+    omittedAids: aidIssues,
     lesson: {
       id: request.id,
+      schemaVersion: lessonSchemaVersion,
       title: lesson.title,
       topic: lesson.topic,
       supportLanguage: settings.supportLanguage,
       source: settings.source,
       register: settings.register,
+      learnerLevel: settings.learnerLevel ?? defaultLearnerLevel,
       date: settings.date,
       createdAt: request.createdAt,
       sources: request.sources.map(source => ({ ...source })),
       sentences,
-      provenance: request.provenance,
+      provenance: { ...request.provenance, ...(aidIssues.length > 0 ? { omittedAids: aidIssues.length } : {}) },
     },
   };
 }

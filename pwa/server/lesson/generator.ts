@@ -112,8 +112,12 @@ const researchOutputTokens = 6_000;
 const promptTokens = 4_000;
 const searchContentTokensPerCall = 12_000;
 
+/**
+ * Output budget for a lesson. Schema 2's learning aids (lemma, reading, pronunciation, part of speech and a simple
+ * Japanese definition for every word) add roughly 60 tokens per word, about 1,000 per sentence.
+ */
 export function lessonOutputTokens(sentenceCount: number) {
-  return 1_800 * sentenceCount + 3_000;
+  return 2_900 * sentenceCount + 3_000;
 }
 
 export class OpenAiLessonGenerator implements LessonGenerator {
@@ -233,7 +237,15 @@ export class OpenAiLessonGenerator implements LessonGenerator {
           lessonModel: response.model,
           repaired: attempt > 0,
         };
-        const result = validateLesson({ id: input.id, createdAt: input.now.toISOString(), settings, output, sources, provenance });
+        const result = validateLesson({
+          id: input.id,
+          createdAt: input.now.toISOString(),
+          settings,
+          output,
+          sources,
+          provenance,
+          acceptAidIssues: attempt >= options.maxRepairs,
+        });
         if (result.ok) return { ok: true, lesson: result.lesson, costUsd: cost };
         if (attempt >= options.maxRepairs) {
           return { ok: false, code: "LESSON_INVALID", message: `The generated lesson failed validation: ${result.issues.slice(0, 3).join("; ")}`, costUsd: cost };

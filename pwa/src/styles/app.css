@@ -152,6 +152,74 @@ ul {
   white-space: nowrap;
 }
 
+/* ---------- Shell: a navigation rail beside every screen on wide screens ---------- */
+
+.shell {
+  display: contents;
+}
+
+.rail {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .shell {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    min-height: 100dvh;
+  }
+
+  .shell-main {
+    min-width: 0;
+  }
+
+  .rail {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 22px 10px;
+    border-right: 1px solid var(--line);
+    background: var(--bg-elevated);
+  }
+
+  .rail button {
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    padding: 10px 4px;
+    border-radius: var(--radius-m);
+    color: var(--ink-3);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-align: center;
+    transition: background-color 0.15s, color 0.15s;
+  }
+
+  .rail button svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .rail button:hover {
+    background: var(--surface-2);
+    color: var(--ink-2);
+  }
+
+  .rail button[aria-current="page"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  /* With the rail, the library's own shortcuts to words and settings are redundant. */
+  .library-actions {
+    display: none;
+  }
+}
+
 /* ---------- Screens ---------- */
 
 .screen {
@@ -309,6 +377,10 @@ ul {
 .segmented button {
   position: relative;
   z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-height: 38px;
   padding: 0 10px;
   border-radius: 10px;
@@ -533,9 +605,46 @@ select.field {
   padding-top: 12px;
 }
 
-.library-header .icon-button {
+.library-actions {
+  display: flex;
   margin-top: 4px;
   margin-right: -10px;
+}
+
+.words-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 14px 16px;
+  text-align: start;
+}
+
+.words-card .tile-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+
+.words-card .tile-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.words-card strong {
+  display: block;
+  font-size: 15.5px;
+}
+
+.words-card span span {
+  font-size: 13px;
+  color: var(--ink-3);
 }
 
 .continue-card {
@@ -568,7 +677,7 @@ select.field {
 }
 
 .continue-card .preview {
-  font: 400 19px/1.6 var(--font-ja);
+  font: 400 15px/1.45 var(--font-ui);
   color: var(--ink-2);
   overflow: hidden;
   display: -webkit-box;
@@ -922,9 +1031,18 @@ select.field {
 
 /* ---------- Player ---------- */
 
+/* One tree for every width. On phones the explanation card overlays the lower stage (same grid cell), so nothing
+ * moves when it opens; on wide screens it becomes its own column. The learning state never depends on the layout. */
 .player {
+  --reserve: 176px;
+  --veil: color-mix(in srgb, var(--ink) 17%, transparent);
+  --veil-quiet: color-mix(in srgb, var(--ink) 9%, transparent);
+  --veil-spoken: color-mix(in srgb, var(--spoken) 62%, transparent);
+  --veil-past: color-mix(in srgb, var(--ink) 22%, transparent);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "top" "progress" "stage" "controls";
   height: 100dvh;
   max-width: 640px;
   margin: 0 auto;
@@ -932,7 +1050,18 @@ select.field {
   overflow: hidden;
 }
 
+:root[data-theme="dark"] .player {
+  --veil: color-mix(in srgb, var(--ink) 19%, transparent);
+  --veil-quiet: color-mix(in srgb, var(--ink) 11%, transparent);
+  --veil-past: color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+.player-top {
+  grid-area: top;
+}
+
 .progress {
+  grid-area: progress;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -956,11 +1085,12 @@ select.field {
 }
 
 .stage-area {
+  grid-area: stage;
   position: relative;
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   min-height: 0;
-  padding: 0 8px;
+  padding: 0 6px;
 }
 
 .stage-center {
@@ -968,13 +1098,15 @@ select.field {
   grid-template-columns: minmax(0, 1fr);
   /* Centred when it fits; when a long sentence and its translation do not, start at the top and scroll. */
   align-content: safe center;
-  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
   justify-items: center;
-  gap: 18px;
+  gap: 10px;
   min-height: 0;
   overflow-y: auto;
-  /* A static bottom inset lifts short phrases slightly above the geometric centre. */
-  padding: 16px 0 min(10vh, 84px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
+  /* A constant reserve below the sentence holds the explanation card, the beats and the translation. Because it never
+   * changes, the sentence never moves when any of them appears. */
+  padding: 10px 4px var(--reserve);
+  scroll-padding: 12px 0 var(--reserve);
   scrollbar-width: none;
 }
 
@@ -982,77 +1114,190 @@ select.field {
   display: none;
 }
 
+/* The learning cycle, quietly. */
+.stage-cycle {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+}
+
+.stage-cycle li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 0.2s var(--ease);
+}
+
+.stage-cycle li + li::before {
+  content: "";
+  width: 12px;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.stage-cycle li[data-state="current"] {
+  color: var(--ink);
+}
+
+.stage-cycle li[data-state="done"] {
+  color: var(--ink-2);
+}
+
+/* ---------- Japanese sentence ---------- */
+
 .japanese {
   font-family: var(--font-ja);
   font-weight: 500;
+  font-size: 27px;
+  /* The half-leading above each line is where readings appear, so nothing moves when one does. */
+  line-height: 2.3;
+  letter-spacing: 0.03em;
   text-align: center;
-  font-size: clamp(27px, 8.4vw, 38px);
-  line-height: 2.25;
-  letter-spacing: 0.02em;
+  text-wrap: balance;
   max-width: 100%;
+  margin: 0;
   overflow-wrap: anywhere;
   line-break: strict;
-  word-break: normal;
-  transition: opacity 0.18s var(--ease);
-}
-
-.japanese[data-unit="sentence"] {
-  font-size: clamp(21px, 6vw, 27px);
-  line-height: 2.15;
-  text-align: start;
   /* Lines break at the phrase boundaries the model chose (marked with <wbr>), and only fall back to word boundaries
-   * when a single phrase is wider than the line. Learners then see meaningful units, not a line that starts with a
+   * when one phrase is wider than the line. Learners then see meaningful units, not a line that starts with a
    * particle. */
   word-break: keep-all;
+}
+
+.japanese[data-size="l"] {
+  font-size: clamp(30px, 9.4vw, 40px);
+}
+
+.japanese[data-size="m"] {
+  font-size: clamp(25px, 7.4vw, 32px);
+}
+
+.japanese[data-size="s"] {
+  font-size: clamp(22px, 6.3vw, 27px);
+}
+
+.japanese[data-size="xs"] {
+  font-size: clamp(20px, 5.6vw, 24px);
+  line-height: 2.25;
 }
 
 :root[data-typeface="mincho"] .japanese {
   font-weight: 400;
 }
 
+.phrase {
+  transition: opacity 0.25s var(--ease);
+}
+
+/* Outside the current unit, the sentence stays in place but steps back. */
+.phrase[data-unit="false"] {
+  opacity: 0.4;
+}
+
+.glue {
+  white-space: nowrap;
+}
+
 .word {
   position: relative;
   display: inline;
   white-space: nowrap;
-  border-radius: 6px;
-  padding: 0.04em 0.02em;
+  border-radius: 0.3em;
+  padding: 0.05em 0.04em;
   cursor: pointer;
-  transition: color 0.12s var(--ease), background-color 0.15s var(--ease), opacity 0.16s var(--ease);
+  transition: color 0.14s var(--ease), background-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.punct {
   -webkit-user-select: none;
   user-select: none;
 }
 
-.word:active {
-  background: var(--surface-2);
+/* Reading: a word the learner has asked about is marked, quietly; the selected one carries the accent. */
+.word[data-visible="true"][data-assist] {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 
-.word[aria-pressed="true"] {
+.word[data-visible="true"][aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.word[data-spoken="current"] {
-  color: var(--spoken);
+.word[data-visible="true"]:active {
+  background: var(--surface-2);
 }
 
-.japanese[data-display="highlight"] .word[data-spoken="current"] {
+.word[data-visible="true"][data-spoken="current"] {
+  color: var(--spoken);
   text-decoration: underline;
   text-decoration-color: var(--spoken);
   text-decoration-thickness: 2px;
-  text-underline-offset: 0.28em;
+  text-underline-offset: 0.3em;
 }
 
-.word[data-spoken="pending"] {
-  opacity: 0;
+/* Listening: the glyphs are there (so every position is exactly where reading will put it) but cannot be read. */
+.word[data-visible="false"] .glyphs,
+.punct[data-visible="false"] {
+  color: transparent;
 }
 
-.japanese[data-display="highlight"] .word[data-spoken="past"],
-.japanese[data-display="progressive"] .word[data-spoken="past"] {
-  color: var(--ink);
+/* A silhouette per word, inset so that neighbouring words stay distinct: the sentence's shape, not its text. */
+.japanese[data-veil="silhouette"] .word[data-visible="false"]::before {
+  content: "";
+  position: absolute;
+  inset: 0.2em 0.07em 0.16em;
+  border-radius: 0.24em;
+  background: var(--veil);
+  transition: background-color 0.18s var(--ease);
 }
 
-.punct[data-spoken="pending"] {
-  opacity: 0;
+.japanese[data-veil="silhouette"] .phrase[data-unit="false"] .word[data-visible="false"]::before {
+  background: var(--veil-quiet);
+}
+
+.japanese[data-veil="blur"] .word[data-visible="false"] .glyphs {
+  text-shadow: 0 0 0.42em color-mix(in srgb, var(--ink) 75%, transparent);
+}
+
+/* The spoken word is lit, and stays unreadable. */
+.japanese[data-veil="silhouette"] .word[data-visible="false"][data-spoken="past"]::before {
+  background: var(--veil-past);
+}
+
+.japanese[data-veil="silhouette"] .word[data-visible="false"][data-spoken="current"]::before {
+  background: var(--veil-spoken);
+}
+
+.japanese[data-veil="blur"] .word[data-visible="false"][data-spoken="current"] .glyphs {
+  text-shadow: 0 0 0.42em var(--spoken);
+}
+
+.word[data-visible="false"][aria-pressed="true"]::before {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.word[data-visible="true"][data-articulating="true"] {
+  box-shadow: 0 0 0 2px var(--spoken);
+}
+
+.word[data-visible="false"][data-articulating="true"]::before {
+  box-shadow: 0 0 0 2px var(--spoken);
+  animation: articulating 1.6s ease-in-out infinite;
+}
+
+@keyframes articulating {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--spoken) 35%, transparent);
+  }
 }
 
 .segment {
@@ -1060,21 +1305,25 @@ select.field {
   display: inline;
 }
 
-/* Reading aids sit in the line's reserved half-leading above the text, absolutely positioned, so showing or hiding
- * them never moves a word or a line, and words keep natural Japanese spacing. */
+/* Reading guides sit in the line's reserved half-leading above the word, absolutely positioned and centred, so
+ * showing them never moves a word or a line, and words keep natural Japanese spacing. */
 .annotation {
   position: absolute;
   left: 50%;
-  bottom: calc(100% - 0.02em);
+  bottom: calc(100% - 0.06em);
   transform: translateX(-50%);
-  font-size: 0.48em;
+  font-size: 0.5em;
   line-height: 1;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
   white-space: nowrap;
-  color: var(--accent);
+  color: var(--ink-2);
   pointer-events: none;
   animation: annotation-in 0.16s var(--ease);
+}
+
+.word[aria-pressed="true"] .annotation {
+  color: var(--accent);
 }
 
 .annotation.romaji {
@@ -1090,17 +1339,41 @@ select.field {
   }
 }
 
+/* ---------- Beats of a word heard slowly ---------- */
+
+.beats-slot {
+  min-height: 14px;
+  display: grid;
+  place-items: center;
+}
+
+.beats {
+  display: flex;
+  gap: 8px;
+  animation: fade-in 0.2s var(--ease);
+}
+
+.beats span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  transition: background-color 0.12s, transform 0.12s var(--ease);
+}
+
+.beats span[data-active="true"] {
+  background: var(--spoken);
+  transform: scale(1.25);
+}
+
 .translation {
   font-size: 17px;
   line-height: 1.5;
   color: var(--ink-2);
   text-align: center;
   max-width: 34em;
+  margin-top: 6px;
   animation: fade-in 0.2s var(--ease);
-}
-
-.japanese[data-unit="sentence"] + .translation {
-  text-align: start;
 }
 
 @keyframes fade-in {
@@ -1110,97 +1383,88 @@ select.field {
   }
 }
 
-.phrase-pips {
+/* Unit actions under the stage: a stable row, whose contents follow the stage. */
+.stage-actions {
   display: flex;
   justify-content: center;
-  gap: 6px;
-  min-height: 6px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 2px 0 0;
 }
 
-.phrase-pips span {
-  width: 6px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--surface-3);
-  transition: width 0.25s var(--ease), background-color 0.25s;
-}
-
-.phrase-pips span[data-current="true"] {
-  width: 18px;
-  background: var(--accent);
-}
-
-.listen-only {
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  padding: 20px;
-  border-radius: var(--radius-l);
-  color: var(--ink-3);
-  font-size: 15px;
-  min-height: 160px;
-  align-content: center;
-}
-
-.listen-only .bars {
-  display: flex;
+.chip {
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 46px;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: background-color 0.15s, color 0.15s, transform 0.12s var(--ease);
 }
 
-.listen-only .bars i {
-  width: 5px;
-  border-radius: 3px;
-  background: var(--ink-3);
-  opacity: 0.45;
-  height: 30%;
-  transition: height 0.2s var(--ease);
+.chip svg {
+  width: 16px;
+  height: 16px;
 }
 
-.listen-only[data-playing="true"] .bars i {
-  background: var(--spoken);
-  opacity: 0.9;
-  animation: bar 0.9s ease-in-out infinite alternate;
+.chip.icon-only {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
 }
 
-.listen-only .bars i:nth-child(2) { animation-delay: -0.2s; }
-.listen-only .bars i:nth-child(3) { animation-delay: -0.5s; }
-.listen-only .bars i:nth-child(4) { animation-delay: -0.1s; }
-.listen-only .bars i:nth-child(5) { animation-delay: -0.7s; }
-.listen-only .bars i:nth-child(6) { animation-delay: -0.35s; }
-.listen-only .bars i:nth-child(7) { animation-delay: -0.6s; }
-
-@keyframes bar {
-  from { height: 18%; }
-  to { height: 100%; }
+.chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
-/* The meaning card overlays the lower stage instead of taking space from it, so the Japanese never moves when a word
- * is tapped, and long sentences keep the room. */
-.stage-bottom {
-  position: relative;
-  min-height: 26px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+.chip:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
-.stage-bottom .meaning-card {
-  position: absolute;
+.chip:disabled {
+  opacity: 0.4;
+}
+
+.status-line {
+  min-height: 22px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-3);
+  padding: 4px 12px 0;
+}
+
+.status-line[data-tone="error"] {
+  color: var(--danger);
+}
+
+/* ---------- Explanation of a word ---------- */
+
+.assist {
+  grid-area: stage;
+  align-self: end;
   z-index: 2;
-  left: 0;
-  right: 0;
-  bottom: 30px;
+  /* Inside the sentence's reserve, above the unit actions and status line, which stay visible. */
+  margin-bottom: 66px;
+  max-height: var(--reserve);
+  pointer-events: none;
 }
 
-.meaning-card {
+.assist:not([data-open]) {
+  display: none;
+}
+
+.word-panel {
+  pointer-events: auto;
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: start;
-  gap: 4px 10px;
-  margin: 0;
-  padding: 14px 8px 14px 16px;
+  gap: 6px;
+  max-height: var(--reserve);
+  overflow-y: auto;
+  padding: 10px 8px 8px 16px;
   border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -1215,104 +1479,182 @@ select.field {
   }
 }
 
-.meaning-card .headword {
+.word-panel-head {
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 12px;
 }
 
-.meaning-card .headword strong {
-  font: 600 22px/1.3 var(--font-ja);
+/* On phones the word is just above, in the sentence; the panel leads with the explanation. */
+.word-panel-word {
+  display: none;
+  font: 600 19px/1.2 var(--font-ja);
 }
 
-.meaning-card .headword span {
+.word-panel-lemma {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font: 500 15px/1.2 var(--font-ja);
   color: var(--ink-2);
-  font-size: 15px;
 }
 
-.meaning-card p {
-  grid-column: 1;
-  font-size: 15.5px;
+.word-panel-lemma .field-label {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  margin: 0;
+}
+
+.word-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.word-panel-actions {
+  display: flex;
+  margin-left: auto;
+}
+
+.word-panel-actions .icon-button {
+  width: 38px;
+  height: 38px;
+}
+
+.word-panel-actions .icon-button svg {
+  width: 19px;
+  height: 19px;
+}
+
+.word-panel-definition {
+  font: 500 18px/1.9 var(--font-ja);
+  letter-spacing: 0.02em;
+  padding-right: 8px;
+}
+
+.word-panel-definition rt {
+  font-size: 0.5em;
+  font-weight: 500;
+  color: var(--ink-2);
+  letter-spacing: 0.02em;
+}
+
+.word-panel-note {
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.meaning-button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 0.15s, transform 0.12s var(--ease);
+}
+
+.meaning-button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.meaning-button:active {
+  transform: scale(0.97);
+  background: var(--surface-2);
+}
+
+.word-panel-meaning {
+  display: grid;
+  gap: 4px;
+  padding: 8px 8px 0 0;
+  border-top: 1px solid var(--line);
+  animation: fade-in 0.2s var(--ease);
+}
+
+.word-panel-meaning p {
+  font-size: 16px;
   line-height: 1.45;
 }
 
-.meaning-card .icon-button {
-  grid-row: 1 / span 2;
-  grid-column: 2;
-  width: 40px;
-  height: 40px;
+.word-panel-meaning .saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--success);
 }
 
-.meaning-card .icon-button svg {
+.word-panel-meaning .saved svg {
+  width: 15px;
+  height: 15px;
+}
+
+.assist-guide {
+  display: grid;
+  gap: 18px;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.assist-guide p {
+  display: flex;
+  gap: 10px;
+}
+
+.assist-guide svg {
+  flex: none;
   width: 18px;
   height: 18px;
-}
-
-.status-line {
-  min-height: 22px;
-  text-align: center;
-  font-size: 13.5px;
+  margin-top: 2px;
   color: var(--ink-3);
-  padding: 0 12px;
 }
 
-.status-line[data-tone="error"] {
-  color: var(--danger);
+.assist-guide-keys {
+  font-size: 12.5px;
+  color: var(--ink-3);
 }
+
+/* ---------- Controls ---------- */
 
 .controls {
+  grid-area: controls;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding-top: 4px;
 }
 
-.utility-row {
+.mode-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding: 0 4px;
+  padding: 0 2px;
 }
 
-.utility-row .segmented button {
-  min-height: 36px;
+.mode-row .segmented button {
+  min-height: 40px;
   font-size: 13.5px;
+  gap: 5px;
 }
 
-.pill-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 42px;
-  padding: 0 14px;
-  border-radius: 21px;
-  background: var(--surface-2);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink-2);
-  transition: background-color 0.15s, color 0.15s, transform 0.12s var(--ease);
+.mode-row .segmented button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
-.pill-toggle svg {
-  width: 18px;
-  height: 18px;
-}
-
-.pill-toggle[aria-pressed="true"] {
-  background: var(--accent-soft);
+.stage-switch button[aria-pressed="true"] {
   color: var(--accent);
-}
-
-.pill-toggle:active {
-  transform: scale(0.96);
-}
-
-.pill-toggle.icon-only {
-  width: 42px;
-  padding: 0;
-  justify-content: center;
 }
 
 .transport {
@@ -1320,7 +1662,7 @@ select.field {
   grid-template-columns: 1fr 1fr 1.25fr 1fr 1fr;
   align-items: end;
   justify-items: center;
-  padding: 6px 0 2px;
+  padding: 4px 0 2px;
 }
 
 .transport-button {
@@ -1341,7 +1683,7 @@ select.field {
   height: 54px;
   border-radius: 50%;
   background: var(--surface-2);
-  transition: background-color 0.15s;
+  transition: background-color 0.15s, box-shadow 0.3s var(--ease);
 }
 
 .transport-button svg {
@@ -1354,6 +1696,7 @@ select.field {
   font-weight: 600;
   color: var(--ink-2);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .transport-button:active:not(:disabled) {
@@ -1362,6 +1705,17 @@ select.field {
 
 .transport-button:disabled {
   opacity: 0.32;
+}
+
+.transport-button[data-active="true"] .disc {
+  background: color-mix(in srgb, var(--spoken) 16%, var(--surface-2));
+  color: var(--spoken);
+}
+
+/* After listening again, Next is gently suggested. Nothing is enforced. */
+.transport-button[data-invite="true"] .disc {
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 6px color-mix(in srgb, var(--accent) 6%, transparent);
+  color: var(--accent);
 }
 
 .transport-button.main .disc {
@@ -1398,6 +1752,329 @@ select.field {
   border: 2.5px solid transparent;
   border-top-color: var(--accent);
   animation: spin 0.9s linear infinite;
+}
+
+/* ---------- Player on wide screens: a focused centre and an assistance column ---------- */
+
+@media (min-width: 1024px) {
+  .player {
+    max-width: 1200px;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top top"
+      "progress progress"
+      "stage assist"
+      "controls assist";
+    column-gap: 32px;
+    padding: 18px 32px 24px;
+  }
+
+  .player-top .topbar-title h1 {
+    font-size: 17px;
+  }
+
+  .progress {
+    max-width: 720px;
+    width: 100%;
+    justify-self: center;
+    padding-bottom: 6px;
+  }
+
+  .stage-center {
+    padding: 24px 24px 40px;
+  }
+
+  .japanese {
+    max-width: 760px;
+  }
+
+  .japanese[data-size="l"] {
+    font-size: 52px;
+  }
+
+  .japanese[data-size="m"] {
+    font-size: 42px;
+  }
+
+  .japanese[data-size="s"] {
+    font-size: 36px;
+  }
+
+  .japanese[data-size="xs"] {
+    font-size: 31px;
+  }
+
+  .translation {
+    font-size: 19px;
+  }
+
+  .assist {
+    grid-area: assist;
+    align-self: stretch;
+    margin: 12px 0 0;
+    padding: 22px 22px 22px 26px;
+    border-left: 1px solid var(--line);
+    pointer-events: auto;
+    overflow-y: auto;
+  }
+
+  .assist:not([data-open]) {
+    display: block;
+  }
+
+  .player {
+    --reserve: 96px;
+  }
+
+  .assist {
+    max-height: none;
+  }
+
+  .word-panel {
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    gap: 16px;
+    animation: fade-in 0.2s var(--ease);
+  }
+
+  .word-panel-word {
+    display: block;
+    font-size: 30px;
+  }
+
+  .word-panel-head {
+    flex-wrap: wrap;
+  }
+
+  .word-panel-definition {
+    font-size: 22px;
+  }
+
+  .word-panel-meaning p {
+    font-size: 17px;
+  }
+
+  .controls {
+    width: 100%;
+    max-width: 640px;
+    justify-self: center;
+  }
+}
+
+@media (min-width: 1440px) {
+  .player {
+    max-width: 1320px;
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+
+  .japanese[data-size="l"] {
+    font-size: 58px;
+  }
+
+  .japanese[data-size="m"] {
+    font-size: 46px;
+  }
+
+  .japanese[data-size="s"] {
+    font-size: 40px;
+  }
+
+  .japanese[data-size="xs"] {
+    font-size: 34px;
+  }
+}
+
+/* Tablets: the phone layout, with more generous type. */
+@media (min-width: 720px) and (max-width: 1023px) {
+  .player {
+    max-width: 720px;
+  }
+
+  .japanese[data-size="l"] {
+    font-size: 46px;
+  }
+
+  .japanese[data-size="m"] {
+    font-size: 38px;
+  }
+
+  .japanese[data-size="s"] {
+    font-size: 32px;
+  }
+
+  .japanese[data-size="xs"] {
+    font-size: 28px;
+  }
+
+  .assist {
+    max-width: 560px;
+    width: 100%;
+    justify-self: center;
+  }
+}
+
+/* ---------- Difficult words ---------- */
+
+.words-local {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.words-tools {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+
+.words-message {
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0;
+}
+
+.word-list {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.word-item {
+  padding: 0;
+  overflow: hidden;
+}
+
+.word-item-main {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 14px 44px 14px 16px;
+  text-align: start;
+}
+
+.word-item-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.word-item-head strong {
+  font: 600 24px/1.5 var(--font-ja);
+}
+
+.word-item-head rt {
+  font-size: 0.48em;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.word-item-meaning {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.word-item-definition {
+  font: 400 15.5px/1.9 var(--font-ja);
+  color: var(--ink-2);
+}
+
+.word-item-definition rt {
+  font-size: 0.5em;
+  color: var(--ink-3);
+}
+
+.word-item-meta {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.word-item-chevron {
+  position: absolute;
+  top: 18px;
+  right: 14px;
+  width: 20px;
+  color: var(--ink-3);
+  transition: transform 0.2s var(--ease);
+}
+
+.word-item[data-open="true"] .word-item-chevron {
+  transform: rotate(180deg);
+}
+
+.word-item-detail {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.word-item-counts {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  padding-top: 10px;
+}
+
+.word-contexts {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.context-sentence {
+  font: 400 16px/1.7 var(--font-ja);
+}
+
+.context-sentence mark {
+  background: color-mix(in srgb, var(--success) 18%, transparent);
+  color: inherit;
+  border-radius: 4px;
+  padding: 0 1px;
+}
+
+.context-translation {
+  font-size: 14px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+.context-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.word-item-detail > .button {
+  justify-self: start;
+}
+
+@media (min-width: 1024px) {
+  .screen {
+    max-width: 880px;
+    padding-top: 36px;
+  }
+
+  .words-screen {
+    max-width: 760px;
+  }
+
+  .quick-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .quick-grid .quick-tile.wide {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---------- Sheet ---------- */
@@ -1784,6 +2461,89 @@ table.results th {
   font-weight: 600;
 }
 
+/* Word articulation experiments */
+.articulation-lab {
+  display: grid;
+  gap: 14px;
+}
+
+.articulation-lab .phrase-chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.articulation-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.articulation-facts dt {
+  color: var(--ink-3);
+}
+
+.articulation-facts dd {
+  margin: 0;
+  font-family: var(--font-ja);
+}
+
+.articulation-controls {
+  display: grid;
+  gap: 6px;
+}
+
+.articulation-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.articulation-sample {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.articulation-rating {
+  display: grid;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.rating-row {
+  display: grid;
+  grid-template-columns: 1fr repeat(5, 22px);
+  align-items: center;
+  gap: 2px;
+}
+
+.rating-row button {
+  height: 22px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rating-row button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.native-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* ---------- Settings ---------- */
 
 .usage-hero {
@@ -1845,6 +2605,21 @@ table.results th {
 
 /* Short screens, such as an iPhone SE or a landscape phone: tighten the player. */
 @media (max-height: 700px) {
+  .player {
+    --reserve: 150px;
+  }
+
+  .japanese[data-size="s"] {
+    font-size: clamp(21px, 5.8vw, 25px);
+  }
+
+  .japanese[data-size="xs"] {
+    font-size: clamp(19px, 5.2vw, 22px);
+    line-height: 2.2;
+  }
+}
+
+@media (max-height: 600px) {
   .transport-button .disc {
     width: 48px;
     height: 48px;
@@ -1855,8 +2630,8 @@ table.results th {
     height: 64px;
   }
 
-  .japanese {
-    font-size: clamp(24px, 7.4vw, 32px);
+  .stage-cycle {
+    display: none;
   }
 }
 

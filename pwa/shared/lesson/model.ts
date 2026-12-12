@@ -6,6 +6,15 @@
 /** Written Japanese text and, when it needs one, its contextual reading in hiragana. */
 export type Segment = readonly [text: string, reading?: string];
 
+/** Part of speech in context, from the language model. Stored for vocabulary and future review; not used to judge. */
+export type PartOfSpeech =
+  | "noun" | "proper-noun" | "pronoun" | "verb" | "i-adjective" | "na-adjective" | "adverb" | "particle"
+  | "auxiliary" | "conjunction" | "prenominal" | "interjection" | "counter" | "prefix" | "suffix" | "expression" | "other";
+export const partsOfSpeech = [
+  "noun", "proper-noun", "pronoun", "verb", "i-adjective", "na-adjective", "adverb", "particle", "auxiliary",
+  "conjunction", "prenominal", "interjection", "counter", "prefix", "suffix", "expression", "other",
+] as const satisfies readonly PartOfSpeech[];
+
 export type Word = {
   readonly id: string;
   readonly kind: "word";
@@ -15,8 +24,19 @@ export type Word = {
   /** The written form split so that each reading sits over the characters it belongs to. */
   readonly segments: readonly Segment[];
   readonly romaji: string;
-  /** Contextual meaning in the lesson's support language. */
+  /** Contextual meaning in the lesson's support language. Shown only on the learner's explicit second request. */
   readonly meaning: string;
+  // Learning aids added in lesson schema 2. Absent in older lessons, and absent for a word whose generated aid failed
+  // validation: the app never invents them.
+  /** Dictionary form in its standard written form, with the kanji that identify the meaning. */
+  readonly lemma?: string;
+  /** Hiragana reading of the dictionary form. With the lemma, the word's lexical identity. */
+  readonly lemmaReading?: string;
+  /** Contextual pronunciation in katakana, with ー for long vowels as spoken (は as ワ). Source of mora segmentation. */
+  readonly pronunciation?: string;
+  /** A short, simple Japanese definition of the word in this sentence, with readings for its kanji. */
+  readonly definition?: readonly Segment[];
+  readonly pos?: PartOfSpeech;
 };
 
 export type Punctuation = {
@@ -74,17 +94,33 @@ export type LessonProvenance = {
   readonly researchModel?: string;
   readonly lessonModel?: string;
   readonly repaired: boolean;
+  /** Learning aids left out because they still failed validation after repair. Absent or 0 when none. */
+  readonly omittedAids?: number;
 };
+
+/**
+ * How simple the Japanese definitions are: written for a learner below the level of the lesson text itself. The
+ * lesson's own Japanese is never simplified by this setting.
+ */
+export type LearnerLevel = "beginner" | "intermediate" | "advanced";
+export const learnerLevels = ["beginner", "intermediate", "advanced"] as const satisfies readonly LearnerLevel[];
+
+/** Current lesson schema. 1: text, readings, romaji, meanings and translations. 2: adds the learning aids on Word. */
+export const lessonSchemaVersion = 2;
 
 export type Lesson = {
   /** Stable identity of the lesson, a UUID. */
   readonly id: string;
+  /** Absent in lessons created before schema 2. */
+  readonly schemaVersion?: number;
   readonly title: string;
   readonly topic: string;
   /** BCP 47 code of the support language used by every translation and meaning in the lesson. */
   readonly supportLanguage: string;
   readonly source: ContentSource;
   readonly register: Register;
+  /** The level the Japanese definitions were written for. Absent before schema 2. */
+  readonly learnerLevel?: LearnerLevel;
   /** The learner's local date when the lesson was requested, YYYY-MM-DD. */
   readonly date: string;
   /** ISO timestamp of creation. */
@@ -103,19 +139,17 @@ export function wordReading(word: Word) {
   return word.reading ?? word.text;
 }
 
-/**
- * The pronunciation guide shown above a word the learner taps: none, its hiragana reading or its romaji. Only one is
- * active at a time.
- */
-export type ReadingAid = "none" | "furigana" | "romaji";
-export const readingAids = ["none", "furigana", "romaji"] as const satisfies readonly ReadingAid[];
+/** Whether a word carries the Japanese-first learning aids of schema 2. */
+export function hasJapaneseAids(word: Word) {
+  return word.definition !== undefined;
+}
 
 /**
- * How much of the Japanese text is visible: none (pure listening), revealed word by word as it is spoken,
- * highlighted as it is spoken, or all of it.
+ * The reading guide that appears directly above a word on the learner's first request: its hiragana reading
+ * (furigana, the default) or, as an optional preference, its romaji. Never both.
  */
-export type TextDisplay = "hidden" | "progressive" | "highlight" | "full";
-export const textDisplays = ["hidden", "progressive", "highlight", "full"] as const satisfies readonly TextDisplay[];
+export type ReadingGuide = "furigana" | "romaji";
+export const readingGuides = ["furigana", "romaji"] as const satisfies readonly ReadingGuide[];
 
 /** Number of phrase positions in the lesson. Positions are numbered from 0 in lesson order. */
 export function stepCount(lesson: Pick<Lesson, "sentences">) {

@@ -57,3 +57,43 @@ export function usePosition(state: PlaybackState) {
   }, [state]);
   return position;
 }
+
+/**
+ * The beats of a word articulation that are sounding now: from the recording's own timing when it has it (read from
+ * the engine's clock every animation frame), otherwise the beats the current part sounds as a whole. During the
+ * natural word every beat is lit. Null when no articulation is playing.
+ */
+export function useActiveBeats(state: PlaybackState): readonly number[] | null {
+  const [beats, setBeats] = useState<readonly number[] | null>(null);
+  useEffect(() => {
+    if (state.status !== "articulating") {
+      setBeats(null);
+      return;
+    }
+    if (state.role === "natural") {
+      setBeats(Array.from({ length: state.plan.beats }, (_, index) => index));
+      return;
+    }
+    const times = state.beatTimes;
+    const handle = state.handle;
+    if (!times || !handle) {
+      setBeats(state.wholeBeats);
+      return;
+    }
+    let frame = 0;
+    let last = -2;
+    const tick = () => {
+      const position = handle.position();
+      let active = -1;
+      for (const [index, time] of times.entries()) if (time.start <= position) active = index;
+      if (active !== last) {
+        last = active;
+        setBeats(active === -1 ? [] : [times[active].beat]);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [state]);
+  return beats;
+}

@@ -88,7 +88,7 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
   if (config.gemini) providers.push(new GeminiProvider({ ...config.gemini, pricing, fetch: dependencies.fetch }));
   if (config.mockProviders) providers.push(new MockSpeechProvider());
 
-  const speech = new SpeechService({ providers, store: new SpeechStore(config.dataDir), ledger, aiEnabled: aiStatus, clock });
+  const speech = new SpeechService({ providers, store: new SpeechStore(config.dataDir, { maxBytes: config.audioCacheMaxBytes, clock }), ledger, aiEnabled: aiStatus, clock });
   const catalogVersion = await speech.catalogVersion();
   const jobs = new LessonJobs(db, ledger, generator ?? new MockLessonGenerator(0), clock);
   jobs.recover();

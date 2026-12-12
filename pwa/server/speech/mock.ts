@@ -1,5 +1,5 @@
 import type { ProviderInfo } from "../../shared/api.ts";
-import type { SpeechSpeed } from "../../shared/audio/speech.ts";
+import type { SpeechForm, SpeechSpeed } from "../../shared/audio/speech.ts";
 import type { SpeechProvider, Synthesis, SynthesisRequest } from "./provider.ts";
 import { samplesToWav } from "./wav.ts";
 
@@ -30,14 +30,16 @@ export class MockSpeechProvider implements SpeechProvider {
       label: "Mock tones",
       generatedSpeeds: ["natural", "slow", "very-slow"],
       alignment: true,
+      unitPauses: true,
       estimatedUsdPer1kChars: 0,
       note: "Synthetic tones with exact timing, for development and tests. Not speech.",
     }],
     voices: [{ id: "tone-low", label: "Low tone" }, { id: "tone-high", label: "High tone" }],
   };
 
-  params(model: string, speed: SpeechSpeed) {
-    return model === "mock-tones" ? { stretch: stretch[speed], sampleRate } : undefined;
+  params(model: string, speed: SpeechSpeed, form?: SpeechForm) {
+    if (model !== "mock-tones") return undefined;
+    return { stretch: stretch[speed], sampleRate, ...(form ? { pauses: "gaps" } : {}) };
   }
 
   estimate() {
@@ -52,12 +54,22 @@ export class MockSpeechProvider implements SpeechProvider {
     const starts: number[] = [];
     const ends: number[] = [];
     let time = lead;
-    for (const char of characters) {
+    // Units: a pause after the last character of each unit but the last.
+    const unitEnds = new Set<number>();
+    if (request.form) {
+      let offset = 0;
+      request.form.units.forEach((unit, index) => {
+        offset += Array.from(unit).length;
+        if (index < request.form!.units.length - 1) unitEnds.add(offset - 1);
+      });
+    }
+    characters.forEach((char, index) => {
       const duration = characterDuration(char) * factor;
       starts.push(Number(time.toFixed(4)));
       time += duration;
       ends.push(Number(time.toFixed(4)));
-    }
+      if (request.form && unitEnds.has(index)) time += request.form.pauseMs / 1000;
+    });
     const total = time + 0.2;
     const samples = new Float32Array(Math.ceil(total * sampleRate));
     characters.forEach((char, index) => {

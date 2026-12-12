@@ -16,6 +16,11 @@ export type ModelInfo = {
   readonly generatedSpeeds: readonly SpeechSpeed[];
   /** Whether the provider returns character timing for this model. */
   readonly alignment: boolean;
+  /**
+   * Whether the model can speak separate kana units with pauses in one request (the mora-chant articulation). Absent
+   * from catalogs of servers older than schema 2, which is read as no.
+   */
+  readonly unitPauses?: boolean;
   /** Estimated price for 1,000 characters of Japanese at slow speed, in USD, for display only. */
   readonly estimatedUsdPer1kChars: number;
   readonly note?: string;
@@ -108,5 +113,5 @@ export type UsageSummary = {
   readonly recent: readonly UsageEvent[];
   readonly ai: AiStatus & { readonly envEnabled: boolean; readonly ownerEnabled: boolean };
   readonly durableStorage: boolean;
-  readonly audioCache: { readonly files: number; readonly bytes: number };
+  readonly audioCache: { readonly files: number; readonly bytes: number; readonly maxBytes?: number };
 };

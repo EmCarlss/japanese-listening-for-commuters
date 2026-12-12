@@ -1,9 +1,9 @@
 import type { ModelInfo, ProviderInfo } from "../../shared/api.ts";
-import type { SpeechSpeed } from "../../shared/audio/speech.ts";
+import type { SpeechForm, SpeechSpeed } from "../../shared/audio/speech.ts";
 import type { CharAlignment } from "../../shared/audio/timing.ts";
 import { httpError, networkError, ProviderError } from "../ai/provider-error.ts";
 import type { Pricing } from "../usage/pricing.ts";
-import { decodeBase64, findModel, type SpeechProvider, type Synthesis, type SynthesisRequest } from "./provider.ts";
+import { alignmentWithoutInsertions, decodeBase64, findModel, type SpeechProvider, type Synthesis, type SynthesisRequest } from "./provider.ts";
 import { pcm16ToWav, wavDuration } from "./wav.ts";
 
 // ElevenLabs text to speech with character timing: POST /v1/text-to-speech/{voice_id}/with-timestamps. The response
@@ -16,7 +16,10 @@ import { pcm16ToWav, wavDuration } from "./wav.ts";
 
 const speeds: Record<SpeechSpeed, number> = { natural: 1, slow: 0.85, "very-slow": 0.7 };
 
-const models: readonly (ModelInfo & { speed: boolean; languageCode: boolean })[] = [
+// breaks: whether the model is documented to honour <break time="…s" /> tags, used for units spoken with pauses.
+// The ElevenLabs prompting guide lists break tags for the v2-generation models and not for Eleven v3, which uses audio
+// tags instead; for v4 Turbo nothing is documented, so it is not assumed.
+const models: readonly (ModelInfo & { speed: boolean; languageCode: boolean; breaks: boolean })[] = [
   {
     id: "eleven_multilingual_v2",
     label: "Multilingual v2",
@@ -25,6 +28,7 @@ const models: readonly (ModelInfo & { speed: boolean; languageCode: boolean })[]
     estimatedUsdPer1kChars: 0.08,
     speed: true,
     languageCode: false,
+    breaks: true,
     note: "Supports Japanese and the speed setting (0.7–1.2).",
   },
   {
@@ -35,6 +39,7 @@ const models: readonly (ModelInfo & { speed: boolean; languageCode: boolean })[]
     estimatedUsdPer1kChars: 0.04,
     speed: true,
     languageCode: true,
+    breaks: true,
     note: "Low latency and half price. Speed support on this model is not stated in the documentation; verify by listening.",
   },
   {
@@ -45,6 +50,7 @@ const models: readonly (ModelInfo & { speed: boolean; languageCode: boolean })[]
     estimatedUsdPer1kChars: 0.08,
     speed: false,
     languageCode: true,
+    breaks: false,
     note: "Most expressive. The speed setting is not available, so slower variants use playback-rate adjustment. Timestamp support unverified.",
   },
   {
@@ -55,6 +61,7 @@ const models: readonly (ModelInfo & { speed: boolean; languageCode: boolean })[]
     estimatedUsdPer1kChars: 0.04,
     speed: false,
     languageCode: true,
+    breaks: false,
     note: "Newest low-latency model. Speed and timestamp support are not documented; verify before relying on them.",
   },
 ];
@@ -110,8 +117,9 @@ export class ElevenLabsProvider implements SpeechProvider {
       id: "elevenlabs",
       label: "ElevenLabs",
       mock: false,
-      models: models.map(({ speed: _speed, languageCode: _code, ...model }) => ({
+      models: models.map(({ speed: _speed, languageCode: _code, breaks, ...model }) => ({
         ...model,
+        unitPauses: breaks,
         estimatedUsdPer1kChars: options.pricing.price(`elevenlabs:${model.id}:1k_chars`) ?? model.estimatedUsdPer1kChars,
       })),
       voices: options.voices.length > 0
@@ -120,10 +128,12 @@ export class ElevenLabsProvider implements SpeechProvider {
     };
   }
 
-  params(model: string, speed: SpeechSpeed) {
+  params(model: string, speed: SpeechSpeed, form?: SpeechForm) {
     const entry = models.find(item => item.id === model);
     if (!entry || !entry.generatedSpeeds.includes(speed)) return undefined;
+    if (form && !entry.breaks) return undefined;
     return {
+      ...(form ? { pauses: "break-tags" } : {}),
       outputFormat: this.#options.outputFormat,
       stability: 0.5,
       similarityBoost: 0.75,
@@ -134,19 +144,28 @@ export class ElevenLabsProvider implements SpeechProvider {
     };
   }
 
+  /** The text sent to ElevenLabs: plain text, or units separated by break tags built here from validated kana. */
+  static input(request: Pick<SynthesisRequest, "text" | "form">) {
+    if (!request.form) return { text: request.text, separator: "" };
+    const separator = `<break time="${(request.form.pauseMs / 1000).toFixed(2)}s" />`;
+    return { text: request.form.units.join(separator), separator };
+  }
+
   estimate(request: SynthesisRequest) {
-    return (Array.from(request.text).length * this.#options.pricing.require(`elevenlabs:${request.model}:1k_chars`)) / 1000;
+    // Characters sent, including any break tags, so the reservation is never below what could be billed.
+    return (Array.from(ElevenLabsProvider.input(request).text).length * this.#options.pricing.require(`elevenlabs:${request.model}:1k_chars`)) / 1000;
   }
 
   async synthesize(request: SynthesisRequest): Promise<Synthesis> {
     const entry = models.find(item => item.id === request.model);
-    const params = this.params(request.model, request.speed);
+    const params = this.params(request.model, request.speed, request.form);
     if (!entry || !params || !findModel(this.info, request.model)) {
-      throw new ProviderError("ElevenLabs", "SPEED_UNSUPPORTED", "This model cannot generate that speed.", { charge: "none" });
+      throw new ProviderError("ElevenLabs", "SPEED_UNSUPPORTED", "This model cannot generate that speed or form.", { charge: "none" });
     }
     const code = languageCode(request.language);
+    const input = ElevenLabsProvider.input(request);
     const body = {
-      text: request.text,
+      text: input.text,
       model_id: request.model,
       ...(entry.languageCode && code ? { language_code: code } : {}),
       apply_text_normalization: "auto",
@@ -179,7 +198,8 @@ export class ElevenLabsProvider implements SpeechProvider {
     let audio: Uint8Array = decodeBase64(data.audio_base64);
     const format = this.#options.outputFormat;
     if (format.startsWith("pcm_")) audio = pcm16ToWav(audio, Number(format.slice(4)) || 24_000);
-    const alignment = parseElevenAlignment(data.alignment);
+    const parsed = parseElevenAlignment(data.alignment);
+    const alignment = request.form ? alignmentWithoutInsertions(parsed, request.form.units, input.separator) : parsed;
     const mimeType = mimeFor(format);
     const durationSec = mimeType === "audio/wav" ? wavDuration(audio) : undefined;
     return { audio, mimeType, alignment, durationSec, costUsd: this.estimate(request) };

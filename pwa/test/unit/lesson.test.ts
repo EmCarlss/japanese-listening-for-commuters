@@ -83,7 +83,10 @@ describe("lesson validation (adapted from the plugin)", () => {
 describe("settings and news sources", () => {
   test("settings are validated against the server clock and normalized", () => {
     const now = new Date();
-    expect(checkSettings({ ...settings(), supportLanguage: "pt-br" }, now)).toEqual({ ok: true, settings: { ...settings(), supportLanguage: "pt-BR" } });
+    expect(checkSettings({ ...settings(), supportLanguage: "pt-br" }, now)).toEqual({ ok: true, settings: { ...settings(), supportLanguage: "pt-BR", learnerLevel: "intermediate" } });
+    // A client from before schema 2 sends no learner level; the server supplies the default. An explicit level is kept.
+    expect(checkSettings({ ...settings(), learnerLevel: "beginner" }, now)).toMatchObject({ ok: true, settings: { learnerLevel: "beginner" } });
+    expect(checkSettings({ ...settings(), learnerLevel: "expert" }, now).ok).toBe(false);
     const japanese = checkSettings({ ...settings(), supportLanguage: "ja" }, now);
     expect(!japanese.ok && japanese.issues[0]).toMatch(/must not be Japanese/);
     const stale = checkSettings({ ...settings(), date: addDays(today(), -3) }, now);

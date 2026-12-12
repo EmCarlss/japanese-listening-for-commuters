@@ -39,6 +39,8 @@ export type AudioPlan = {
   readonly speed: SpeechSpeed;
   /** An explicit time range of the recording to play, for inspection tools. */
   readonly range?: { readonly start: number; readonly end: number };
+  /** Start at this word when its timing is known, to continue after hearing it slowly; otherwise from the start. */
+  readonly startAtToken?: string;
 };
 
 export function actionSpeed(action: PlayerAction, chosen: SpeechSpeed): SpeechSpeed {

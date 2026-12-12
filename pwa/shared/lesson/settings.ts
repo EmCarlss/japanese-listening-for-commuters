@@ -1,4 +1,4 @@
-import type { ContentSource, Register } from "./model.ts";
+import type { ContentSource, LearnerLevel, Register } from "./model.ts";
 
 // The learner's lesson settings and the date arithmetic behind news windows. Adapted from the Skybridge plugin's
 // src/lesson/request.ts. Everything here is deterministic.
@@ -11,11 +11,17 @@ export type LessonSettings = {
   /** BCP 47 code of the support language. */
   readonly supportLanguage: string;
   readonly register: Register;
+  /**
+   * The level the simple Japanese definitions are written for. Optional so that a client from before schema 2 can
+   * still create lessons; the server then uses defaultLearnerLevel.
+   */
+  readonly learnerLevel?: LearnerLevel;
   /** The learner's local date when the lesson was requested, YYYY-MM-DD. */
   readonly date: string;
 };
 
 export const sentenceCounts = { min: 1, max: 20, default: 10 } as const;
+export const defaultLearnerLevel: LearnerLevel = "intermediate";
 export const topicMaxLength = 200;
 
 const datePattern = /^(\d{4})-(\d{2})-(\d{2})$/u;

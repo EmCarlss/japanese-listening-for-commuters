@@ -2,6 +2,8 @@
 // additionalProperties to be false, so optional values are nullable. Length and format limits are not expressed here:
 // they are enforced after generation by the deterministic validators, which report every problem back to the model.
 
+import { partsOfSpeech } from "../../shared/lesson/model.ts";
+
 const string = (description: string) => ({ type: "string", description });
 const nullableString = (description: string) => ({ type: ["string", "null"], description });
 
@@ -39,6 +41,14 @@ const token = object({
   reading: nullableString("Contextual reading of the whole word in hiragana when it contains kanji, digits or Latin letters; otherwise null."),
   romaji: nullableString("Hepburn romaji as pronounced in context, with macrons. Required for words."),
   meaning: nullableString("Short contextual meaning or grammatical function in the support language. Required for words; null for punctuation."),
+  lemma: nullableString("Dictionary form in standard written form, with the kanji that identify the meaning. Required for words; null for punctuation."),
+  lemma_reading: nullableString("Reading of the lemma in hiragana. Required for words; null for punctuation."),
+  pronunciation: nullableString("Pronunciation in this context in katakana, with ー for long vowels as spoken. Required for words; null for punctuation."),
+  pos: {
+    anyOf: [{ type: "string", enum: [...partsOfSpeech] }, { type: "null" }],
+    description: "Part of speech in this context. Required for words; null for punctuation.",
+  },
+  definition_ja: nullableString("Short definition in simple Japanese for this context, with [hiragana] after every kanji run. Required for words; null for punctuation."),
 });
 
 const phrase = object({

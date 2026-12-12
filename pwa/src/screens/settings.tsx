@@ -1,6 +1,7 @@
 import { AudioLines, ChevronLeft, ChevronRight, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { UsageSummary } from "../../shared/api.ts";
+import type { ArticulationTechnique } from "../../shared/audio/articulation.ts";
 import { api } from "../app/api.ts";
 import { useApp, useVoice } from "../app/context.tsx";
 import { count, persistentStorage, requestPersistence, storageEstimate } from "../app/db.ts";
@@ -97,6 +98,31 @@ export function SettingsScreen({ onSignedOut }: { onSignedOut: () => void }) {
         </div>
       </div>
 
+      <h2 className="section-label">{labels.articulation}</h2>
+      <div className="group">
+        <label className="row stack">
+          <span className="row-label">{labels.technique}</span>
+          <select className="field" value={prefs.articulation.technique} onChange={event => setPrefs({ articulation: { ...prefs.articulation, technique: event.target.value as ArticulationTechnique } })}>
+            <option value="mora-clips">{labels.techniqueMoraClips}</option>
+            <option value="mora-chant">{labels.techniqueMoraChant}</option>
+            <option value="slow-word">{labels.techniqueSlowWord}</option>
+            <option value="slow-word-stretched">{labels.techniqueSlowWordStretched}</option>
+          </select>
+        </label>
+        {(prefs.articulation.technique === "mora-clips" || prefs.articulation.technique === "mora-chant") && (
+          <div className="row stack">
+            <span className="row-label">{labels.units}</span>
+            <Segmented
+              label={labels.units}
+              value={prefs.articulation.units}
+              onChange={units => setPrefs({ articulation: { ...prefs.articulation, units } })}
+              options={[{ value: "mora", label: labels.unitMora }, { value: "syllable", label: labels.unitSyllable }]}
+            />
+          </div>
+        )}
+        <p className="row-hint" style={{ padding: "0 16px 14px" }}>{labels.articulationHint}</p>
+      </div>
+
       <h2 className="section-label">{labels.appearance}</h2>
       <div className="group">
         <div className="row stack">
@@ -138,7 +164,7 @@ export function SettingsScreen({ onSignedOut }: { onSignedOut: () => void }) {
             ))}
             <div className="row">
               <span className="row-label">{labels.serverAudio}</span>
-              <span className="row-value">{usage.audioCache.files} · {bytes(usage.audioCache.bytes)}</span>
+              <span className="row-value">{usage.audioCache.files} · {bytes(usage.audioCache.bytes)}{usage.audioCache.maxBytes ? ` / ${bytes(usage.audioCache.maxBytes)}` : ""}</span>
             </div>
           </div>
           {usage.recent.length > 0 && (

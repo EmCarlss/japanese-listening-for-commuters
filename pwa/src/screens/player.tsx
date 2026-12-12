@@ -1,5 +1,7 @@
 import {
+  BookOpen,
   ChevronLeft,
+  Ear,
   Languages,
   Play,
   RotateCcw,
@@ -8,24 +10,38 @@ import {
   SlidersHorizontal,
   Snail,
   Square,
+  StepForward,
   TextQuote,
   Volume2,
   Wind,
-  X,
+  ZoomIn,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { adjacentStep, type Lesson, locate, stepCount, unitTokens, type Word } from "../../shared/lesson/model.ts";
+import { languageName } from "../../shared/languages.ts";
+import { adjacentStep, type Lesson, locate, stepCount, type Word } from "../../shared/lesson/model.ts";
 import type { PlaybackState } from "../audio/controller.ts";
-import { usePlayback, useSpokenIndex } from "../audio/hooks.ts";
+import { useActiveBeats, usePlayback, useSpokenIndex } from "../audio/hooks.ts";
 import { useApp, useVoice } from "../app/context.tsx";
 import { get, put } from "../app/db.ts";
 import { format, type Labels, useLabels } from "../app/i18n.ts";
 import { getPrefs, type Prefs, setPrefs, usePrefs } from "../app/prefs.ts";
 import { goBack } from "../app/router.ts";
+import { recordWord } from "../app/vocabulary.ts";
+import { articulationPlan } from "../lesson/articulation.ts";
 import { type PlayerAction, planFor, prefetchRequests } from "../lesson/plan.ts";
-import { initialSession, reduceSession, type SessionState } from "../lesson/session.ts";
+import {
+  initialSession,
+  listeningAgain,
+  reduceSession,
+  type SessionAction,
+  type SessionState,
+  type Stage,
+  unitPhraseIds,
+  unitStage,
+} from "../lesson/session.ts";
 import { Segmented, Sheet, Switch } from "../ui/controls.tsx";
 import { JapaneseText, type SpokenState } from "../ui/japanese-text.tsx";
+import { AssistGuide, Beats, type CycleStep, StageCycle, WordPanel } from "../ui/learning.tsx";
 
 export function PlayerScreen({ id }: { id: string }) {
   const [lesson, setLesson] = useState<Lesson | null | undefined>(undefined);
@@ -58,35 +74,57 @@ export function PlayerScreen({ id }: { id: string }) {
   return <Player key={lesson.id} lesson={lesson} saved={saved} />;
 }
 
+/** Where to continue after the learner interrupted a unit to hear one word slowly. */
+type Resume = { readonly unit: string; readonly wordId: string };
+
 function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mode?: string } }) {
   const labels = useLabels();
   const prefs = usePrefs();
   const { controller, library, online } = useApp();
   const { voice, model, mock } = useVoice();
-  const [session, dispatch] = useReducer((state: SessionState, action: Parameters<typeof reduceSession>[2]) => reduceSession(lesson, state, action), undefined, () => initialSession(lesson, saved));
+  const [session, dispatchRaw] = useReducer((state: SessionState, action: SessionAction) => reduceSession(lesson, state, action), undefined, () => initialSession(lesson, saved));
   const playback = usePlayback();
   const spokenIndex = useSpokenIndex(playback);
+  const activeBeats = useActiveBeats(playback);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [completedUnit, setCompletedUnit] = useState<string>();
   const [showLoading, setShowLoading] = useState(false);
+  const [resume, setResume] = useState<Resume | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
+  // Every state change goes through the ref first, so that presses faster than React renders each act on the
+  // latest state and move exactly one step.
+  const dispatch = useCallback((action: SessionAction) => {
+    sessionRef.current = reduceSession(lesson, sessionRef.current, action);
+    dispatchRaw(action);
+  }, [lesson]);
+
   const { step, mode } = session;
-  const { sentenceIndex, phraseIndex, sentence, phrase } = locate(lesson, step);
+  const { sentenceIndex, phraseIndex, sentence } = locate(lesson, step);
   const unitKey = `${mode}:${mode === "sentence" ? sentenceIndex : step}`;
-  const tokens = unitTokens(lesson, step, mode);
-  const phraseEnds = useMemo(() => new Set(sentence.phrases.map(item => item.tokens.at(-1)?.id).filter((id): id is string => id !== undefined)), [sentence]);
+  const unitIds = useMemo(() => new Set(unitPhraseIds(lesson, session)), [lesson, session]);
+  const visibleIds = useMemo(() => new Set(sentence.phrases.filter(phrase => session.phrases[phrase.id] === "read").map(phrase => phrase.id)), [sentence, session.phrases]);
+  const stage = unitStage(lesson, session);
+  const again = listeningAgain(lesson, session);
+  const words = useMemo(() => sentence.phrases.flatMap(phrase => phrase.tokens.filter((token): token is Word => token.kind === "word").map(word => ({ word, phraseId: phrase.id }))), [sentence]);
+  const unitWords = words.filter(item => unitIds.has(item.phraseId));
+  const selected = words.find(item => item.word.id === session.selectedWordId);
+  const selectedVisible = selected !== undefined && visibleIds.has(selected.phraseId);
   const previousStep = adjacentStep(lesson, step, mode, -1);
   const nextStep = adjacentStep(lesson, step, mode, 1);
-  const selectedWord = tokens.find((token): token is Word => token.kind === "word" && token.id === session.selectedWordId);
-  const playing = playback.status === "playing" || playback.status === "loading";
-  const japanesePlaying = playing && playback.plan.kind === "japanese";
+  const playing = playback.status === "playing" || playback.status === "loading" || playback.status === "articulating";
+  const japanesePlaying = playback.status === "playing" && playback.plan.kind === "japanese";
+  const support = languageName(lesson.supportLanguage, labels.lang);
 
-  // Changing the reading aid clears the selected word.
-  useEffect(() => {
-    dispatch({ type: "clearSelection" });
-  }, [prefs.readingAid]);
+  // The word the Word button acts on: the selected word, else the word being spoken, else the unit's first word.
+  // The button names it by position, so it never acts on a word the learner cannot identify.
+  const spokenWordId = japanesePlaying && playback.status === "playing" && playback.tokens && spokenIndex >= 0 ? playback.tokens[spokenIndex]?.tokenId : undefined;
+  const target = selected?.word ?? words.find(item => item.word.id === spokenWordId)?.word ?? unitWords[0]?.word;
+  const targetPosition = target ? words.findIndex(item => item.word.id === target.id) + 1 : 0;
+  const articulation = playback.status === "articulating" ? playback.plan : playback.status === "loading" && playback.plan.kind === "articulation" ? playback.plan : undefined;
+  const articulatingId = articulation?.wordId;
 
   // Stop audio when leaving the player.
   useEffect(() => () => controller.stop(), [controller]);
@@ -107,10 +145,11 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     library.prefetch(prefetchRequests({ lesson, step, mode, prefs, voice, model, sentencesAhead: prefs.prefetchSentences }));
   }, [lesson, step, mode, prefs.speed, prefs.slowing, prefs.phraseAudio, prefs.prefetchSentences, voice, model, online, library]);
 
-  // Mark the unit as heard when its Japanese playback ends, so progressive text stays revealed.
+  // Mark the unit as heard when its Japanese playback ends.
   const lastPlaying = useRef<{ unit: string; kind: string } | null>(null);
   useEffect(() => {
     if (playback.status === "playing") lastPlaying.current = { unit: unitKey, kind: playback.plan.kind };
+    if (playback.status === "articulating") lastPlaying.current = null;
     if (playback.status === "idle" && lastPlaying.current?.kind === "japanese") setCompletedUnit(lastPlaying.current.unit);
   }, [playback, unitKey]);
 
@@ -124,16 +163,25 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     return () => clearTimeout(timer);
   }, [playback.status]);
 
+  useEffect(() => setNotice(null), [step, mode]);
+
+  // Keep the selected word clear of the explanation below it, on screens too short for long sentences.
+  const stageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!session.selectedWordId) return;
+    const element = stageRef.current?.querySelector<HTMLElement>('.word[aria-pressed="true"]');
+    element?.scrollIntoView({ block: "nearest" });
+  }, [session.selectedWordId]);
+
   const act = useCallback((action: PlayerAction, tapAt = performance.now()) => {
     if (!voice) return;
     const current = sessionRef.current;
     let target = current.step;
+    setResume(null);
     if (action === "next" || action === "previous") {
       const moved = adjacentStep(lesson, current.step, current.mode, action === "next" ? 1 : -1);
       if (moved === undefined) return;
       target = moved;
-      // Presses can arrive faster than renders. Advancing the ref at once makes every press move exactly one step.
-      sessionRef.current = { ...current, step: moved };
       dispatch({ type: "goto", step: moved });
       if (!getPrefs().autoplay) {
         controller.stop();
@@ -142,18 +190,75 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     }
     const plan = planFor({ lesson, step: target, mode: current.mode, action, prefs: getPrefs(), voice, model });
     void controller.play(plan, tapAt);
-  }, [lesson, voice, model, controller]);
+  }, [lesson, voice, model, controller, dispatch]);
+
+  /** Plays one word extremely slowly: its morae, a pause, then the whole word. Reveals nothing. */
+  const articulate = useCallback((word: Word, tapAt = performance.now()) => {
+    if (!voice) return;
+    const current = sessionRef.current;
+    const located = locate(lesson, current.step);
+    const outcome = articulationPlan({ word, sentence: located.sentence, voice, model, settings: getPrefs().articulation, prefs: getPrefs() });
+    if (!outcome.ok) {
+      setNotice(labels.articulationUnsupported);
+      return;
+    }
+    setNotice(null);
+    // Interrupting the unit: offer to continue from this word afterwards.
+    const state = controller.state;
+    const unit = `${current.mode}:${current.mode === "sentence" ? located.sentenceIndex : current.step}`;
+    if ((state.status === "playing" || state.status === "loading") && state.plan.kind === "japanese") setResume({ unit, wordId: word.id });
+    void controller.articulate(outcome.plan, tapAt);
+    void recordWord(lesson, located.sentence, word, "pronunciation");
+  }, [lesson, voice, model, controller, labels.articulationUnsupported]);
 
   const toggleMain = useCallback((tapAt: number) => {
-    if (controller.state.status === "playing" || controller.state.status === "loading") controller.stop();
-    else act("play", tapAt);
-  }, [act, controller]);
+    const state = controller.state;
+    if (state.status === "playing" || state.status === "loading" || state.status === "articulating") {
+      controller.stop();
+      return;
+    }
+    const current = sessionRef.current;
+    const located = locate(lesson, current.step);
+    const unit = `${current.mode}:${current.mode === "sentence" ? located.sentenceIndex : current.step}`;
+    if (resume && resume.unit === unit && voice) {
+      setResume(null);
+      const plan = planFor({ lesson, step: current.step, mode: current.mode, action: "play", prefs: getPrefs(), voice, model });
+      void controller.play({ ...plan, startAtToken: resume.wordId }, tapAt);
+      return;
+    }
+    act("play", tapAt);
+  }, [act, controller, lesson, resume, voice, model]);
+
+  /** A tap on a word: an obscured word is heard slowly; a visible word's help advances one step. */
+  const onWord = useCallback((word: Word, visible: boolean) => {
+    const current = sessionRef.current;
+    const located = locate(lesson, current.step);
+    if (!visible) {
+      dispatch({ type: "target", wordId: word.id });
+      articulate(word);
+      return;
+    }
+    const before = current.assist[word.id];
+    dispatch({ type: "assist", wordId: word.id });
+    const after = sessionRef.current.assist[word.id];
+    if (before === undefined && after === 1 && word.definition) void recordWord(lesson, located.sentence, word, "definition");
+    if (before === 1 && after === 2) void recordWord(lesson, located.sentence, word, "translation");
+  }, [lesson, dispatch, articulate]);
+
+  const revealMeaning = useCallback((word: Word) => {
+    const current = sessionRef.current;
+    if (current.assist[word.id] !== 1) return;
+    dispatch({ type: "reveal-meaning", wordId: word.id });
+    void recordWord(lesson, locate(lesson, current.step).sentence, word, "translation");
+  }, [lesson, dispatch]);
+
+  const setStage = useCallback((next: Stage) => dispatch({ type: "stage", stage: next }), [dispatch]);
 
   // Hardware and lock-screen controls, where the platform provides them.
   useEffect(() => {
-    const session = navigator.mediaSession;
-    if (!session) return;
-    session.metadata = new MediaMetadata({ title: lesson.title, artist: labels.appName, album: lesson.topic });
+    const media = navigator.mediaSession;
+    if (!media) return;
+    media.metadata = new MediaMetadata({ title: lesson.title, artist: labels.appName, album: lesson.topic });
     const handlers: [MediaSessionAction, () => void][] = [
       ["play", () => act("play")],
       ["pause", () => controller.stop()],
@@ -163,7 +268,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     ];
     for (const [action, handler] of handlers) {
       try {
-        session.setActionHandler(action, handler);
+        media.setActionHandler(action, handler);
       } catch {
         // Unsupported action.
       }
@@ -171,7 +276,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     return () => {
       for (const [action] of handlers) {
         try {
-          session.setActionHandler(action, null);
+          media.setActionHandler(action, null);
         } catch {
           // Unsupported action.
         }
@@ -179,19 +284,30 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     };
   }, [lesson, act, controller, labels.appName]);
 
-  // Keyboard controls on desktop.
+  // Keyboard controls. Keys never fire while typing, and Space and Enter keep activating a focused control.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (sheetOpen || event.metaKey || event.ctrlKey || event.altKey) return;
-      if ((event.target as HTMLElement | null)?.closest("input, select, textarea")) return;
+      const element = event.target as HTMLElement | null;
+      if (element?.closest("input, select, textarea, [contenteditable]")) return;
+      const onControl = !!element?.closest("button, [role=button], [role=switch], a");
+      const current = sessionRef.current;
       const keys: Record<string, () => void> = {
-        " ": () => toggleMain(performance.now()),
         ArrowRight: () => act("next"),
         ArrowLeft: () => act("previous"),
         s: () => act("very-slow"),
-        t: () => dispatch({ type: "translation" }),
+        r: () => act("play"),
+        l: () => setStage(unitStage(lesson, current) === "read" ? "listen" : "read"),
+        b: () => target && articulate(target),
+        t: () => {
+          if (unitStage(lesson, current) !== "read") return;
+          if (!current.translationShown) dispatch({ type: "clearSelection" });
+          dispatch({ type: "translation" });
+        },
+        Escape: () => dispatch({ type: "clearSelection" }),
       };
-      const handler = keys[event.key];
+      if (!onControl) keys[" "] = () => toggleMain(performance.now());
+      const handler = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
       if (handler) {
         event.preventDefault();
         handler();
@@ -199,35 +315,32 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [act, toggleMain, sheetOpen]);
+  }, [act, toggleMain, sheetOpen, setStage, lesson, articulate, target, dispatch]);
 
   const spoken = useMemo((): SpokenState | null => {
-    if (prefs.textDisplay !== "progressive" && prefs.textDisplay !== "highlight") return null;
-    const order = tokens.filter(token => token.kind === "word").map(token => token.id);
-    if (playback.status === "playing" && playback.plan.kind === "japanese") {
-      if (!playback.tokens) return null;
-      return { order: playback.tokens.map(token => token.tokenId), active: spokenIndex };
-    }
-    if (prefs.textDisplay === "progressive") {
-      if (completedUnit === unitKey) return { order, active: Number.POSITIVE_INFINITY };
-      if (model && !model.alignment) return null;
-      return { order, active: -1 };
-    }
-    return null;
-  }, [prefs.textDisplay, tokens, playback, spokenIndex, completedUnit, unitKey, model]);
+    if (!prefs.highlight || playback.status !== "playing" || playback.plan.kind !== "japanese" || !playback.tokens) return null;
+    return { order: playback.tokens.map(token => token.tokenId), active: spokenIndex };
+  }, [prefs.highlight, playback, spokenIndex]);
 
-  const textHidden = prefs.textDisplay === "hidden" && !session.revealed;
+  const wordLabel = useCallback((current: number, total: number) => format(labels.wordPosition, { current, total }), [labels.wordPosition]);
+  const completed = completedUnit === unitKey;
+  const cycle: CycleStep = stage === "read" ? 1 : again ? (completed ? 3 : 2) : 0;
+  const canResume = resume !== null && resume.unit === unitKey && model?.alignment === true;
   const status = statusMessage({ labels, playback, prefs, mock, voice: !!voice, timingKnown: model?.alignment, showLoading });
-  const mainIcon = playing ? <Square className="stop" aria-hidden /> : completedUnit === unitKey ? <RotateCcw aria-hidden /> : <Play className="play" aria-hidden />;
-  const mainLabel = playing ? labels.stop : completedUnit === unitKey ? labels.replay : labels.play;
+  const mainIcon = playing ? <Square className="stop" aria-hidden /> : canResume ? <StepForward aria-hidden /> : completed ? <RotateCcw aria-hidden /> : <Play className="play" aria-hidden />;
+  const mainLabel = playing ? labels.stop : canResume ? labels.continueFromWord : completed ? labels.replay : labels.play;
   const subtitle = mode === "sentence"
     ? format(labels.sentenceOf, { current: sentenceIndex + 1, total: lesson.sentences.length })
     : `${format(labels.sentenceOf, { current: sentenceIndex + 1, total: lesson.sentences.length })} · ${phraseIndex + 1}/${sentence.phrases.length}`;
   const atEnd = nextStep === undefined;
+  const assistLevel = selected && selectedVisible ? session.assist[selected.word.id] : undefined;
+  const panelOpen = selected !== undefined && selectedVisible && assistLevel !== undefined;
+  const articulatingPosition = articulatingId ? words.findIndex(item => item.word.id === articulatingId) + 1 : 0;
+  const beatCount = articulation?.beats ?? 0;
 
   return (
-    <div className="player">
-      <header className="topbar">
+    <div className="player" data-stage={stage} data-panel={panelOpen || undefined}>
+      <header className="topbar player-top">
         <button type="button" className="icon-button" aria-label={labels.back} onClick={goBack}><ChevronLeft aria-hidden /></button>
         <div className="topbar-title">
           <h1 lang={lesson.supportLanguage} dir="auto">{lesson.title}</h1>
@@ -244,79 +357,103 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
       </div>
 
       <main className="stage-area">
-        <div className="stage-center" onClick={event => {
+        <div className="stage-center" ref={stageRef} onClick={event => {
           if (event.target === event.currentTarget) dispatch({ type: "clearSelection" });
         }}>
-          {textHidden
-            ? (
-              <button type="button" className="listen-only" data-playing={japanesePlaying} onClick={() => dispatch({ type: "reveal" })}>
-                <span className="bars" aria-hidden="true">{Array.from({ length: 7 }, (_, index) => <i key={index} />)}</span>
-                <strong>{labels.listenOnly}</strong>
-                <span>{labels.tapToReveal}</span>
-              </button>
-            )
-            : (
-              <JapaneseText
-                tokens={tokens}
-                phraseEnds={phraseEnds}
-                unit={mode}
-                display={prefs.textDisplay === "hidden" ? "full" : prefs.textDisplay}
-                aid={prefs.readingAid}
-                selectedId={session.selectedWordId}
-                onSelect={wordId => dispatch({ type: "select", wordId })}
-                spoken={spoken}
-                label={mode === "phrase" ? phrase.text : sentence.text}
-              />
+          <StageCycle step={cycle} labels={labels} />
+          <JapaneseText
+            phrases={sentence.phrases}
+            unitPhraseIds={unitIds}
+            visiblePhraseIds={visibleIds}
+            assist={session.assist}
+            selectedId={session.selectedWordId}
+            guide={prefs.readingGuide}
+            spoken={spoken}
+            articulatingId={articulatingId}
+            veil={prefs.veil}
+            onWord={onWord}
+            wordLabel={wordLabel}
+            hiddenLabel={format(labels.hiddenSentence, { count: words.length })}
+          />
+          <div className="beats-slot">
+            {beatCount > 0 && (
+              <Beats count={beatCount} active={activeBeats ?? []} label={format(labels.articulatingWord, { current: articulatingPosition, total: words.length })} />
             )}
-          {session.translationShown && (
-            <p className="translation" lang={lesson.supportLanguage} dir="auto">{mode === "phrase" ? phrase.translation : sentence.translation}</p>
-          )}
-          {mode === "phrase" && sentence.phrases.length > 1 && (
-            <div className="phrase-pips" aria-label={format(labels.phraseOf, { current: phraseIndex + 1, total: sentence.phrases.length })}>
-              {sentence.phrases.map((item, index) => <span key={item.id} data-current={index === phraseIndex} />)}
-            </div>
+          </div>
+          {stage === "read" && session.translationShown && (
+            <p className="translation" lang={lesson.supportLanguage} dir="auto">{mode === "phrase" ? sentence.phrases[phraseIndex].translation : sentence.translation}</p>
           )}
         </div>
-        <div className="stage-bottom">
-          {selectedWord && (
-            <div className="meaning-card" role="status">
-              <div className="headword">
-                <strong lang="ja">{selectedWord.text}</strong>
-                <span lang="ja">{selectedWord.reading ?? ""}</span>
-                <span lang="ja-Latn">{selectedWord.romaji}</span>
-              </div>
-              <p lang={lesson.supportLanguage} dir="auto">{selectedWord.meaning}</p>
-              <button type="button" className="icon-button" aria-label={labels.close} onClick={() => dispatch({ type: "select", wordId: undefined })}><X aria-hidden /></button>
-            </div>
+        <div className="stage-actions">
+          {mode === "phrase"
+            ? <button type="button" className="chip" disabled={!voice} onClick={() => act("sentence")}><TextQuote aria-hidden />{labels.wholeSentence}</button>
+            : <button type="button" className="chip" disabled={!voice} onClick={() => act("natural")}><Wind aria-hidden />{labels.naturalSpeed}</button>}
+          {stage === "read" && (
+            <>
+              <button type="button" className="chip" aria-pressed={session.translationShown} onClick={() => {
+                // The translation and a word's explanation share the space below the sentence: showing one closes the other.
+                if (!sessionRef.current.translationShown) dispatch({ type: "clearSelection" });
+                dispatch({ type: "translation" });
+              }}><Languages aria-hidden />{labels.translation}</button>
+              <button type="button" className="chip icon-only" aria-label={labels.speakTranslation} disabled={!voice} onClick={() => act("translation")}><Volume2 aria-hidden /></button>
+            </>
           )}
-          <p className="status-line" role="status" data-tone={status?.tone}>{status?.text ?? (atEnd && completedUnit === unitKey ? labels.endOfLesson : "")}</p>
         </div>
+        <p className="status-line" role="status" data-tone={notice || status?.tone === "error" ? "error" : undefined}>
+          {notice ?? status?.text ?? (atEnd && completed ? labels.endOfLesson : "")}
+        </p>
       </main>
 
+      <aside className="assist" data-open={panelOpen || undefined}>
+        {panelOpen && selected && assistLevel !== undefined
+          ? (
+            <WordPanel
+              key={selected.word.id}
+              word={selected.word}
+              level={assistLevel}
+              labels={labels}
+              languageName={support}
+              onRevealMeaning={() => revealMeaning(selected.word)}
+              onHear={() => articulate(selected.word)}
+              onClose={() => dispatch({ type: "clearSelection" })}
+            />
+          )
+          : <AssistGuide listening={stage === "listen"} labels={labels} languageName={support} />}
+      </aside>
+
       <footer className="controls">
-        <div className="utility-row">
+        <div className="mode-row">
           <Segmented
-            label={labels.phraseMode}
+            label={labels.stageLabel}
+            className="stage-switch"
+            value={stage}
+            onChange={setStage}
+            options={[
+              { value: "listen", label: labels.listen, icon: <Ear aria-hidden /> },
+              { value: "read", label: labels.read, icon: <BookOpen aria-hidden /> },
+            ]}
+          />
+          <Segmented
+            label={labels.unitLabel}
+            className="unit-switch"
             value={mode}
             onChange={value => dispatch({ type: "mode", mode: value })}
             options={[{ value: "phrase", label: labels.phraseMode }, { value: "sentence", label: labels.sentenceMode }]}
           />
-          <button type="button" className="pill-toggle" aria-pressed={session.translationShown} onClick={() => dispatch({ type: "translation" })}>
-            <Languages aria-hidden />
-            <span>{labels.translation}</span>
-          </button>
-          <button type="button" className="pill-toggle icon-only" aria-label={labels.speakTranslation} disabled={!voice} onClick={() => act("translation")}>
-            <Volume2 aria-hidden />
-          </button>
         </div>
         <div className="transport">
           <TransportButton label={labels.previous} icon={<SkipBack aria-hidden />} disabled={previousStep === undefined || !voice} onPress={() => act("previous")} />
           <TransportButton label={labels.verySlow} icon={<Snail aria-hidden />} disabled={!voice} onPress={tapAt => act("very-slow", tapAt)} />
           <TransportButton main label={mainLabel} icon={mainIcon} disabled={!voice} loading={showLoading} onPress={toggleMain} />
-          {mode === "phrase"
-            ? <TransportButton label={labels.wholeSentence} icon={<TextQuote aria-hidden />} disabled={!voice} onPress={tapAt => act("sentence", tapAt)} />
-            : <TransportButton label={labels.naturalSpeed} icon={<Wind aria-hidden />} disabled={!voice} onPress={tapAt => act("natural", tapAt)} />}
-          <TransportButton label={labels.next} icon={<SkipForward aria-hidden />} disabled={atEnd || !voice} onPress={() => act("next")} />
+          <TransportButton
+            label={labels.wordSlowly}
+            caption={target ? `${labels.word} ${targetPosition}/${words.length}` : labels.word}
+            icon={<ZoomIn aria-hidden />}
+            disabled={!voice || !target}
+            active={articulatingId !== undefined}
+            onPress={tapAt => target && articulate(target, tapAt)}
+          />
+          <TransportButton label={labels.next} icon={<SkipForward aria-hidden />} disabled={atEnd || !voice} onPress={() => act("next")} invite={cycle === 3 && !atEnd} />
         </div>
       </footer>
 
@@ -325,13 +462,18 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   );
 }
 
-function TransportButton({ label, icon, onPress, disabled, main, loading }: {
+function TransportButton({ label, caption, icon, onPress, disabled, main, loading, active, invite }: {
   label: string;
+  /** Visible text under the button, when it differs from the accessible label. */
+  caption?: string;
   icon: React.ReactNode;
   onPress: (tapAt: number) => void;
   disabled?: boolean;
   main?: boolean;
   loading?: boolean;
+  active?: boolean;
+  /** A quiet suggestion that this is the natural next step. */
+  invite?: boolean;
 }) {
   // Acting on pointerdown removes the click delay and is what makes repeated presses feel immediate. Keyboard and
   // assistive-technology activation arrive as a click without a preceding pointerdown and are handled there.
@@ -342,6 +484,8 @@ function TransportButton({ label, icon, onPress, disabled, main, loading }: {
       className={`transport-button${main ? " main" : ""}`}
       disabled={disabled}
       data-loading={loading || undefined}
+      data-active={active || undefined}
+      data-invite={invite || undefined}
       aria-label={label}
       onPointerDown={event => {
         if (event.button !== 0 || disabled) return;
@@ -354,7 +498,7 @@ function TransportButton({ label, icon, onPress, disabled, main, loading }: {
       }}
     >
       <span className="disc">{icon}</span>
-      <span className="label" aria-hidden="true">{label}</span>
+      <span className="label" aria-hidden="true">{caption ?? label}</span>
     </button>
   );
 }
@@ -371,8 +515,7 @@ function statusMessage({ labels, playback, prefs, mock, voice, timingKnown, show
   if (!voice) return { text: labels.noVoice, tone: "error" };
   if (playback.status === "error") return { text: playback.reason === "offline" ? labels.notDownloaded : `${labels.audioFailed} ${playback.message}`, tone: "error" };
   if (playback.status === "loading" && showLoading) return { text: labels.loadingAudio };
-  const wantsTiming = prefs.textDisplay === "progressive" || prefs.textDisplay === "highlight";
-  if (wantsTiming && (timingKnown === false || (playback.status === "playing" && playback.plan.kind === "japanese" && !playback.tokens))) {
+  if (prefs.highlight && (timingKnown === false || (playback.status === "playing" && playback.plan.kind === "japanese" && !playback.tokens))) {
     return { text: labels.timingUnavailable };
   }
   if (mock) return { text: labels.mockVoice };
@@ -383,29 +526,26 @@ function DisplaySheet({ labels, prefs, onClose }: { labels: Labels; prefs: Prefs
   return (
     <Sheet title={labels.display} onClose={onClose} closeLabel={labels.close}>
       <div className="sheet-section">
-        <span className="field-label">{labels.textDisplay}</span>
+        <span className="field-label">{labels.readingGuide}</span>
         <Segmented
-          label={labels.textDisplay}
-          value={prefs.textDisplay}
-          onChange={textDisplay => setPrefs({ textDisplay })}
-          options={[
-            { value: "hidden", label: labels.hidden },
-            { value: "progressive", label: labels.progressive },
-            { value: "highlight", label: labels.highlight },
-            { value: "full", label: labels.full },
-          ]}
+          label={labels.readingGuide}
+          value={prefs.readingGuide}
+          onChange={readingGuide => setPrefs({ readingGuide })}
+          options={[{ value: "furigana", label: labels.furigana }, { value: "romaji", label: labels.romaji }]}
         />
-        <p className="hint">{labels.textDisplayHint}</p>
+        <p className="hint">{labels.readingGuideHint}</p>
       </div>
       <div className="sheet-section">
-        <span className="field-label">{labels.readingAid}</span>
+        <span className="field-label">{labels.veil}</span>
         <Segmented
-          label={labels.readingAid}
-          value={prefs.readingAid}
-          onChange={readingAid => setPrefs({ readingAid })}
-          options={[{ value: "none", label: labels.none }, { value: "furigana", label: labels.furigana }, { value: "romaji", label: labels.romaji }]}
+          label={labels.veil}
+          value={prefs.veil}
+          onChange={veil => setPrefs({ veil })}
+          options={[{ value: "silhouette", label: labels.silhouette }, { value: "blur", label: labels.blur }]}
         />
-        <p className="hint">{labels.readingAidHint}</p>
+      </div>
+      <div className="sheet-section">
+        <Switch label={labels.highlightSpoken} hint={labels.highlightHint} checked={prefs.highlight} onChange={highlight => setPrefs({ highlight })} />
       </div>
       <div className="sheet-section">
         <span className="field-label">{labels.speed}</span>

@@ -8,6 +8,7 @@ export type Route =
   | { readonly name: "new" }
   | { readonly name: "lesson"; readonly id: string }
   | { readonly name: "lab" }
+  | { readonly name: "words" }
   | { readonly name: "settings" };
 
 export function parseRoute(pathname: string): Route {
@@ -15,6 +16,7 @@ export function parseRoute(pathname: string): Route {
   if (lesson) return { name: "lesson", id: lesson[1] };
   if (pathname === "/new") return { name: "new" };
   if (pathname === "/lab") return { name: "lab" };
+  if (pathname === "/words") return { name: "words" };
   if (pathname === "/settings") return { name: "settings" };
   return { name: "library" };
 }

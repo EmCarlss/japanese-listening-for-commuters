@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
+import { type ArticulationSettings, defaultArticulation } from "../../shared/audio/articulation.ts";
 import type { SpeechSpeed, VoiceRef } from "../../shared/audio/speech.ts";
-import type { ContentSource, ReadingAid, Register, TextDisplay } from "../../shared/lesson/model.ts";
-import { sentenceCounts } from "../../shared/lesson/settings.ts";
+import type { ContentSource, LearnerLevel, ReadingGuide, Register } from "../../shared/lesson/model.ts";
+import { defaultLearnerLevel, sentenceCounts } from "../../shared/lesson/settings.ts";
 
 // Device preferences, stored in localStorage so the theme and typeface apply before the first paint. They stay on
 // the device and are never sent anywhere.
@@ -10,8 +11,14 @@ export type Prefs = {
   readonly theme: "system" | "light" | "dark";
   readonly typeface: "gothic" | "mincho";
   readonly uiLanguage: "auto" | "en" | "sv";
-  readonly textDisplay: TextDisplay;
-  readonly readingAid: ReadingAid;
+  /** The guide shown above a word on the first request in reading: furigana by default, or romaji. Never both. */
+  readonly readingGuide: ReadingGuide;
+  /** Highlight the spoken word, in listening (still obscured) and in reading, when the voice gives timing. */
+  readonly highlight: boolean;
+  /** How obscured text looks in listening: word-shaped silhouettes or blurred glyphs. */
+  readonly veil: "silhouette" | "blur";
+  readonly articulation: ArticulationSettings;
+  readonly learnerLevel: LearnerLevel;
   readonly speed: SpeechSpeed;
   /** generated: the provider speaks slower. rate: natural speech played slower with pitch preserved. */
   readonly slowing: "generated" | "rate";
@@ -33,8 +40,11 @@ export const defaultPrefs: Prefs = {
   theme: "system",
   typeface: "gothic",
   uiLanguage: "auto",
-  textDisplay: "highlight",
-  readingAid: "none",
+  readingGuide: "furigana",
+  highlight: true,
+  veil: "silhouette",
+  articulation: defaultArticulation,
+  learnerLevel: defaultLearnerLevel,
   speed: "slow",
   slowing: "generated",
   engine: "webaudio",
@@ -56,10 +66,23 @@ const key = "jlc:prefs";
 const listeners = new Set<() => void>();
 let current: Prefs = load();
 
+/**
+ * Preferences saved by earlier versions, brought to the current shape. The reading aid (none, furigana, romaji)
+ * became the reading guide, which is always furigana unless the learner chose romaji. The text display modes
+ * (hidden, progressive, highlight, full) gave way to the listen-and-read stages; only the wish for highlighting is kept.
+ */
+export function migratePrefs(stored: Record<string, unknown>): Prefs {
+  const { readingAid, textDisplay, ...rest } = stored;
+  const migrated: Record<string, unknown> = { ...rest };
+  if (migrated.readingGuide === undefined && readingAid !== undefined) migrated.readingGuide = readingAid === "romaji" ? "romaji" : "furigana";
+  if (migrated.highlight === undefined && textDisplay !== undefined) migrated.highlight = textDisplay !== "full";
+  const articulation = typeof migrated.articulation === "object" && migrated.articulation ? migrated.articulation : {};
+  return { ...defaultPrefs, ...migrated, articulation: { ...defaultArticulation, ...articulation } } as Prefs;
+}
+
 function load(): Prefs {
   try {
-    const stored = JSON.parse(localStorage.getItem(key) ?? "{}") as Partial<Prefs>;
-    return { ...defaultPrefs, ...stored };
+    return migratePrefs(JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown>);
   } catch {
     return defaultPrefs;
   }

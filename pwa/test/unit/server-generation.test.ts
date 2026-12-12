@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import { OpenAiClient, parseResponse } from "../../server/ai/openai.ts";
 import { groundResearch, normalizeUrl, OpenAiLessonGenerator } from "../../server/lesson/generator.ts";
 import { LessonJobs } from "../../server/lesson/jobs.ts";
+import { lessonSchema } from "../../server/lesson/schemas.ts";
+import { writingInstructions } from "../../server/lesson/prompts.ts";
 import { MockLessonGenerator } from "../../server/lesson/generator.ts";
 import { openDatabase } from "../../server/db.ts";
 import { UsageLedger } from "../../server/usage/ledger.ts";
@@ -115,6 +117,45 @@ describe("OpenAI lesson generation with a fake provider", () => {
     const outcome = await generator(fetch).generate(input());
     expect(outcome.ok && outcome.lesson.provenance.repaired).toBe(true);
     expect(String((calls[1].body as { input: string }).input)).toMatch(/has 2 sentences, but 3 were requested/);
+  });
+
+  test("the strict schema requires every learning aid on every token", () => {
+    type Schema = { required: string[]; properties: Record<string, Schema & { anyOf?: unknown[] }>; items: Schema; additionalProperties: boolean };
+    const token = (lessonSchema as unknown as Schema).properties.sentences.items.properties.phrases.items.properties.tokens.items;
+    expect(token.additionalProperties).toBe(false);
+    expect(token.required).toEqual(["text", "reading", "romaji", "meaning", "lemma", "lemma_reading", "pronunciation", "pos", "definition_ja"]);
+    expect(token.properties.pos.anyOf).toHaveLength(2);
+  });
+
+  test("the writing instructions ask for Japanese-only definitions at the learner's level", () => {
+    const text = writingInstructions(settings({ learnerLevel: "beginner" }));
+    expect(text).toMatch(/definition_ja/);
+    expect(text).toMatch(/N5–N4/);
+    expect(text).toMatch(/never use the support language/);
+    expect(writingInstructions(settings())).toMatch(/N4–N3/);
+  });
+
+  test("learning-aid problems are sent for repair like any other", async () => {
+    const draft = output(3);
+    (draft.sentences[0].phrases[0].tokens[0] as Record<string, unknown>).pronunciation = "ニポンギンコー";
+    const { fetch, calls } = fakeFetch([() => json(responseBody(JSON.stringify(draft))), () => json(responseBody(JSON.stringify(output(3))))]);
+    const outcome = await generator(fetch).generate(input());
+    expect(outcome.ok && outcome.lesson.provenance.repaired).toBe(true);
+    expect(String((calls[1].body as { input: string }).input)).toMatch(/pronunciation: "ニポンギンコー" has 7 morae/);
+  });
+
+  test("a lesson whose only remaining problems are learning aids is kept, without those aids", async () => {
+    const draft = output(3);
+    (draft.sentences[0].phrases[0].tokens[0] as Record<string, unknown>).definition_ja = "日本の銀行。";
+    const { fetch, calls } = fakeFetch([() => json(responseBody(JSON.stringify(draft)))]);
+    const outcome = await generator(fetch, 1).generate(input());
+    expect(calls).toHaveLength(2);
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) {
+      const first = outcome.lesson.sentences[0].phrases[0].tokens[0];
+      expect(first.kind === "word" && first.definition).toBeUndefined();
+      expect(outcome.lesson.provenance.omittedAids).toBe(1);
+    }
   });
 
   test("a lesson that stays invalid fails without further calls", async () => {

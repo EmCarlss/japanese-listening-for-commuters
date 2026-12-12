@@ -156,7 +156,10 @@ export class WebAudioEngine implements AudioEngine {
 
     let stopped = false;
     const done = new Promise<"ended" | "stopped">(resolve => {
-      source.onended = () => resolve(stopped ? "stopped" : "ended");
+      source.onended = () => {
+        if (this.#current?.source === source) this.#current = undefined;
+        resolve(stopped ? "stopped" : "ended");
+      };
     });
     const stop = () => {
       stopped = true;
@@ -183,6 +186,11 @@ export class WebAudioEngine implements AudioEngine {
     this.#generation++;
     this.#current?.stop();
     this.#current = undefined;
+  }
+
+  /** Whether a sound is playing and not stopping, for diagnostics. */
+  active() {
+    return this.#current !== undefined;
   }
 }
 
@@ -321,5 +329,10 @@ export class MediaElementEngine implements AudioEngine {
     this.#generation++;
     if (this.#element && !this.#element.paused) this.#element.pause();
     this.#finish?.("stopped");
+  }
+
+  /** Whether the element is playing a recording (not the silent unlock sound), for diagnostics. */
+  active() {
+    return !!this.#element && !this.#element.paused && this.#finish !== undefined;
   }
 }

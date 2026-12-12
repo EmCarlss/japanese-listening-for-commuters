@@ -1,5 +1,5 @@
 import type { ProviderInfo } from "../../shared/api.ts";
-import type { SpeechSpeed } from "../../shared/audio/speech.ts";
+import type { SpeechForm, SpeechSpeed } from "../../shared/audio/speech.ts";
 import { httpError, networkError, ProviderError } from "../ai/provider-error.ts";
 import type { Pricing } from "../usage/pricing.ts";
 import { decodeBase64, slowestCharactersPerSecond, type SpeechProvider, type Synthesis, type SynthesisRequest } from "./provider.ts";
@@ -16,6 +16,10 @@ const styles: Record<SpeechSpeed, string | null> = {
   slow: "speaking slowly and clearly, with careful articulation and natural Japanese intonation",
   "very-slow": "speaking very slowly and very clearly, articulating each word carefully while keeping natural Japanese pitch accent and long vowels",
 };
+
+// Units are sent separated by the Japanese comma, with a style asking for each to be spoken on its own. Whether
+// Gemini then pronounces them correctly, rather than reading the commas or merging units, is for the lab to find out.
+const unitStyle = "saying each of these Japanese syllables separately, very slowly and clearly, with a short pause after each one, without joining them into a word";
 
 const voices = [
   ["Kore", "Firm"], ["Charon", "Informative"], ["Aoede", "Breezy"], ["Leda", "Youthful"], ["Puck", "Upbeat"],
@@ -69,6 +73,7 @@ export class GeminiProvider implements SpeechProvider {
         label: id === "gemini-3.8-flash-tts" ? "Gemini 3.8 Flash TTS" : "Gemini 3.8 Flash-Lite TTS",
         generatedSpeeds: ["natural", "slow", "very-slow"],
         alignment: false,
+        unitPauses: true,
         estimatedUsdPer1kChars: this.#perThousand(id),
         note: "Speaking style is directed in natural language. No timing data: no word highlighting or phrase extraction.",
       })),
@@ -84,8 +89,9 @@ export class GeminiProvider implements SpeechProvider {
     return Number(((seconds * tokensPerSecond * audio) / 1_000_000).toFixed(4));
   }
 
-  params(model: string, speed: SpeechSpeed) {
+  params(model: string, speed: SpeechSpeed, form?: SpeechForm) {
     if (!(modelIds as readonly string[]).includes(model)) return undefined;
+    if (form) return { style: unitStyle, mimeType: "audio/wav", separator: "、" };
     return { style: styles[speed], mimeType: "audio/wav" };
   }
 
@@ -103,9 +109,9 @@ export class GeminiProvider implements SpeechProvider {
   }
 
   async synthesize(request: SynthesisRequest): Promise<Synthesis> {
-    const params = this.params(request.model, request.speed);
+    const params = this.params(request.model, request.speed, request.form);
     if (!params) throw new ProviderError("Gemini", "MODEL_UNKNOWN", "Unknown Gemini speech model.", { charge: "none" });
-    const text: Json = { type: "text", text: request.text };
+    const text: Json = { type: "text", text: request.form ? request.form.units.join("、") : request.text };
     if (params.style) text.annotations = [{ type: "speech_metadata", style: params.style }];
     const body = {
       model: request.model,

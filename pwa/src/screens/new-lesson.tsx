@@ -1,7 +1,7 @@
 import { ChevronLeft, Minus, Plus, Sparkles, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { defaultSupportLanguage, languageName, supportLanguageOptions } from "../../shared/languages.ts";
-import { type ContentSource, contentSources, type Register } from "../../shared/lesson/model.ts";
+import { type ContentSource, contentSources, type Register, type LearnerLevel } from "../../shared/lesson/model.ts";
 import { localDate, sentenceCounts, topicMaxLength } from "../../shared/lesson/settings.ts";
 import { useApp } from "../app/context.tsx";
 import { useLabels } from "../app/i18n.ts";
@@ -20,6 +20,7 @@ export function NewLessonScreen() {
   const [topic, setTopic] = useState("");
   const [sentenceCount, setSentenceCount] = useState(prefs.sentenceCount);
   const [register, setRegister] = useState<Register>(prefs.register);
+  const [learnerLevel, setLearnerLevel] = useState<LearnerLevel>(prefs.learnerLevel);
   const [supportLanguage, setSupportLanguage] = useState(prefs.supportLanguage ?? defaultSupportLanguage(navigator.language));
 
   const collator = new Intl.Collator(labels.lang);
@@ -36,13 +37,14 @@ export function NewLessonScreen() {
 
   function create() {
     if (!ready || !enabled) return;
-    setPrefs({ sentenceCount, register, supportLanguage, lastSource: source });
+    setPrefs({ sentenceCount, register, learnerLevel, supportLanguage, lastSource: source });
     createLesson({
       source,
       ...(source === "topic" ? { topic: topic.trim() } : {}),
       sentenceCount,
       supportLanguage,
       register,
+      learnerLevel,
       date: localDate(new Date()),
     });
     navigate({ name: "library" }, { replace: true });
@@ -118,6 +120,16 @@ export function NewLessonScreen() {
               options={[{ value: "natural", label: labels.natural }, { value: "gentler", label: labels.gentler }]}
             />
             <span className="row-hint">{register === "natural" ? labels.naturalHint : labels.gentlerHint}</span>
+          </div>
+          <div className="row stack">
+            <span className="row-label">{labels.learnerLevel}</span>
+            <Segmented
+              label={labels.learnerLevel}
+              value={learnerLevel}
+              onChange={setLearnerLevel}
+              options={[{ value: "beginner", label: labels.beginner }, { value: "intermediate", label: labels.intermediate }, { value: "advanced", label: labels.advanced }]}
+            />
+            <span className="row-hint">{labels.learnerLevelHint}</span>
           </div>
         </div>
 

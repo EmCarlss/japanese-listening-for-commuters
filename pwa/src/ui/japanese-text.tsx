@@ -1,103 +1,204 @@
 import { Fragment, memo } from "react";
-import type { ListeningMode, ReadingAid, TextDisplay, Token, Word } from "../../shared/lesson/model.ts";
+import type { Phrase, ReadingGuide, Segment, Token, Word } from "../../shared/lesson/model.ts";
 
-// Japanese text with tappable words, on-demand reading aids and spoken-word state.
+// The sentence as one stable layout, the same in listening and in reading, in phrase and in sentence mode, so that
+// no word ever moves when the learner switches between them or reveals a reading.
 //
-// Reading aids follow the established behaviour: one selector (none, furigana, romaji); tapping a word shows its
-// meaning in every mode, and in furigana or romaji mode its reading appears directly above it at about half size.
-// Only the selected word is annotated. The annotation is absolutely positioned inside the line's reserved
-// half-leading, so revealing or hiding it never moves a word, a line or the controls, while words keep natural
-// Japanese spacing. Furigana sits over the kanji segments the reading belongs to.
+// Listening: each word's glyphs are present but transparent and drawn as a word-shaped silhouette (or a heavy blur),
+// so the learner sees the sentence's length, its words and where speech is, but cannot read it. The spoken word is
+// highlighted and stays obscured. Obscured glyphs are hidden from assistive technology, never shown in a tooltip,
+// and cannot be selected or looked up; a hidden word is announced only by its position ("Word 3 of 9").
+//
+// Reading: words in revealed phrases are visible. A word's reading guide (furigana by default, romaji if preferred,
+// never both) appears directly above it once the learner asks for help with it, positioned inside the line's reserved
+// half-leading so that nothing moves. Furigana sits over the kanji its reading belongs to.
 
 export type SpokenState = {
   /** Word token ids in spoken order. */
   readonly order: readonly string[];
-  /** Index into order of the word being spoken, -1 before the first. Infinity after the end. */
+  /** Index into order of the word being spoken, -1 before the first. */
   readonly active: number;
 };
 
 type Props = {
-  tokens: readonly Token[];
-  /** Token ids that end a phrase, where a line may break. */
-  phraseEnds?: ReadonlySet<string>;
-  unit: ListeningMode;
-  display: TextDisplay;
-  aid: ReadingAid;
+  phrases: readonly Phrase[];
+  /** Phrases of the current unit; the others are shown quieter. */
+  unitPhraseIds: ReadonlySet<string>;
+  /** Phrases whose text is revealed. */
+  visiblePhraseIds: ReadonlySet<string>;
+  /** Assistance level reached per word: from 1 the reading guide shows above it. */
+  assist: Readonly<Record<string, number>>;
   selectedId: string | undefined;
-  onSelect: (id: string | undefined) => void;
+  guide: ReadingGuide;
   spoken: SpokenState | null;
-  label: string;
+  /** The word being articulated slowly. */
+  articulatingId?: string;
+  veil: "silhouette" | "blur";
+  onWord: (word: Word, visible: boolean) => void;
+  /** Accessible name of an obscured word, from its position. */
+  wordLabel: (position: number, total: number) => string;
+  /** Accessible description of the sentence while any of it is obscured. */
+  hiddenLabel: string;
 };
 
-function WordView({ word, selected, aid, state, onSelect }: {
+const opening = /^[\p{Ps}\p{Pi}]+$/u;
+
+/**
+ * Tokens grouped so that a line never starts with closing punctuation (、。」) or ends with opening punctuation (「):
+ * each group is kept on one line. Pure presentation of the established token order.
+ */
+export function glueGroups(tokens: readonly Token[]): Token[][] {
+  const groups: Token[][] = [];
+  let pendingOpen: Token[] = [];
+  for (const token of tokens) {
+    if (token.kind === "punctuation" && opening.test(token.text)) {
+      pendingOpen.push(token);
+    } else if (token.kind === "punctuation" && groups.length > 0 && pendingOpen.length === 0) {
+      groups[groups.length - 1].push(token);
+    } else {
+      groups.push([...pendingOpen, token]);
+      pendingOpen = [];
+    }
+  }
+  if (pendingOpen.length > 0) groups.push(pendingOpen);
+  return groups;
+}
+
+/** Typographic size class from the sentence length, so that short sentences are large and long ones still fit. */
+export function sizeClass(characters: number) {
+  return characters <= 14 ? "l" : characters <= 30 ? "m" : characters <= 52 ? "s" : "xs";
+}
+
+function Glyphs({ segments, furigana }: { segments: readonly Segment[]; furigana: boolean }) {
+  return (
+    <>
+      {segments.map(([text, reading], index) => (
+        <span key={index} className="segment">
+          {text}
+          {furigana && reading && <span className="annotation" aria-hidden="true">{reading}</span>}
+        </span>
+      ))}
+    </>
+  );
+}
+
+function WordView({ word, position, total, visible, inUnit, selected, level, guide, state, articulating, onWord, wordLabel }: {
   word: Word;
+  position: number;
+  total: number;
+  visible: boolean;
+  inUnit: boolean;
   selected: boolean;
-  aid: ReadingAid;
-  state: string | undefined;
-  onSelect: (id: string | undefined) => void;
+  level: number | undefined;
+  guide: ReadingGuide;
+  state: "past" | "current" | undefined;
+  articulating: boolean;
+  onWord: Props["onWord"];
+  wordLabel: Props["wordLabel"];
 }) {
-  const toggle = () => onSelect(selected ? undefined : word.id);
-  const showFurigana = selected && aid === "furigana" && word.reading !== undefined;
-  const showRomaji = selected && aid === "romaji";
+  const guided = visible && level !== undefined && level >= 1;
+  const furigana = guided && guide === "furigana" && word.reading !== undefined;
+  const romaji = guided && guide === "romaji";
   return (
     <span
       className="word"
       role="button"
       tabIndex={0}
       aria-pressed={selected}
+      aria-label={visible ? undefined : wordLabel(position, total)}
+      data-visible={visible}
+      data-unit={inUnit}
       data-spoken={state}
-      lang="ja"
-      onClick={toggle}
+      data-assist={visible ? level : undefined}
+      data-articulating={articulating || undefined}
+      lang={visible ? "ja" : undefined}
+      onClick={event => {
+        event.stopPropagation();
+        onWord(word, visible);
+      }}
       onKeyDown={event => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          toggle();
+          event.stopPropagation();
+          onWord(word, visible);
         }
       }}
     >
-      {word.segments.map(([text, reading], index) => (
-        <span key={index} className="segment">
-          {text}
-          {showFurigana && reading && <span className="annotation" aria-hidden="true">{reading}</span>}
-        </span>
-      ))}
-      {showRomaji && <span className="annotation romaji" lang="ja-Latn" aria-hidden="true">{word.romaji}</span>}
+      <span className="glyphs" aria-hidden={visible ? undefined : true}>
+        <Glyphs segments={word.segments} furigana={furigana} />
+      </span>
+      {romaji && <span className="annotation romaji" lang="ja-Latn" aria-hidden="true">{word.romaji}</span>}
     </span>
   );
 }
 
-function stateOf(display: TextDisplay, spoken: SpokenState | null, index: number) {
-  if (!spoken || (display !== "progressive" && display !== "highlight")) return undefined;
-  if (index < 0) return undefined;
-  if (index < spoken.active) return "past";
-  if (index === spoken.active) return "current";
-  return display === "progressive" ? "pending" : undefined;
-}
-
-export const JapaneseText = memo(function JapaneseText({ tokens, phraseEnds, unit, display, aid, selectedId, onSelect, spoken, label }: Props) {
+export const JapaneseText = memo(function JapaneseText(props: Props) {
+  const { phrases, unitPhraseIds, visiblePhraseIds, assist, selectedId, guide, spoken, articulatingId, veil, onWord, wordLabel, hiddenLabel } = props;
   const position = new Map(spoken?.order.map((id, index) => [id, index]));
-  let previousState: string | undefined;
+  const words = phrases.flatMap(phrase => phrase.tokens.filter((token): token is Word => token.kind === "word"));
+  const order = new Map(words.map((word, index) => [word.id, index + 1]));
+  const characters = phrases.reduce((sum, phrase) => sum + Array.from(phrase.text).length, 0);
+  const anyHidden = phrases.some(phrase => !visiblePhraseIds.has(phrase.id));
+  const stateOf = (token: Token): "past" | "current" | undefined => {
+    const index = position.get(token.id);
+    if (!spoken || index === undefined) return undefined;
+    return index < spoken.active ? "past" : index === spoken.active ? "current" : undefined;
+  };
   return (
-    <p className="japanese" data-unit={unit} data-display={display} lang="ja" aria-label={label}>
-      {tokens.map(token => {
-        const breakAfter = phraseEnds?.has(token.id) ? <wbr /> : null;
-        if (token.kind === "punctuation") {
-          return (
-            <Fragment key={token.id}>
-              <span className="punct" data-spoken={previousState === "pending" ? "pending" : undefined}>{token.text}</span>
-              {breakAfter}
-            </Fragment>
-          );
-        }
-        const state = stateOf(display, spoken, position.get(token.id) ?? -1);
-        previousState = state;
+    <p
+      className="japanese"
+      data-size={sizeClass(characters)}
+      data-veil={veil}
+      lang={anyHidden ? undefined : "ja"}
+      aria-label={anyHidden ? hiddenLabel : undefined}
+    >
+      {phrases.map(phrase => {
+        const visible = visiblePhraseIds.has(phrase.id);
+        const inUnit = unitPhraseIds.has(phrase.id);
         return (
-          <Fragment key={token.id}>
-            <WordView word={token} selected={token.id === selectedId} aid={aid} state={state} onSelect={onSelect} />
-            {breakAfter}
+          <Fragment key={phrase.id}>
+            <span className="phrase" data-visible={visible} data-unit={inUnit}>
+              {glueGroups(phrase.tokens).map(group => (
+                <span key={group[0].id} className="glue">
+                  {group.map(token =>
+                    token.kind === "punctuation"
+                      ? <span key={token.id} className="punct" data-visible={visible} aria-hidden={visible ? undefined : true}>{token.text}</span>
+                      : (
+                        <WordView
+                          key={token.id}
+                          word={token}
+                          position={order.get(token.id) ?? 0}
+                          total={words.length}
+                          visible={visible}
+                          inUnit={inUnit}
+                          selected={token.id === selectedId}
+                          level={assist[token.id]}
+                          guide={guide}
+                          state={stateOf(token)}
+                          articulating={token.id === articulatingId}
+                          onWord={onWord}
+                          wordLabel={wordLabel}
+                        />
+                      )
+                  )}
+                </span>
+              ))}
+            </span>
+            <wbr />
           </Fragment>
         );
       })}
     </p>
   );
 });
+
+/** Segments as native ruby, for explanations outside the sentence, where the text may reflow. */
+export function Ruby({ segments }: { segments: readonly Segment[] }) {
+  return (
+    <>
+      {segments.map(([text, reading], index) =>
+        reading ? <ruby key={index}>{text}<rt>{reading}</rt></ruby> : <Fragment key={index}>{text}</Fragment>
+      )}
+    </>
+  );
+}

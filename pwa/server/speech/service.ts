@@ -1,5 +1,6 @@
 import type { ProviderInfo, SpeechResult } from "../../shared/api.ts";
-import { canonicalJson, sha256Hex, type SpeechRequest, speechKey, speechSpeeds } from "../../shared/audio/speech.ts";
+import { canonicalJson, sha256Hex, type SpeechForm, type SpeechRequest, speechKey, speechSpeeds, unitForm } from "../../shared/audio/speech.ts";
+import { kanaOnly } from "../../shared/lesson/kana.ts";
 import { ProviderError } from "../ai/provider-error.ts";
 import { canonicalLanguage } from "../lesson/validate.ts";
 import type { UsageLedger } from "../usage/ledger.ts";
@@ -44,7 +45,12 @@ export class SpeechService {
     return [...this.#providers.values()].map(provider => provider.info);
   }
 
-  /** A version that changes whenever any provider's presets change, so clients re-resolve cached identities. */
+  /**
+   * A version that changes whenever any provider's speed presets change, so clients re-resolve cached identities.
+   * Unit-form presets (the mora-chant articulation) are deliberately not part of it: adding them would have changed
+   * the version for every installed client and hidden their offline audio until reconnecting. Whoever changes a
+   * unit-form preset must change this version too, for example by adding the unit presets here at that time.
+   */
   async catalogVersion() {
     const presets = [...this.#providers.values()].map(provider => ({
       id: provider.info.id,
@@ -69,15 +75,38 @@ export class SpeechService {
       return bad("voice must name a provider, model and voice.");
     }
     if (!speechSpeeds.includes(input.speed as never)) return bad("speed must be natural, slow or very-slow.");
+    let form: SpeechForm | undefined;
+    if (input.form !== undefined) {
+      const candidate = input.form as Partial<SpeechForm> | null;
+      if (!candidate || candidate.kind !== "units" || !Array.isArray(candidate.units)) return bad("form must be a units form.");
+      const units = candidate.units;
+      if (units.length < 1 || units.length > unitForm.maxUnits) return bad(`form.units must have 1–${unitForm.maxUnits} units.`);
+      if (!units.every(unit => typeof unit === "string" && kanaOnly.test(unit) && Array.from(unit).length <= unitForm.maxUnitLength)) {
+        return bad(`form.units must be kana units of at most ${unitForm.maxUnitLength} characters.`);
+      }
+      const pauseMs = candidate.pauseMs;
+      if (typeof pauseMs !== "number" || !Number.isInteger(pauseMs) || pauseMs < unitForm.minPauseMs || pauseMs > unitForm.maxPauseMs) {
+        return bad(`form.pauseMs must be an integer from ${unitForm.minPauseMs} to ${unitForm.maxPauseMs}.`);
+      }
+      if (units.join("") !== text) return bad("text must equal the units joined.");
+      form = { kind: "units", units: [...units], pauseMs };
+    }
     const provider = this.#providers.get(voice.provider);
     if (!provider) return bad(`The speech provider ${JSON.stringify(voice.provider)} is not configured.`, "PROVIDER_NOT_CONFIGURED");
     if (!findModel(provider.info, voice.model)) return bad(`Unknown model ${JSON.stringify(voice.model)}.`, "MODEL_UNKNOWN");
     if (!provider.info.voices.some(item => item.id === voice.voice) || voice.voice === "none") {
       return bad(`The voice ${JSON.stringify(voice.voice)} is not configured for ${provider.info.label}.`, "VOICE_UNKNOWN");
     }
-    const request: SpeechRequest = { text, language, voice: { provider: voice.provider, model: voice.model, voice: voice.voice }, speed: input.speed as SpeechRequest["speed"] };
-    const params = provider.params(voice.model, request.speed);
+    const request: SpeechRequest = {
+      text,
+      language,
+      voice: { provider: voice.provider, model: voice.model, voice: voice.voice },
+      speed: input.speed as SpeechRequest["speed"],
+      ...(form ? { form } : {}),
+    };
+    const params = provider.params(voice.model, request.speed, form);
     if (!params) {
+      if (form) return bad("This model cannot speak separate units with pauses. Use another articulation technique.", "FORM_UNSUPPORTED");
       return bad("This model cannot generate that speed. Use playback-rate adjustment of natural speech instead.", "SPEED_UNSUPPORTED");
     }
     return { ok: true, request, provider, params };
@@ -102,7 +131,14 @@ export class SpeechService {
   async #generate(owner: string, key: string, request: SpeechRequest, provider: SpeechProvider): Promise<SpeechOutcome> {
     const ai = this.#aiEnabled();
     if (!ai.enabled) return { ok: false, status: 403, code: "AI_DISABLED", message: ai.reason ?? "AI generation is disabled." };
-    const synthesis = { text: request.text, language: request.language, model: request.voice.model, voice: request.voice.voice, speed: request.speed };
+    const synthesis = {
+      text: request.text,
+      language: request.language,
+      model: request.voice.model,
+      voice: request.voice.voice,
+      speed: request.speed,
+      ...(request.form ? { form: request.form } : {}),
+    };
     let estimate: number;
     try {
       estimate = provider.estimate(synthesis);
@@ -116,7 +152,7 @@ export class SpeechService {
       provider: provider.info.id,
       model: request.voice.model,
       estimateUsd: estimate,
-      detail: `${Array.from(request.text).length} chars, ${request.speed}, ${request.language}`,
+      detail: `${Array.from(request.text).length} chars, ${request.speed}, ${request.language}${request.form ? `, ${request.form.units.length} units` : ""}`,
     });
     if (!reservation.ok) return { ok: false, status: reservation.code === "BUSY" ? 409 : 429, code: reservation.code, message: reservation.message };
     const started = performance.now();

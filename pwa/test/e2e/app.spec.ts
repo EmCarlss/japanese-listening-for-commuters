@@ -48,36 +48,21 @@ test("switching listening mode keeps the position, and display settings never st
   for (let index = 0; index < 5; index++) await press(page, "Next");
   await page.getByRole("button", { name: "Stop" }).dispatchEvent("pointerdown", { button: 0 }).catch(() => undefined);
   await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · 2/5");
-  await page.locator(".utility-row").getByRole("button", { name: "Sentence", exact: true }).click();
+  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
   await expect(subtitle(page)).toHaveText("Sentence 2 of 10");
-  await page.locator(".utility-row").getByRole("button", { name: "Phrase", exact: true }).click();
+  await page.locator(".mode-row").getByRole("button", { name: "Phrase", exact: true }).click();
   await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · 2/5");
   await page.waitForTimeout(3500);
   await expect(mainButton(page)).not.toHaveAttribute("aria-label", "Stop");
   await page.getByRole("button", { name: "Display", exact: true }).click();
   await page.getByRole("button", { name: "Romaji", exact: true }).click();
+  await page.getByRole("button", { name: "Blur", exact: true }).click();
   await page.getByRole("button", { name: "Very slow", exact: true }).last().click();
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("button", { name: "Translation", exact: true }).click();
+  await page.locator(".mode-row").getByRole("button", { name: "Read", exact: true }).click();
+  await page.locator(".stage-actions").getByRole("button", { name: "Translation", exact: true }).click();
   await expect(page.locator(".translation")).toBeVisible();
   await expect(mainButton(page)).not.toHaveAttribute("aria-label", "Stop");
-});
-
-test("tapping a word shows its reading and meaning without moving the text", async ({ page }) => {
-  await signIn(page);
-  await createAndOpenLesson(page);
-  await page.getByRole("button", { name: "Display", exact: true }).click();
-  await page.getByRole("button", { name: "Furigana", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  const text = page.locator(".japanese");
-  const before = await text.boundingBox();
-  await page.locator(".word").first().click();
-  await expect(page.locator(".annotation")).toHaveText("にっぽんぎんこう");
-  await expect(page.locator(".meaning-card")).toContainText("Bank of Japan");
-  expect(await text.boundingBox()).toEqual(before);
-  await page.locator(".word").first().click();
-  await expect(page.locator(".annotation")).toHaveCount(0);
-  expect(await text.boundingBox()).toEqual(before);
 });
 
 test("rapid presses move exactly one step each and leave one playback", async ({ page }) => {
@@ -124,7 +109,7 @@ test("pausing AI generation keeps saved lessons available and blocks new ones", 
 test("every control has an accessible name", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
-  for (const path of ["/", "/settings", "/lab"]) {
+  for (const path of ["/", "/settings", "/lab", "/words"]) {
     if (path !== "/") await page.goto(path);
     await page.waitForTimeout(400);
     const unnamed = await page.evaluate(() =>

@@ -12,13 +12,24 @@ export const speechSpeeds = ["natural", "slow", "very-slow"] as const satisfies 
 /** A voice: provider, model and the provider's voice identifier. */
 export type VoiceRef = { readonly provider: string; readonly model: string; readonly voice: string };
 
+/**
+ * A structured utterance instead of plain text. units: kana units spoken separately with a pause between them, for
+ * the mora-chant articulation technique. The server, not the client, turns units into the provider's own pause markup,
+ * so no client text is ever passed to a provider as markup. The request's text must equal the units joined.
+ */
+export type SpeechForm = { readonly kind: "units"; readonly units: readonly string[]; readonly pauseMs: number };
+
 export type SpeechRequest = {
   readonly text: string;
   /** BCP 47 code of the spoken language, ja for lesson Japanese. */
   readonly language: string;
   readonly voice: VoiceRef;
   readonly speed: SpeechSpeed;
+  /** Absent for ordinary text. Part of the cache key when present; absent keys are unchanged from before. */
+  readonly form?: SpeechForm;
 };
+
+export const unitForm = { maxUnits: 40, maxUnitLength: 4, minPauseMs: 100, maxPauseMs: 2000 } as const;
 
 /** Version of the key derivation. Changing how keys are formed must change this. */
 export const speechKeyVersion = 1;
@@ -52,6 +63,7 @@ export function speechKey(request: SpeechRequest, params: Readonly<Record<string
     model: request.voice.model,
     voice: request.voice.voice,
     speed: request.speed,
+    form: request.form,
     params,
   }));
 }
@@ -69,6 +81,7 @@ export function requestIdentity(request: SpeechRequest, catalogVersion: string) 
     language: request.language,
     voice: request.voice,
     speed: request.speed,
+    form: request.form,
   }));
 }
 

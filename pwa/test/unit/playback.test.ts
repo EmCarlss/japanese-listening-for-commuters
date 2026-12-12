@@ -84,7 +84,7 @@ describe("session state", () => {
     let state = initialSession(value);
     state = reduceSession(value, state, { type: "move", direction: 1 });
     state = reduceSession(value, state, { type: "translation" });
-    state = reduceSession(value, state, { type: "select", wordId: "s1p2w1" });
+    state = reduceSession(value, state, { type: "target", wordId: "s1p2w1" });
     const switched = reduceSession(value, state, { type: "mode", mode: "sentence" });
     expect(switched).toMatchObject({ step: 1, mode: "sentence", translationShown: false, selectedWordId: undefined });
   });
