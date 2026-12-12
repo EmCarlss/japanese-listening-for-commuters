@@ -6,25 +6,39 @@ An installable, mobile-first Progressive Web App for Japanese listening practice
 runs as its own small service: a React client and a Node server that holds the AI credentials, the sign-in and the
 cost controls. The Skybridge plugin at the repository root is separate and unchanged.
 
-Status: **Milestone A complete, foundations of Milestone B in place.** Everything runs with mock providers. Real
-providers are implemented against their documentation but have **not** been called: no API keys were available during
-development and no paid test budget was authorized. See [the architecture](../docs/standalone-pwa/architecture.md),
-[provider research](../docs/standalone-pwa/provider-research.md), [iOS notes](../docs/standalone-pwa/ios-pwa.md),
-[experiment log](../docs/standalone-pwa/experiments.md) and [acceptance checklist](../docs/standalone-pwa/acceptance.md).
+Status: **listening-first learning phase implemented (2026-12-12), verified with mock providers only.** The app is
+deployed on Railway by the product owner; in this phase no real language or speech provider was called, because no
+paid test budget was authorized. Word articulation techniques and the Japanese explanations need human evaluation,
+ideally by a native speaker, before they are considered settled. See [the architecture](../docs/standalone-pwa/architecture.md),
+[the listening-first phase report](../docs/standalone-pwa/listening-first.md),
+[word articulation](../docs/standalone-pwa/articulation.md), [provider research](../docs/standalone-pwa/provider-research.md),
+[iOS notes](../docs/standalone-pwa/ios-pwa.md), [experiment log](../docs/standalone-pwa/experiments.md) and
+[acceptance checklist](../docs/standalone-pwa/acceptance.md).
 
 ## What is here
 
-- **Lesson player.** Phrase and sentence listening with one shared position, play/replay, very slow, whole sentence or
-  natural speed, previous/next, written and spoken translations on request, word meanings, on-demand furigana or
-  romaji above the tapped word, and four text modes: hidden, progressive reveal, synchronized highlight and full.
+- **Listening-first lessons.** Listen → Read and understand → Listen again → Next. New sentences start obscured as
+  word shapes with the spoken word highlighted; *Read* reveals them without moving a word. Phrase and sentence modes
+  share one position and one stable layout; play, replay, very slow, whole sentence, natural speed, previous and next.
+- **Word articulation.** Tap a hidden word, or *Word*, to hear it extremely slowly by its morae, a pause, then whole,
+  from the lesson's contextual pronunciation. Four techniques, compared in the speech lab; none approved yet.
+- **Japanese-first help.** First tap on a word while reading: furigana directly above it and a simple Japanese
+  definition (romaji only as a preference). Second tap: the meaning in the support language.
+- **Difficult words.** Words whose meaning was revealed are collected on the device, identified by lemma and reading,
+  with every sentence they were met in; inspect, remove, export and import. Ready for spaced repetition later.
 - **Lesson creation.** Today's news, this week, Japan, science and technology, or a custom topic; 1–20 sentences; any
-  support language; natural or gentler Japanese. News is researched with OpenAI web search and grounded in the pages
-  it actually retrieved; the lesson is written in a separate strict-schema call and validated deterministically.
+  support language; natural or gentler Japanese; simple Japanese definitions at three levels. News is researched with
+  OpenAI web search and grounded in the pages it actually retrieved; the lesson, including every word's lemma,
+  pronunciation and definition, is written in a separate strict-schema call and validated deterministically.
+- **Phone, tablet and desktop.** Thumb-reachable controls on phones; a navigation rail, a focused centre, an assistance
+  column and keyboard shortcuts on desktop; one state for every width.
 - **Speech lab.** Compare providers, models, voices and speeds on identical authored material, generated slow speech
   against pitch-preserving playback rate, phrase cuts against separately generated phrases, inspect timing on a
-  waveform, measure latency, cost and text fidelity, and run blinded listening comparisons.
-- **Offline and installable.** Service worker shell, lessons and audio in IndexedDB, session restoration.
-- **Private and cost-controlled.** Owner password, server-side sessions, durable spending limits, a kill switch.
+  waveform, measure latency, cost and text fidelity, run blinded listening comparisons, and rate word articulation
+  techniques blind.
+- **Offline and installable.** Service worker shell, lessons, audio and vocabulary in IndexedDB, session restoration.
+- **Private and cost-controlled.** Owner password, server-side sessions, durable spending limits, a kill switch, a
+  bounded audio cache.
 
 ## Quick start (development)
 
@@ -58,8 +72,8 @@ OWNER_PASSWORD_HASH='scrypt$…' npm start     # serves dist/ and the API on POR
 | `npm start` | Production server (serves `dist/` and the API) |
 | `npm test` | Unit and server integration tests (Vitest), mock providers only |
 | `npm run test:e2e` | Builds, then end-to-end tests in Chromium (Pixel 7) and WebKit (iPhone 14 Pro) |
-| `npm run screenshots` | Renders every screen in light and dark appearance to `docs/standalone-pwa/screenshots` |
-| `npm run perf` | Measures responsiveness in Chromium and WebKit to `docs/standalone-pwa/measurements` |
+| `npm run screenshots` | Renders every screen and the learning cycle at phone, tablet and desktop sizes, light and dark, to `docs/standalone-pwa/screenshots` |
+| `npm run perf` | Measures responsiveness and the learning interactions in Chromium and WebKit to `docs/standalone-pwa/measurements` |
 | `npm run type-check` | TypeScript check of client, server, shared code and tests |
 | `npm run hash-password` | Prints a password hash for `OWNER_PASSWORD_HASH` without echoing the password |
 
@@ -91,6 +105,7 @@ documented response shapes.
 | `GEMINI_API_KEY` | for Gemini | – | Enables Gemini 3.8 TTS voices. |
 | `DEFAULT_VOICE` | – | first configured | `provider:model:voice`, for example `elevenlabs:eleven_multilingual_v2:abc123`. |
 | `PRICING_OVERRIDES` | – | – | JSON object of price keys to USD, overriding the built-in table in `server/usage/pricing.ts`. |
+| `AUDIO_CACHE_MAX_MB` | – | 500 | Size limit of the server's audio cache. Beyond it the least recently used recordings are removed after each write (no timers). |
 | `MOCK_PROVIDERS` | – | dev: `true`, prod: `false` | Adds the mock voice and, without an OpenAI key, the mock lesson generator. |
 | `TRUST_PROXY` | – | prod: `true` | Use the last `X-Forwarded-For` entry for sign-in rate limiting. |
 
@@ -98,8 +113,8 @@ Secrets are read only on the server and never logged. Configuration problems are
 
 ## Deploying on Railway (manual; nothing is deployed automatically)
 
-This app is meant to run as a **separate Railway service** next to the existing MCP plugin service, which is not
-affected.
+This app runs as its own Railway service (the product owner reports that the former MCP services have been
+discontinued). Nothing in this repository deploys automatically.
 
 1. In the existing Railway project, add a service from this repository and branch, with **Root Directory** `pwa`.
 2. Set **Build Command** `npm ci && npm run build` and **Start Command** `npm start`. Node comes from `engines`.
@@ -115,6 +130,14 @@ affected.
 
 After the first deploy, sign in, open **Settings** to confirm the limits, the AI switch and the durable-storage state,
 then open the **Speech lab**.
+
+## Data on the device
+
+Lessons, generated audio, lesson positions, evaluation ratings and the difficult-word collection are stored in the
+browser's IndexedDB on the device. None of it is sent to the server except the text to be spoken (sentences,
+translations, and the kana of words heard slowly), which the server passes to the speech provider and caches as
+audio. The vocabulary itself never leaves the device unless the learner exports it. Browser storage can be cleared by the system or the learner, and nothing synchronizes between devices;
+the Words screen can export the collection as a file.
 
 ## Layout
 

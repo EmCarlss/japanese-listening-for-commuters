@@ -6,12 +6,16 @@ The project is in technical validation. Phase 1 displayed **ふたご座流星�
 
 ## Standalone Progressive Web App
 
-The branch `standalone-pwa` adds [`pwa/`](pwa/README.md): the same learning experience as an installable app with its
-own server, independent of ChatGPT and Claude. It uses the OpenAI Responses API for lessons and ElevenLabs or Gemini
-for speech, keeps provider keys and cost limits on the server, and works offline from the home screen. The plugin
-described below is unchanged by it. Design and status: [architecture](docs/standalone-pwa/architecture.md),
-[provider research](docs/standalone-pwa/provider-research.md), [iOS notes](docs/standalone-pwa/ios-pwa.md),
-[experiments](docs/standalone-pwa/experiments.md) and [manual acceptance](docs/standalone-pwa/acceptance.md).
+The branch `standalone-pwa` adds [`pwa/`](pwa/README.md): an installable app with its own server, independent of
+ChatGPT and Claude, which has since become the product (the product owner has discontinued the MCP services; the plugin
+code below is unchanged). It teaches listening first: each sentence is heard with its text obscured, then read with
+Japanese-first help and a translation only on request, then heard again; words can be heard extremely slowly, and
+difficult words are collected on the device. It uses the OpenAI Responses API for lessons and ElevenLabs or Gemini for
+speech, keeps provider keys and cost limits on the server, and works offline from the home screen. Design and status:
+[architecture](docs/standalone-pwa/architecture.md), [listening-first phase](docs/standalone-pwa/listening-first.md),
+[word articulation](docs/standalone-pwa/articulation.md), [provider research](docs/standalone-pwa/provider-research.md),
+[iOS notes](docs/standalone-pwa/ios-pwa.md), [experiments](docs/standalone-pwa/experiments.md) and
+[manual acceptance](docs/standalone-pwa/acceptance.md).
 
 ## Architecture and provenance
 

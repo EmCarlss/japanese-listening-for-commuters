@@ -32,16 +32,49 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
 - [ ] Use *Transcribe* on a few samples; note the error rates.
 - [ ] Approve one provider, model and voice for production, or none.
 
-## Learning flow
+## Learning flow (listening first, from 2026-12-12)
 
-- [ ] Create a lesson with one tap from the library (*This week*). Note how long generation takes.
-- [ ] The first phrase plays on *Play*; *Next* moves and plays; *Previous* returns; *Very slow* and *Sentence* work.
-- [ ] Tapping a word shows its meaning; with Furigana or Romaji, the reading appears above the word and nothing moves.
-- [ ] Switching Phrase/Sentence keeps the position and never starts audio. Changing any display setting never starts
-      audio.
-- [ ] Written and spoken translations work separately and only on request.
-- [ ] Rapid tapping of *Next* never overlaps audio and never skips more than one phrase per tap.
-- [ ] Hidden, Reveal, Highlight and Full text modes behave as described.
+- [ ] Create a lesson with one tap from the library (*This week*). Note how long generation takes now that every word
+      carries a Japanese definition and a pronunciation.
+- [ ] A new sentence opens in **Listen**: word shapes are visible, the text is not. Nothing readable shows through in
+      light or dark appearance, at larger text sizes, or when long-pressing a word (no selection, no Look Up).
+- [ ] *Play*: the spoken word lights up and stays unreadable. Note whether the highlight keeps pace with the real voice.
+- [ ] Tap a hidden word: it is spoken extremely slowly, then whole. Nothing is revealed. The sentence stops and does not
+      overlap; *Continue* resumes from that word.
+- [ ] *Word* names its target ("Word 5/14") and plays that word. Its target follows the spoken word during playback.
+- [ ] *Read* reveals the sentence without moving any word. First tap on a word: furigana directly above it and a simple
+      Japanese explanation, no English. Second tap: the meaning in the support language and "Added to difficult words".
+      Third tap closes. Another word starts its own sequence.
+- [ ] *Listen* again obscures the sentence; the cycle indicator says *Listen again*; after listening, *Next* is gently
+      suggested.
+- [ ] Phrase mode: only the current phrase is emphasized and revealed; moving to the next phrase keeps what was read.
+- [ ] Switching Phrase/Sentence and changing any display setting never starts audio.
+- [ ] Written and spoken translations are offered only in reading, and only on request.
+- [ ] Rapid tapping of words, *Word*, *Play* and *Next* never overlaps audio, and the last tap wins.
+- [ ] *Words* (bookmark icon in the library) lists the words whose meaning was revealed, with their sentences; remove,
+      undo, export and import work. Close the app fully and reopen: the words are still there.
+- [ ] Rotate to landscape and back during playback: nothing resets.
+- [ ] An older lesson (created before this version) still opens, plays, shows furigana and its meanings, and says that
+      it has no Japanese explanations.
+
+## Word articulation (native-speaker evaluation, required before approval)
+
+Follow the protocol in [articulation.md](articulation.md#evaluation-protocol-required-before-approval). In short:
+
+- [ ] In the Speech lab → *Word articulation*, rate all six variants blind for each candidate voice on at least
+      政策金利, 日本銀行, 30分, は, エネルギー, 示しました, 研究 and 個人情報.
+- [ ] A native speaker rates at least the two best variants (check *Rated by a native speaker*). Export the ratings.
+- [ ] Listen for a spoken っ or glottal stop instead of silence, ー read as a dash or swallowed, ン distorted, は as "ha",
+      clicks at clip edges, and whole words cut too short or with a neighbour.
+- [ ] Approve one technique, unit policy and pause pair (and record it in articulation.md), or none.
+- [ ] Note the first-play delay of a new word with a real voice, and of the same word the second time.
+
+## Japanese explanations (native-speaker or teacher review)
+
+- [ ] On a few real lessons at each learner level, check that definitions are correct for the context, clearly easier
+      than the word, not circular, and readable at the chosen level; that every kanji has the right reading; and that
+      particles are explained in plain words.
+- [ ] Check contextual pronunciations (ー for long vowels, は as ワ, numbers) on the same lessons.
 
 ## Audio on iOS
 

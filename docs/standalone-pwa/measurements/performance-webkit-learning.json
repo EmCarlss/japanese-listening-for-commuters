@@ -1,0 +1,47 @@
+{
+  "project": "performance-webkit",
+  "measuredAt": "2026-12-12T08:10:23.057Z",
+  "environment": "Headless Playwright browser on the development Mac, mock voice. Not an iPhone measurement.",
+  "listenReadSwitchToPaintMs": {
+    "n": 10,
+    "median": 24,
+    "p95": 41,
+    "max": 41
+  },
+  "firstTapToFuriganaPaintMs": {
+    "n": 10,
+    "median": 19,
+    "p95": 49,
+    "max": 49
+  },
+  "firstTapToDefinitionMs": {
+    "n": 10,
+    "median": 19,
+    "p95": 49,
+    "max": 49
+  },
+  "secondTapToTranslationMs": {
+    "n": 10,
+    "median": 50,
+    "p95": 67,
+    "max": 67
+  },
+  "difficultWordWriteMs": {
+    "n": 32,
+    "median": 4,
+    "p95": 9,
+    "max": 20
+  },
+  "cachedWordArticulationTapToAudioStartMs": {
+    "n": 11,
+    "median": 3,
+    "p95": 6,
+    "max": 6
+  },
+  "highlightLagBehindAudioClockMs": {
+    "n": 14,
+    "median": 11.1,
+    "p95": 19.5,
+    "max": 19.5
+  }
+}

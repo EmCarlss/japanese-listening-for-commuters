@@ -32,6 +32,10 @@ export function WordPanel({ word, level, labels, languageName, onRevealMeaning, 
             <span lang="ja">{word.lemma}</span>
           </span>
         )}
+        <span className="word-panel-actions">
+          <button type="button" className="icon-button" aria-label={labels.wordSlowly} onClick={onHear}><Snail aria-hidden /></button>
+          <button type="button" className="icon-button" aria-label={labels.close} onClick={onClose}><X aria-hidden /></button>
+        </span>
       </div>
       {word.definition
         ? <p className="word-panel-definition" lang="ja"><Ruby segments={word.definition} /></p>
@@ -42,18 +46,12 @@ export function WordPanel({ word, level, labels, languageName, onRevealMeaning, 
           <span className="saved"><BookmarkCheck aria-hidden />{labels.savedDifficult}</span>
         </div>
       )}
-      <div className="word-panel-foot">
-        {level === 1 && (
-          <button type="button" className="meaning-button" onClick={onRevealMeaning}>
-            <Languages aria-hidden />
-            {format(labels.meaningIn, { language: languageName })}
-          </button>
-        )}
-        <span className="word-panel-actions">
-          <button type="button" className="icon-button" aria-label={labels.wordSlowly} onClick={onHear}><Snail aria-hidden /></button>
-          <button type="button" className="icon-button" aria-label={labels.close} onClick={onClose}><X aria-hidden /></button>
-        </span>
-      </div>
+      {level === 1 && (
+        <button type="button" className="meaning-button" onClick={onRevealMeaning}>
+          <Languages aria-hidden />
+          {format(labels.meaningIn, { language: languageName })}
+        </button>
+      )}
     </section>
   );
 }

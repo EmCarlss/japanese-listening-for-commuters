@@ -215,7 +215,7 @@ ul {
   }
 
   /* With the rail, the library's own shortcuts to words and settings are redundant. */
-  .library-actions {
+  .shell .library-actions {
     display: none;
   }
 }
@@ -1211,7 +1211,8 @@ select.field {
   border-radius: 0.3em;
   padding: 0.05em 0.04em;
   cursor: pointer;
-  transition: color 0.14s var(--ease), background-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+  /* No box-shadow transition: on inline boxes WebKit can leave part of a fading ring unrepainted. */
+  transition: color 0.14s var(--ease), background-color 0.18s var(--ease);
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -1459,12 +1460,13 @@ select.field {
 }
 
 .word-panel {
+  position: relative;
   pointer-events: auto;
   display: grid;
   gap: 6px;
   max-height: var(--reserve);
   overflow-y: auto;
-  padding: 10px 8px 8px 16px;
+  padding: 10px 92px 12px 16px;
   border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -1483,6 +1485,10 @@ select.field {
   display: flex;
   align-items: baseline;
   gap: 12px;
+}
+
+.word-panel-head:not(:has(.word-panel-lemma)) {
+  display: contents;
 }
 
 /* On phones the word is just above, in the sentence; the panel leads with the explanation. */
@@ -1505,16 +1511,12 @@ select.field {
   margin: 0;
 }
 
-.word-panel-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-}
-
+/* The panel's actions sit in its top corner, so its height is only the explanation's. */
 .word-panel-actions {
+  position: absolute;
+  top: 4px;
+  right: 4px;
   display: flex;
-  margin-left: auto;
 }
 
 .word-panel-actions .icon-button {
@@ -1533,11 +1535,17 @@ select.field {
   padding-right: 8px;
 }
 
+/* Centred ruby keeps the base characters together when a reading is wider than its kanji. */
+.word-panel-definition ruby,
+.word-item ruby {
+  ruby-align: center;
+}
+
 .word-panel-definition rt {
   font-size: 0.5em;
   font-weight: 500;
   color: var(--ink-2);
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
 }
 
 .word-panel-note {
@@ -1846,8 +1854,11 @@ select.field {
     font-size: 30px;
   }
 
-  .word-panel-head {
+  .word-panel-head,
+  .word-panel-head:not(:has(.word-panel-lemma)) {
+    display: flex;
     flex-wrap: wrap;
+    padding-right: 88px;
   }
 
   .word-panel-definition {
@@ -1885,6 +1896,13 @@ select.field {
 
   .japanese[data-size="xs"] {
     font-size: 34px;
+  }
+}
+
+/* Tall portrait screens: the sentence rests just above the space its explanation opens in, so the two read as one. */
+@media (min-height: 900px) and (max-width: 1023px) {
+  .stage-center {
+    align-content: safe end;
   }
 }
 
@@ -2495,7 +2513,7 @@ table.results th {
 }
 
 .articulation-grid {
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
 }
 
 .articulation-sample {
@@ -2513,13 +2531,13 @@ table.results th {
 
 .rating-row {
   display: grid;
-  grid-template-columns: 1fr repeat(5, 22px);
+  grid-template-columns: minmax(0, 1fr) repeat(5, 26px);
   align-items: center;
   gap: 2px;
 }
 
 .rating-row button {
-  height: 22px;
+  height: 26px;
   border-radius: 6px;
   background: var(--surface-2);
   font-size: 11px;

@@ -163,7 +163,7 @@ test("revealing a translation collects the word once, it survives a restart, and
   await expect(page.locator(".word-item")).toHaveCount(1);
   await expect(page.locator(".word-item")).toContainText("政策金利");
   await expect(page.locator(".word-item")).toContainText("policy interest rate");
-  await expect(page.locator(".word-item")).toContainText("In 1 sentences");
+  await expect(page.locator(".word-item")).toContainText("In 1 sentence");
   await page.reload();
   await expect(page.locator(".word-item")).toHaveCount(1);
   await page.locator(".word-item-main").click();

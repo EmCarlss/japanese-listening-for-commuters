@@ -161,11 +161,52 @@ Decided by the product owner on 2026-12-11. The plugin remains as it is.
   never from browser or Apple speech synthesis and never with a silent fallback to lower-quality speech. Natural, slow
   and very slow speech are generated deliberately where the provider can; pitch-preserving playback-rate adjustment is
   a separate option. Pronunciation, pitch accent, vowel length and linguistic content are never altered to slow down.
-- Text display modes: hidden, progressive reveal, synchronized word highlighting and full text, timed from provider
-  alignment and the audio playback clock. When timing is unavailable the app says so rather than estimating.
-- Reading aids follow [On-demand reading aids](#on-demand-reading-aids).
+- Synchronized word highlighting, timed from provider alignment and the audio playback clock. When timing is
+  unavailable the app says so rather than estimating. (The earlier text display modes, hidden, progressive reveal,
+  highlight and full, were replaced on 2026-12-12 by the listen and read stages below.)
+- Reading aids follow [Listening-first learning](#listening-first-learning), which refines
+  [On-demand reading aids](#on-demand-reading-aids) for the app.
 - Performance targets on the reference iPhone: local visual responses within about 100 ms, cached audio starting
   within about 100 ms excluding external audio-device latency, previously generated audio replaying offline.
+
+### Listening-first learning
+
+Decided by the product owner on 2026-12-12. The app implements a learning method, not only a player:
+**slow down the language, not the ideas; listen before reading; understand before translating; revisit before
+forgetting.** Novel mechanisms are hypotheses to evaluate, not settled science.
+
+- **The cycle.** Listen → Read and understand → Listen again → Next. Every new sentence starts in listening. Nothing is
+  compulsory: the app encourages the sequence (a quiet indicator, a gentle suggestion of *Next* after listening again)
+  without dialogs, locks or scores.
+- **Listening.** The sentence is on screen but obscured: the learner sees its length, its words and where speech is,
+  not the characters. The spoken word is highlighted and stays obscured. Hidden text never shows through tooltips,
+  labels, selection or look-up; a hidden word is announced only by its position. Positions do not change between
+  listening and reading.
+- **Word articulation.** Tapping a hidden word, or the always-available *Word* button (which names its target),
+  plays that word extremely slowly by its morae, a pause, then the whole word, from the word's contextual
+  pronunciation. It reveals nothing and never overlaps other audio. The technique must be approved by human listening,
+  preferably by a native speaker, before it is considered settled; see
+  [articulation](standalone-pwa/articulation.md).
+- **Reading.** The sentence becomes visible. A word's help progresses by deliberate taps: first its reading directly
+  above the word (furigana; romaji only as a preference, never both) and a short, simple Japanese definition with
+  readings for its kanji, written for a learner below the lesson's level; then, on a second tap, its contextual meaning
+  in the support language. Each word progresses independently. Furigana never appears in a separate card, and revealing
+  it moves nothing.
+- **Lessons** carry, for every word, the lemma and its reading, the contextual pronunciation, the part of speech and the
+  simple Japanese definition, generated with the lesson and validated deterministically. The learner chooses how simple
+  the definitions are; the lesson's Japanese is not simplified for it. Older lessons keep working and are never given
+  invented definitions.
+- **Difficult words.** Revealing a word's meaning in the support language adds it to a collection on the device
+  (IndexedDB). Hearing it slowly or reading its Japanese definition are recorded as signals only. Items are identified
+  by lemma and reading, so inflected forms are one item and different readings are not merged; each occurrence keeps
+  its own context. The collection can be inspected, pruned, exported and imported. It is stored only in the browser and
+  can be lost; it does not synchronize between devices.
+- **Spaced repetition later.** The data model is ready for review moments (FSRS-shaped review state, contexts, signals),
+  favouring hearing and active recall over rereading, and for weaving previously difficult words into new lessons where
+  that is editorially natural. No scheduler is part of this phase.
+- **Phone and desktop** are both first-class. Phones get thumb-reachable controls and an explanation card that never
+  moves the text. Desktop gets a navigation rail, a focused centre, an assistance column that reveals nothing while
+  listening, and keyboard shortcuts. One state serves both: resizing never resets the lesson.
 
 ### App, security and cost
 
@@ -179,7 +220,10 @@ Decided by the product owner on 2026-12-11. The plugin remains as it is.
 - Configurable spending and usage limits that survive restarts and cannot be bypassed by concurrency, retries or
   duplicates; the owner can switch off AI generation while saved lessons keep working.
 - Audio is never generated twice for identical text, provider, model, voice, style and parameters; additional speeds
-  are generated on demand; costs are recorded and visible to the owner.
+  are generated on demand; costs are recorded and visible to the owner. The server's audio cache is bounded
+  (`AUDIO_CACHE_MAX_MB`), with the least recently used recordings removed first.
+- The app shares a small hosting plan: one service, one instance, no additional always-running services or databases,
+  and no background timers that would keep it from sleeping.
 
 ### Evaluation
 

@@ -104,3 +104,92 @@ Measured with `npm run perf`: headless Playwright engines on the development Mac
 - Gemini text fidelity under style instructions (lab transcription).
 - Lesson quality across economics, science, technology, history and international news (Milestone B evaluation).
 - Lock-screen behaviour of the HTML audio engine and Media Session controls on iOS.
+
+## 11. Obscuring the sentence while listening (listening-first phase, 2026-12-12)
+
+- **Problem.** The learner should perceive the sentence's length, word positions, boundaries and the progress of
+  speech without being able to read it, and switching to reading must not move anything.
+- **Alternatives.** Hiding the text entirely (the previous *Hidden* mode); blurred glyphs (`text-shadow` on transparent
+  text); word-shaped silhouettes; abstract placeholders sized by character count.
+- **Change.** Both remaining candidates draw the real glyphs transparent, so every word is exactly where reading will
+  put it. Rendered side by side at iPhone size, light and dark.
+- **Result.** Silhouettes are the default: they show word boundaries and leak no glyph shapes. The blur, even at
+  0.42 em, leaves simple kana guessable, shows the kanji/kana density pattern and loses word boundaries; it remains an
+  opt-in display setting. Silhouette contrast was raised after the first dark-mode screenshots (quiet phrases were
+  nearly invisible).
+
+## 12. Silhouettes ran together (found in screenshots)
+
+- **Problem.** Japanese has no spaces, so word backgrounds touched and a phrase looked like one bar.
+- **Change.** The silhouette is a `::before` inset by 0.07 em on each side (and vertically), leaving a visible gap
+  between words without changing any glyph position.
+
+## 13. A line began with 、 (found in screenshots)
+
+- **Problem.** `長く続いた金融緩和を見直し、` broke before its comma when the phrase was wider than the line.
+- **Change.** Closing punctuation is glued to the word before it (and opening punctuation to the word after) in a
+  `nowrap` group. Pure presentation of the token order.
+
+## 14. The explanation covered the sentence (found in screenshots)
+
+- **Problem.** With the whole sentence on screen, the explanation card overlaid the last lines of long sentences.
+- **Alternatives.** Push the sentence up when the card opens (movement); place the card above the sentence (the
+  card would jump with the selected word); shrink the card.
+- **Change.** A constant reserve below the sentence holds the card, the beats and the translation, so the sentence
+  never moves when any of them appears. The card was made compact (its actions moved to its top corner). On screens too
+  short for a long sentence, the stage scrolls the selected word clear of the card. Revealing the sentence translation
+  closes a word's card, since they share the reserve.
+- **Result.** At the installed app's usable height on an iPhone 14 Pro (393 × 759 pt: 852 pt less the safe areas,
+  simulated in WebKit, not a device) a four-line sentence and an open card fit without overlap. In Playwright's shorter
+  660 pt Safari-with-toolbars viewport, the last line needs a scroll while a card is open.
+- **Also found.** A fading box-shadow ring on an inline word left a sliver unrepainted in WebKit; the ring no longer
+  transitions.
+
+## 15. Readings spread their kanji apart in explanations
+
+- **Problem.** Native ruby distributes a base when its reading is wider (中 央 for ちゅうおう).
+- **Change.** `ruby-align: center` in explanations: the kanji stay together and the reading overhangs symmetrically.
+
+## 16. Measuring layout stability honestly
+
+- **Problem.** The first WebKit run reported moved words after readings appeared. The words had not moved: the stage
+  had scrolled to keep the selected word clear of the card, which changes viewport coordinates.
+- **Change.** The test compares every word's box relative to the sentence, and the sentence's size, before and after:
+  listening to reading, four readings revealed, a translation revealed, back to listening.
+- **Result.** Identical in Chromium and WebKit.
+
+## 17. Keeping installed clients' offline audio
+
+- **Problem.** Adding the units form to the catalog version would have changed it for every installed client, which
+  would then look up its saved audio under new identities and report it as not downloaded until reconnecting.
+- **Change.** The units form is part of the request's own key (absent forms add nothing to existing keys) but not of
+  the catalog version. Whoever changes a unit-form preset must change the version deliberately (noted in the code).
+
+## 18. Desktop and tablet refinements (found in screenshots)
+
+- The library's own Words and Settings buttons duplicated the rail on desktop: hidden there.
+- On a tall tablet the explanation sat far below the sentence: on tall portrait screens the sentence now rests just
+  above the reserve.
+- "Listen again" did not fit half of the stage switch: the switch keeps "Listen" and the cycle indicator above the
+  sentence names the step.
+- The library's Continue card previewed the next sentence in Japanese, revealing it before listening: it now shows
+  the lesson's topic instead.
+
+## 19. Responsiveness of the learning interactions
+
+Measured with `npm run perf` (learning interactions test): headless Playwright engines on the development Mac, mock
+voice. **Not an iPhone.** Paint measurements wait for the DOM change and two animation frames.
+
+| Metric (median / p95) | Chromium (Pixel 7 profile) | WebKit (iPhone 14 Pro profile) | Target |
+| --- | --- | --- | --- |
+| Listen ↔ read switch → painted | 14 / 16 ms | 24 / 41 ms | ≈100 ms |
+| First tap → furigana and Japanese definition painted | 10 / 24 ms | 19 / 49 ms | ≈100 ms |
+| Second tap → translation painted | 25 / 26 ms | 50 / 67 ms | ≈100 ms |
+| Difficult word stored in IndexedDB | 2 / 7 ms | 4 / 9 ms | – |
+| Cached word articulation: tap → first sound scheduled | 1 / 1 ms | 3 / 6 ms | ≈100 ms incl. output |
+| Highlight lag behind the audio clock | 6 / 11 ms | 11 / 20 ms | under one word |
+| Tap → next frame (navigation, unchanged) | 12 / 13 ms | 29 / 36 ms | ≈100 ms |
+| Cached sentence: tap → audio scheduled (unchanged) | 1 / 2 ms | 2 / 4 ms | ≈100 ms incl. output |
+
+The first articulation of a word with a real voice is not measured: it depends on generating up to one short
+recording per mora (at most two at a time). Later plays are cached, and the mora inventory is shared by every word.

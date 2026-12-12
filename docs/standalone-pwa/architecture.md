@@ -12,8 +12,9 @@ Code lives in [`pwa/`](../../pwa); the Skybridge plugin at the repository root i
  │ player, speech lab, settings      │  HTTPS + cookie│ Usage ledger: reserve → settle (SQLite) │
  │                                   │ ─────────────▶ │ Lessons: research → write → validate    │──▶ OpenAI Responses
  │ Playback: plan → controller →     │                │ Speech: catalog → cache → provider      │──▶ ElevenLabs / Gemini
- │   Web Audio | HTML audio engine   │ ◀───────────── │ Audio store: content-addressed files    │
- │ IndexedDB: lessons, audio, index  │   JSON, audio  │ Static files: built app, service worker │
+ │   Web Audio | HTML audio engine   │ ◀───────────── │ Audio store: bounded, content-addressed │
+ │ IndexedDB: lessons, audio, index, │   JSON, audio  │ Static files: built app, service worker │
+ │   vocabulary (difficult words)    │                │                                         │
  │ Service worker: app shell         │                └─────────────────────────────────────────┘
  └──────────────────────────────────┘                        durable volume: app.sqlite, audio/
 ```
@@ -46,7 +47,7 @@ file is stated at its top.
 
 ### 3. Lessons live on the device; the server keeps only what cost control and security need
 
-Lessons, positions, generated audio and evaluation ratings are stored in IndexedDB. The server stores sessions (as
+Lessons, positions, generated audio, the learner's vocabulary and evaluation ratings are stored in IndexedDB. The server stores sessions (as
 hashes), sign-in attempts (hashed addresses, kept a day), the usage ledger, lesson jobs (results kept 24 hours so a
 dropped connection can still collect a lesson) and a content-addressed audio cache that avoids paying twice for
 identical speech. There is no central lesson database, as requested.
@@ -130,6 +131,12 @@ topic ────────────────────────�
   parameters (numeric speed, style instruction, output format). Changing any parameter produces new audio rather than
   silently reusing old audio. The client looks up audio offline through a request identity tied to the server's
   catalog version.
+- **Units form** (2026-12-12). A request may carry `form: { kind: "units", units, pauseMs }` instead of plain text,
+  for the mora-chant articulation. The server validates the units (kana only, at most 40 of at most 4 characters) and
+  builds the provider's pause markup itself, so no client text ever reaches a provider as markup. Models without a
+  documented way to pause refuse the form (`FORM_UNSUPPORTED`) rather than approximating it. The form is part of the
+  cache key; requests without it keep exactly the keys they had, and the catalog version is unchanged, so installed
+  clients keep finding their offline audio.
 - **Speeds.** `slow` and `very-slow` are generated as deliberately slower speech where the model supports it
   (ElevenLabs speed 0.85/0.7; Gemini style instructions). Pitch-preserving playback-rate adjustment of natural speech
   (0.8×/0.65×) is a separate, explicit option. The two are never confused: a model that cannot generate a speed is
@@ -168,14 +175,16 @@ reported output latency, and the next frame paints 13–29 ms after a tap. See t
 
 ### 9. Reading aids and Japanese typography
 
-The plugin's behaviour is preserved: one selector (none, furigana, romaji), the guide only on the tapped word, the
-meaning in every mode, readings at half size directly above the word, no layout movement. One implementation detail
-changed deliberately: instead of reserving each word's *width* for its widest guide (which spread Japanese words apart
-with visible gaps), annotations are positioned absolutely inside the line's reserved *half-leading*. Words keep natural
-Japanese spacing and nothing moves; an end-to-end test compares the text's bounding box before and after. Furigana
-sits over the kanji segments the reading belongs to. In sentence mode lines break at the model's phrase boundaries,
-falling back to word boundaries only when a phrase is wider than the line. System fonts only (Hiragino Sans or
-Mincho on Apple devices): Japanese web fonts are megabytes and the app must open offline.
+Superseded in part by decision 13 (2026-12-12). The reading guide now appears on the learner's first request in
+reading, directly above the word, and is furigana unless the learner prefers romaji (never both, never by default).
+The meaning in the support language is a separate, second request. The typography decisions stand: annotations are
+positioned absolutely inside the line's reserved *half-leading* instead of reserving each word's width, so words keep
+natural Japanese spacing and nothing moves (an end-to-end test compares every word's box, relative to the sentence,
+before and after). Furigana sits over the kanji segments the reading belongs to. Lines break at the model's phrase
+boundaries, falling back to word boundaries only when a phrase is wider than the line, and closing punctuation is glued
+to the word before it so that no line starts with 、 or 。. Explanations outside the sentence use native `<ruby>`
+(centred, so a long reading does not spread its kanji apart). System fonts only (Hiragino Sans or Mincho on Apple
+devices): Japanese web fonts are megabytes and the app must open offline.
 
 ### 10. PWA behaviour
 
@@ -204,11 +213,99 @@ for validation diagnostics.
 | Shared audio cache | Audio is content-addressed and owner-free. Custom-topic text may be personal: decide before sharing. |
 | Object storage | `SpeechStore` is the only code touching audio files. |
 | Background jobs | Lesson jobs already persist their stage and result; a queue can replace the in-process run. |
+| Spaced repetition | Vocabulary items have stable lexical identities, per-occurrence contexts, interaction counts and FSRS-shaped review fields (state, due, stability, difficulty, reps, lapses); nothing schedules yet. |
+| Contextual repetition in new lessons | The difficult-word collection identifies items by lemma and reading; a future prompt could receive a few of them as optional vocabulary, never forcing them into the news. |
 | Managed database | SQL is confined to `db.ts`, the ledger, sessions, rate limiting and jobs. |
 | Account and data deletion | Server data per owner is in four tables and the audio cache; device data is in one IndexedDB database. |
 
 In-memory state is never the sole record of anything persistent: in-flight de-duplication maps exist only to avoid
 duplicate work, and the ledger, sessions and jobs are in SQLite.
+
+### 13. The listening-first learning cycle (2026-12-12)
+
+The player is organized around Listen → Read and understand → Listen again → Next. See
+[the phase report](listening-first.md) for the pedagogy and the design iterations.
+
+- **One stable layout.** The whole sentence is always on screen, in phrase and in sentence mode, listening and reading.
+  The current unit (a phrase, or the sentence) is emphasized; the rest steps back. Switching anything never moves a
+  word, because listening draws the same glyphs transparent: positions are identical by construction.
+- **State.** A pure reducer ([`src/lesson/session.ts`](../../pwa/src/lesson/session.ts)) holds, per sentence visit,
+  which phrases are read or being listened to again, the selected word and each word's assistance level (1: reading
+  and Japanese definition, 2: the support-language meaning). Entering another sentence starts over in listening.
+  Nothing about the stage is persisted: a reopened lesson starts its sentence in listening, at the saved position.
+- **Obscured text.** Word-shaped silhouettes (default) or a heavy blur (opt-in). Silhouettes won the comparison: they
+  show length, word positions and boundaries and leak no glyph shapes; the blur leaks kana shapes and hides word
+  boundaries. Hidden glyphs are `aria-hidden`, unselectable, without callouts or tooltips; a hidden word's accessible
+  name is its position ("Word 3 of 9"), so the cycle is usable with a screen reader without exposing the text.
+- **Highlighting** reuses the audio-clock mapping of decision 7 and lights the spoken silhouette; it is off when the
+  provider gives no timing, and the app says so.
+- **Word articulation** is a separate plan type played by the same controller: see [articulation.md](articulation.md).
+  The **Word** button acts on the selected word, else the word being spoken, else the unit's first word, and names it
+  by position.
+- **The explanation** opens in a constant reserve below the sentence on phones and tablets (so nothing moves), and in
+  the assistance column on desktop, which shows only guidance while the learner is listening.
+
+### 14. Lesson schema 2: learning aids generated with the lesson
+
+Every word gains `lemma`, `lemmaReading`, `pronunciation` (katakana, contextual), `pos` and `definition` (simple
+Japanese, stored as `[text, reading]` segments parsed from the model's `漢字[かんじ]` notation). Lessons carry
+`schemaVersion: 2` and `learnerLevel`, a new optional lesson setting (beginner, intermediate, advanced) that sets
+how simple the definitions are without simplifying the lesson.
+
+- **Prepared, not on demand.** All aids come from the lesson-writing call. Per-click generation would cost about the
+  same after 15–20 clicks, add one to three seconds of latency per click, fail offline and risk explanations that
+  drift from the lesson. Preparing them adds about 60 output tokens per word: the worst-case budget per lesson rises
+  from 1,800 to 2,900 output tokens per sentence (for 10 sentences on the default writer, about $0.21 to $0.32 at most).
+- **Validation.** The validator checks form only: a lemma and a hiragana lemma reading, a katakana pronunciation
+  whose mora count equals the reading's, a known part of speech, and a definition whose every kanji, digit or Latin
+  run carries a hiragana reading, under 60 characters. Aid problems go to the model for repair with the core problems.
+  On the last attempt, a lesson whose core is valid is accepted with the faulty aids left out and counted in
+  `provenance.omittedAids`: one bad definition never discards a lesson, and nothing invalid is shown.
+- **Compatibility.** Schema-1 lessons open and play unchanged. Their words show furigana and the meaning; the
+  explanation says the lesson predates Japanese explanations, and no definition is invented. Their articulation is
+  the continuous slow word from the reading. Clients from before schema 2 can still create lessons (the server
+  supplies the default learner level).
+
+### 15. Difficult words on the device
+
+[`shared/vocabulary.ts`](../../pwa/shared/vocabulary.ts) and [`src/app/vocabulary.ts`](../../pwa/src/app/vocabulary.ts),
+IndexedDB store `vocabulary` (database version 2; the upgrade only adds the store).
+
+- **Identity.** `lemma:<lemma>|<lemma reading>`: the model decides the lemma (with the kanji that identify the
+  meaning, so かける as 掛ける and 欠ける stay apart) and its reading (今日 as きょう and こんにち stay apart); the
+  identifier is then deterministic. Inflected forms of one lemma are one item. Each occurrence keeps its own context
+  (lesson, sentence, offset, surface form, contextual reading, definition, translation), so different senses of one
+  lexical item are recorded side by side, never merged into one meaning. Schema-1 words are `surface:<text>|<reading>`
+  and never merge with lemma items.
+- **Difficulty.** Only the deliberate second request (the meaning in the support language) marks an item difficult.
+  Hearing a word slowly and reading its Japanese definition are counted as signals. Removing an item from the
+  collection keeps its signals; undo restores it.
+- **Writes** are single-transaction read-modify-write, so concurrent updates cannot overwrite each other, and never
+  block the interaction (measured at 2–4 ms median in headless engines).
+- **Export and import** as JSON; merging is idempotent (counts take the maximum, contexts are united by occurrence).
+- **Limits, stated in the app and here:** browser storage can be cleared by the system or the learner, and nothing
+  synchronizes between devices.
+
+### 16. Phone, tablet and desktop presentations from one tree
+
+One React tree serves every width; CSS grid areas place the same elements differently, so resizing never remounts a
+screen or loses state (end-to-end test: resizing during playback keeps the position, the open word and the audio).
+
+- **Phone** (iPhone 14 Pro first): two control rows within thumb reach (Listen/Read with Phrase/Sentence; transport
+  with Previous, Very slow, Play, Word, Next), unit actions above them (whole sentence or natural speed; translation
+  and spoken translation only in reading), and the explanation as a card in the reserve.
+- **Tablet:** the phone layout with larger type; on tall screens the sentence rests just above the reserve.
+- **Desktop** (from 1024 px): a navigation rail (Lessons, Words, Speech lab, Settings) beside every screen, a focused
+  centre with larger type and an assistance column for explanations, guidance and keyboard shortcuts (Space, ← →, L,
+  B, R, S, T, Esc). Shortcuts never fire in text fields, and Space and Enter keep activating a focused control.
+
+### 17. A bounded audio cache
+
+`AUDIO_CACHE_MAX_MB` (default 500) limits the server's audio cache. After a write takes it over the limit, the least
+recently used recordings are removed until it is under 90%. Use is recorded as the metadata file's modification time,
+so the order survives restarts; metadata is removed before audio, so a reader never sees a half-removed recording.
+There is no timer or background task: the service can still sleep. An evicted recording costs a new generation only
+if it is requested again; devices keep their own copies.
 
 ## Reused and new
 

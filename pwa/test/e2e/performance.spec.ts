@@ -64,7 +64,7 @@ test("responsiveness", async ({ page }, info) => {
     }
     const mode: number[] = [];
     for (let index = 0; index < 10; index++) {
-      const target = [...document.querySelectorAll<HTMLButtonElement>(".utility-row .segmented button")][index % 2 === 0 ? 1 : 0];
+      const target = [...document.querySelectorAll<HTMLButtonElement>(".mode-row .unit-switch button")][index % 2 === 0 ? 1 : 0];
       const started = performance.now();
       target.click();
       await frame();
@@ -120,4 +120,108 @@ test("responsiveness", async ({ page }, info) => {
   writeFileSync(`../docs/standalone-pwa/measurements/${info.project.name}.json`, JSON.stringify(result, null, 2) + "\n");
   console.log(JSON.stringify(result, null, 2));
   expect(visual.next.length).toBeGreaterThan(15);
+});
+
+test("learning interactions", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(() => {
+    const prefs = JSON.parse(localStorage.getItem("jlc:prefs") ?? "{}");
+    localStorage.setItem("jlc:prefs", JSON.stringify({ ...prefs, uiLanguage: "en", autoplay: true }));
+  });
+  await signIn(page);
+  await createAndOpenLesson(page);
+  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
+
+  // Highlighting: how late each highlighted word appears relative to the audio clock (not counting output latency).
+  await page.evaluate(() => {
+    const diagnostics = (window as Window & { jlcDiagnostics?: { clock: () => { position: number; tokens: { tokenId: string; start: number }[] } | null } }).jlcDiagnostics;
+    const lags: number[] = [];
+    (window as Window & { syncLags?: number[] }).syncLags = lags;
+    const words = [...document.querySelectorAll<HTMLElement>(".japanese .word")];
+    new MutationObserver(() => {
+      const current = words.findIndex(word => word.dataset.spoken === "current");
+      const clock = diagnostics?.clock();
+      if (current === -1 || !clock) return;
+      const token = clock.tokens.find((_, index) => index === current);
+      if (token) lags.push((clock.position - token.start) * 1000);
+    }).observe(document.querySelector(".japanese") as Node, { attributes: true, subtree: true, attributeFilter: ["data-spoken"] });
+  });
+  await page.locator(".transport-button.main").dispatchEvent("pointerdown", { button: 0 });
+  await expect(page.locator(".transport-button.main")).toHaveAttribute("aria-label", "Stop");
+  await expect(page.locator(".transport-button.main")).not.toHaveAttribute("aria-label", "Stop", { timeout: 20_000 });
+  const syncLags = await page.evaluate(() => (window as Window & { syncLags?: number[] }).syncLags ?? []);
+
+  const measured = await page.evaluate(async () => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+    const diagnostics = (window as Window & { jlcDiagnostics?: { status: () => string; latency: { tapToStartMs: number; engine: string; source: string }[]; vocabularyWrites: number[] } }).jlcDiagnostics;
+    const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>(".mode-row button")].find(item => item.textContent?.trim() === name) as HTMLButtonElement;
+    const word = (text: string) => [...document.querySelectorAll<HTMLElement>(".japanese .word")].find(item => item.textContent?.startsWith(text)) as HTMLElement;
+    const until = async (check: () => boolean) => {
+      for (let index = 0; index < 400 && !check(); index++) await new Promise(resolve => requestAnimationFrame(resolve));
+    };
+
+    // Listening ↔ reading.
+    const stage: number[] = [];
+    for (let index = 0; index < 10; index++) {
+      const started = performance.now();
+      button(index % 2 === 0 ? "Read" : "Listen").click();
+      await frame();
+      stage.push(performance.now() - started);
+      await wait(60);
+    }
+    button("Read").click();
+    await frame();
+
+    // First tap (furigana and Japanese definition) and second tap (translation), on different words each round.
+    const texts = ["日本銀行", "長く", "続いた", "金融緩和", "見直し", "政策金利", "段階的に", "引き上げる", "方針", "示しました"];
+    const furigana: number[] = [];
+    const definition: number[] = [];
+    const translation: number[] = [];
+    for (const text of texts) {
+      const target = word(text);
+      // Each measurement ends when the change is in the DOM and two frames have been painted.
+      let started = performance.now();
+      target.click();
+      await until(() => !!document.querySelector(".word-panel-definition, .word-panel-note"));
+      await frame();
+      definition.push(performance.now() - started);
+      if (target.querySelector(".annotation")) furigana.push(performance.now() - started);
+      started = performance.now();
+      target.click();
+      await until(() => !!document.querySelector(".word-panel-meaning"));
+      await frame();
+      translation.push(performance.now() - started);
+      await wait(80);
+    }
+    await wait(300);
+
+    // Word articulation from cached audio: the second and later plays of one word.
+    button("Listen").click();
+    await frame();
+    const hidden = document.querySelectorAll<HTMLElement>(".japanese .word")[7];
+    for (let index = 0; index < 12; index++) {
+      hidden.click();
+      await until(() => diagnostics?.status() === "articulating");
+      await wait(150);
+    }
+    const articulation = (diagnostics?.latency ?? []).filter(sample => sample.engine.endsWith(":articulation")).map(sample => sample.tapToStartMs);
+    return { stage, furigana, definition, translation, articulation: articulation.slice(1), vocabularyWrites: [...(diagnostics?.vocabularyWrites ?? [])] };
+  });
+
+  const result = {
+    project: info.project.name,
+    measuredAt: new Date().toISOString(),
+    environment: "Headless Playwright browser on the development Mac, mock voice. Not an iPhone measurement.",
+    listenReadSwitchToPaintMs: stats(measured.stage),
+    firstTapToFuriganaPaintMs: stats(measured.furigana),
+    firstTapToDefinitionMs: stats(measured.definition),
+    secondTapToTranslationMs: stats(measured.translation),
+    difficultWordWriteMs: stats(measured.vocabularyWrites),
+    cachedWordArticulationTapToAudioStartMs: stats(measured.articulation),
+    highlightLagBehindAudioClockMs: syncLags.length > 0 ? stats(syncLags) : null,
+  };
+  writeFileSync(`../docs/standalone-pwa/measurements/${info.project.name}-learning.json`, JSON.stringify(result, null, 2) + "\n");
+  console.log(JSON.stringify(result, null, 2));
+  expect(measured.translation.length).toBe(10);
 });

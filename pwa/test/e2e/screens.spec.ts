@@ -1,73 +1,123 @@
-import { expect, type Page, test } from "@playwright/test";
+import { type Browser, devices, expect, type Page, test } from "@playwright/test";
 import { createAndOpenLesson, signIn } from "./helpers.ts";
 
-// Renders every major screen at iPhone 14 Pro size in light and dark appearance, for visual review. Run with
-// npm run screenshots. Images go to docs/standalone-pwa/screenshots.
+// Renders the app's screens and the learning cycle's states for visual review: iPhone 14 Pro, a narrow phone, a
+// tablet and two desktop widths, in light and dark appearance. Run with npm run screenshots. Images go to
+// docs/standalone-pwa/screenshots. Earlier versions are kept in screenshots/before for comparison.
 
 const out = "../docs/standalone-pwa/screenshots";
 
-async function shot(page: Page, name: string) {
+type Size = { name: string; options: Parameters<Browser["newContext"]>[0] };
+
+const sizes: Size[] = [
+  { name: "iphone", options: { ...devices["iPhone 14 Pro"], deviceScaleFactor: 2 } },
+  { name: "narrow", options: { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
+  { name: "tablet", options: { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true } },
+  { name: "desktop-1280", options: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
+  { name: "desktop-1512", options: { viewport: { width: 1512, height: 900 }, deviceScaleFactor: 1 } },
+];
+
+async function open(browser: Browser, size: Size, theme: "light" | "dark", baseURL: string) {
+  const context = await browser.newContext({ ...size.options, baseURL });
+  const page = await context.newPage();
+  await page.addInitScript(value => {
+    const prefs = JSON.parse(localStorage.getItem("jlc:prefs") ?? "{}");
+    localStorage.setItem("jlc:prefs", JSON.stringify({ ...prefs, theme: value, uiLanguage: "en" }));
+  }, theme);
+  return { context, page };
+}
+
+const shot = async (page: Page, name: string) => {
   await page.waitForTimeout(350);
   await page.screenshot({ path: `${out}/${name}.png` });
+};
+const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).dispatchEvent("pointerdown", { button: 0 });
+const word = (page: Page, text: string) => page.locator(".japanese .word", { hasText: text }).first();
+
+/** The learning cycle on one sentence, in sentence mode. */
+async function cycle(page: Page, prefix: string, all: boolean) {
+  await page.locator(".mode-row").getByRole("button", { name: "Sentence", exact: true }).click();
+  await shot(page, `${prefix}-01-listen`);
+  await press(page, "Play");
+  await page.waitForTimeout(1400);
+  await shot(page, `${prefix}-02-listen-highlight`);
+  await page.waitForTimeout(6000);
+  await word(page, "金融緩和").click();
+  await page.waitForTimeout(700);
+  await shot(page, `${prefix}-03-word-slowly`);
+  await page.waitForTimeout(6000);
+  await page.locator(".mode-row").getByRole("button", { name: "Read", exact: true }).click();
+  await shot(page, `${prefix}-04-read`);
+  await word(page, "政策金利").click();
+  await shot(page, `${prefix}-05-read-japanese-help`);
+  await word(page, "政策金利").click();
+  await shot(page, `${prefix}-06-read-meaning`);
+  if (all) {
+    await word(page, "示しました").click();
+    await shot(page, `${prefix}-07-read-another-word`);
+    await page.locator(".stage-actions").getByRole("button", { name: "Translation", exact: true }).click();
+    await shot(page, `${prefix}-08-read-translation`);
+  }
+  await page.locator(".mode-row").getByRole("button", { name: "Listen", exact: true }).click();
+  await shot(page, `${prefix}-09-listen-again`);
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`screens in ${theme} appearance`, async ({ page }) => {
-    await page.addInitScript(value => {
-      const prefs = JSON.parse(localStorage.getItem("jlc:prefs") ?? "{}");
-      localStorage.setItem("jlc:prefs", JSON.stringify({ ...prefs, theme: value, uiLanguage: "en" }));
-    }, theme);
+  test(`phone screens in ${theme} appearance`, async ({ browser, baseURL }) => {
+    test.setTimeout(180_000);
+    const { context, page } = await open(browser, sizes[0], theme, baseURL as string);
     await page.goto("/");
     await shot(page, `${theme}-01-login`);
     await signIn(page);
     await shot(page, `${theme}-02-library-empty`);
     await createAndOpenLesson(page);
-    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await shot(page, `${theme}-10-player-phrase-listen`);
+    await cycle(page, `${theme}-player`, true);
+    await page.getByRole("button", { name: "Display", exact: true }).click();
+    await shot(page, `${theme}-11-display-sheet`);
+    await page.getByRole("button", { name: "Blur", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    await press(page, "Next");
     await page.waitForTimeout(900);
-    await shot(page, `${theme}-03-player-phrase-playing`);
-    await page.waitForTimeout(2500);
-    await page.locator(".word").nth(0).click();
-    await shot(page, `${theme}-04-player-word-meaning`);
+    await shot(page, `${theme}-12-player-blur-veil`);
     await page.getByRole("button", { name: "Display", exact: true }).click();
-    await shot(page, `${theme}-05-display-sheet`);
-    await page.getByRole("button", { name: "Furigana", exact: true }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-    await page.locator(".word").first().click();
-    await expect(page.locator(".annotation")).toBeVisible();
-    await shot(page, `${theme}-06-player-furigana`);
-    await page.locator(".utility-row").getByRole("button", { name: "Sentence", exact: true }).click();
-    await page.getByRole("button", { name: "Translation", exact: true }).click();
-    await shot(page, `${theme}-07-player-sentence-translation`);
-    await page.locator(".utility-row").getByRole("button", { name: "Phrase", exact: true }).click();
-    await page.getByRole("button", { name: "Translation", exact: true }).click();
-    await page.getByRole("button", { name: "Display", exact: true }).click();
-    await page.getByRole("button", { name: "Hidden", exact: true }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-    await page.getByRole("button", { name: "Next", exact: true }).dispatchEvent("pointerdown", { button: 0 });
-    await page.waitForTimeout(600);
-    await shot(page, `${theme}-07b-player-listen-first`);
-    await page.getByRole("button", { name: "Display", exact: true }).click();
-    await page.getByRole("button", { name: "Highlight", exact: true }).click();
+    await page.getByRole("button", { name: "Shapes", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Listening", exact: true })).toBeVisible();
-    await shot(page, `${theme}-08-library`);
-    await page.getByRole("button", { name: /Your topic/ }).click();
+    await shot(page, `${theme}-13-library`);
+    await page.locator(".words-card").click();
+    await page.locator(".word-item-main").first().click();
+    await shot(page, `${theme}-14-difficult-words`);
+    await page.goto("/new");
     await page.getByPlaceholder(/For example/).fill("The history of Japanese railways");
-    await shot(page, `${theme}-09-new-lesson`);
+    await shot(page, `${theme}-15-new-lesson`);
     await page.goto("/lab");
-    await expect(page.getByText("Speech lab")).toBeVisible();
-    await page.locator(".sample").first().dispatchEvent("pointerdown", { button: 0 });
-    await page.waitForTimeout(1200);
-    await shot(page, `${theme}-10-lab`);
-    await page.locator(".voice-slot").first().scrollIntoViewIfNeeded();
-    await page.evaluate(() => window.scrollBy(0, -60));
-    await shot(page, `${theme}-10b-lab-voices`);
-    await page.locator(".waveform").scrollIntoViewIfNeeded();
-    await page.evaluate(() => window.scrollBy(0, -140));
-    await shot(page, `${theme}-10c-lab-alignment`);
+    await expect(page.getByRole("heading", { name: "Speech lab" })).toBeVisible();
+    await page.locator(".articulation-lab").scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, -80));
+    await page.locator(".articulation-sample .sample").first().dispatchEvent("pointerdown", { button: 0 });
+    await page.waitForTimeout(800);
+    await shot(page, `${theme}-16-lab-articulation`);
     await page.goto("/settings");
     await expect(page.getByText(/Usage and costs/)).toBeVisible();
-    await shot(page, `${theme}-11-settings`);
+    await page.getByText("Hearing a word slowly").scrollIntoViewIfNeeded();
+    await shot(page, `${theme}-17-settings`);
+    await context.close();
   });
+
+  for (const size of sizes.slice(1)) {
+    test(`${size.name} learning cycle in ${theme} appearance`, async ({ browser, baseURL }) => {
+      test.setTimeout(120_000);
+      const { context, page } = await open(browser, size, theme, baseURL as string);
+      await signIn(page);
+      await createAndOpenLesson(page);
+      await cycle(page, `${theme}-${size.name}`, false);
+      if (size.name.startsWith("desktop")) {
+        await page.locator(".rail").getByRole("button", { name: "Lessons" }).click();
+        await shot(page, `${theme}-${size.name}-library`);
+      }
+      await context.close();
+    });
+  }
 }

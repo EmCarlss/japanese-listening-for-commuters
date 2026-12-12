@@ -6,6 +6,7 @@ import { MediaElementEngine, WebAudioEngine } from "../audio/engines.ts";
 import { AudioLibrary } from "../audio/library.ts";
 import { api } from "./api.ts";
 import { get, put } from "./db.ts";
+import { vocabularyTimings } from "./vocabulary.ts";
 import { getPrefs, usePrefs } from "./prefs.ts";
 
 // Shared app state: the server's catalog (cached for offline use), the audio library and playback controller, and
@@ -41,6 +42,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loads: library.timings,
       playing: () => Number(webaudio.active()) + Number(media.active()),
       status: () => controller.state.status,
+      vocabularyWrites: vocabularyTimings,
+      /** The audio clock and word timings of the playing unit, to measure how closely highlighting follows. */
+      clock: () => {
+        const state = controller.state;
+        return state.status === "playing" && state.tokens ? { position: state.handle.position(), tokens: state.tokens } : null;
+      },
     };
     return { library, controller };
   }, []);

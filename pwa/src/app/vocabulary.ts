@@ -21,10 +21,16 @@ const notify = () => {
   for (const listener of listeners) listener();
 };
 
+/** How long each stored interaction took, for diagnostics: milliseconds, no content. */
+export const vocabularyTimings: number[] = [];
+
 /** Records an interaction with a word. The returned promise settles when the record is stored. */
 export async function recordWord(lesson: Lesson, sentence: Sentence, word: Word, event: VocabularyEvent, now = new Date()) {
+  const started = performance.now();
   const { id } = vocabularyIdentity(word);
   const item = await update("vocabulary", id, existing => recordInteraction(existing, word, event, contextFor(lesson, sentence, word, now)));
+  vocabularyTimings.push(performance.now() - started);
+  if (vocabularyTimings.length > 100) vocabularyTimings.shift();
   notify();
   return item;
 }

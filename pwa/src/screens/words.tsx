@@ -105,7 +105,7 @@ function WordRow({ item, labels, onRemove }: { item: VocabularyItem; labels: Lab
         </span>
         {latest?.definition && <span className="word-item-definition" lang="ja"><Ruby segments={latest.definition} /></span>}
         <span className="word-item-meta">
-          {format(labels.contexts, { count: item.encounters })} · {format(labels.lastSeen, { date })}
+          {item.encounters === 1 ? labels.contextsOne : format(labels.contexts, { count: item.encounters })} · {format(labels.lastSeen, { date })}
           {latest ? ` · ${languageName(latest.language, labels.lang)}` : ""}
         </span>
         <ChevronDown aria-hidden className="word-item-chevron" />

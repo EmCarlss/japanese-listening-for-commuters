@@ -226,3 +226,20 @@ The standalone app follows the same engineering principles, with these product-o
   responsiveness, measure it (`npm run perf`, and the lab on a device).
 - Architecture, provider research, iOS limits, experiments and acceptance checks are in `docs/standalone-pwa/`.
 
+Product-owner decisions of 2026-12-12 (listening-first phase):
+
+- The former MCP services are discontinued; the app is the product. The plugin code stays in the repository unchanged.
+- The app teaches by a cycle: listen (text obscured, positions kept), read and understand (Japanese-first help: reading
+  above the word and a simple Japanese definition; the support-language meaning only on a second deliberate request),
+  listen again. Nothing may reveal hidden Japanese or a translation prematurely, on any layout. See
+  `docs/standalone-pwa/listening-first.md`.
+- Word articulation techniques and generated Japanese definitions are hypotheses until evaluated by listening and
+  reading, preferably by a native speaker. Do not describe a technique as approved until the product owner records it
+  in `docs/standalone-pwa/articulation.md`.
+- Linguistic aids (lemma, pronunciation, definition) come from the lesson-writing call. Code may segment and convert
+  what the model established (morae from a katakana pronunciation), never decide pronunciation or meaning itself.
+- The difficult-word collection lives in IndexedDB only. Do not add server-side vocabulary storage, sync or accounts
+  without a new decision.
+- Hosting stays within the existing Railway service and plan: one instance, no new services, databases or background
+  timers; the audio cache is bounded.
+

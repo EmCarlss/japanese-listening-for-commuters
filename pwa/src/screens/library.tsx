@@ -105,7 +105,7 @@ export function LibraryScreen() {
           <span className="tile-icon"><BookmarkCheck aria-hidden /></span>
           <span>
             <strong>{labels.words}</strong>
-            <span>{format(labels.wordCount, { count: difficult.length })} · {labels.wordsHint}</span>
+            <span>{difficult.length === 1 ? labels.wordCountOne : format(labels.wordCount, { count: difficult.length })} · {labels.wordsHint}</span>
           </span>
           <ChevronRight aria-hidden style={{ color: "var(--ink-3)", width: 20 }} />
         </button>
