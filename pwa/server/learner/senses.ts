@@ -102,11 +102,13 @@ export class OpenAiSenseAssessor implements SenseAssessor {
   readonly #client: OpenAiClient;
   readonly #pricing: Pricing;
   readonly #model: string;
+  readonly #effort: string;
 
-  constructor(options: { client: OpenAiClient; pricing: Pricing; model: string }) {
+  constructor(options: { client: OpenAiClient; pricing: Pricing; model: string; effort?: string }) {
     this.#client = options.client;
     this.#pricing = options.pricing;
     this.#model = options.model;
+    this.#effort = options.effort ?? "low";
     this.id = `openai:${options.model}`;
   }
 
@@ -124,7 +126,7 @@ export class OpenAiSenseAssessor implements SenseAssessor {
       model: this.#model,
       instructions,
       input: JSON.stringify({ words: request.lexemes.map(lexeme => ({ lexeme_id: lexeme.lexemeId, lemma: lexeme.lemma, reading: lexeme.lemmaReading, senses: lexeme.senses })) }),
-      effort: "low",
+      effort: this.#effort,
       maxOutputTokens: this.#maxOutputTokens(request),
       schema: { name: "sense_groups", schema },
     });

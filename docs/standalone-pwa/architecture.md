@@ -104,7 +104,8 @@ topic ────────────────────────�
 - **Why two calls.** OpenAI documents web search and Structured Outputs separately and does not state that they can be
   combined in one request; keeping search out of the writing call also keeps the writer's input to vetted data. The
   research call asks for a structured brief (confirmed facts, unconfirmed claims, event date, sources with publication
-  dates). If the API rejects schema-plus-search, `OPENAI_RESEARCH_FORMAT=text` asks for the same JSON as text.
+  dates) as JSON text and validates it locally. `OPENAI_RESEARCH_FORMAT=json` can request a strict schema in the
+  research call only after that combination is verified live.
 - **Grounding.** Web search returns no publication dates, so the model reports them from the pages. Deterministic
   checks then keep only sources whose URL the search tool actually consulted or cited, and whose date falls inside the
   window. A URL the model never retrieved cannot reach the learner. If nothing survives, the lesson fails with
@@ -116,9 +117,10 @@ topic ────────────────────────�
 - **Validation** is the plugin's deterministic validator: phrases rebuild sentences exactly, tokens rebuild phrases,
   readings are hiragana that fit the written kana, words have romaji and meanings, dates are in the window. It checks
   structure, never linguistic correctness, which stays the model's judgment.
-- **Models are configuration.** Defaults: `gpt-6.1-terra` for research (described by OpenAI for "clear, natural
-  writing", web search, $1/$5 per 1M tokens) and `gpt-6.2-sol` for writing ($2/$10), where Japanese quality matters
-  most. Neither default has been validated on real lessons; the lesson-quality evaluation in Milestone B decides.
+- **Models are configuration.** `gpt-6-luna` is the initial default for research, writing, repair and semantic
+  assessment, with `low` reasoning effort. Its Japanese quality is unverified. Separate model and effort settings
+  permit a task-specific Terra escalation only after the [linguistic acceptance set](luna-linguistic-acceptance.md)
+  shows a concrete failure and the higher reservation has been reviewed.
 - Requests are sent with `store: false`. Each lesson records its generator, prompt version, models and whether it
   was repaired.
 

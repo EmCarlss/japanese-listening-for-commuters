@@ -34,11 +34,12 @@ export type Config = {
     readonly lessonModel: string;
     readonly researchEffort: string;
     readonly lessonEffort: string;
+    readonly semanticEffort: string;
     readonly researchFormat: "json" | "text";
     readonly maxSearchCalls: number;
     readonly maxRepairs: number;
     readonly transcriptionModel: string;
-    /** Model for small semantic judgments (comparing a word's senses). Defaults to the lesson model. */
+    /** Model for small semantic judgments (comparing a word's senses). Independent of the lesson model. */
     readonly semanticModel: string;
     readonly baseUrl: string;
   };
@@ -148,15 +149,16 @@ export function loadConfig(env: Env = process.env, cwd = process.cwd()): Config 
     openai: openaiKey
       ? {
         apiKey: openaiKey,
-        researchModel: text(env.OPENAI_RESEARCH_MODEL) ?? "gpt-6.1-terra",
-        lessonModel: text(env.OPENAI_LESSON_MODEL) ?? "gpt-6.2-sol",
+        researchModel: text(env.OPENAI_RESEARCH_MODEL) ?? "gpt-6-luna",
+        lessonModel: text(env.OPENAI_LESSON_MODEL) ?? "gpt-6-luna",
         researchEffort: text(env.OPENAI_RESEARCH_EFFORT) ?? "low",
         lessonEffort: text(env.OPENAI_LESSON_EFFORT) ?? "low",
+        semanticEffort: text(env.OPENAI_SEMANTIC_EFFORT) ?? "low",
         researchFormat,
-        maxSearchCalls: number(env.OPENAI_MAX_SEARCH_CALLS, 6, { min: 1, max: 20 }),
+        maxSearchCalls: number(env.OPENAI_MAX_SEARCH_CALLS, 3, { min: 1, max: 20 }),
         maxRepairs: number(env.OPENAI_MAX_REPAIRS, 1, { max: 2 }),
         transcriptionModel: text(env.OPENAI_TRANSCRIPTION_MODEL) ?? "gpt-transcribe",
-        semanticModel: text(env.OPENAI_SEMANTIC_MODEL) ?? text(env.OPENAI_LESSON_MODEL) ?? "gpt-6.2-sol",
+        semanticModel: text(env.OPENAI_SEMANTIC_MODEL) ?? "gpt-6-luna",
         baseUrl: text(env.OPENAI_BASE_URL) ?? "https://api.openai.com/v1",
       }
       : undefined,

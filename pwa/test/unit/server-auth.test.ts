@@ -41,6 +41,29 @@ export async function startServer(env: Record<string, string> = {}) {
   return { app, origin, request, login, dataDir, config };
 }
 
+describe("OpenAI configuration", () => {
+  test("Luna is the default for every language task while models, effort and spending limits stay explicit", () => {
+    const config = loadConfig({ OPENAI_API_KEY: "test-key", LIMIT_DAILY_USD: "1", LIMIT_MONTHLY_USD: "5" });
+    expect(config.openai).toMatchObject({
+      researchModel: "gpt-6-luna", lessonModel: "gpt-6-luna", semanticModel: "gpt-6-luna",
+      researchEffort: "low", lessonEffort: "low", semanticEffort: "low", researchFormat: "text", maxSearchCalls: 3,
+    });
+    expect(config.limits).toMatchObject({ dailyUsd: 1, monthlyUsd: 5 });
+    expect(loadConfig({ OPENAI_API_KEY: "test-key", OPENAI_LESSON_MODEL: "gpt-6.1-terra" }).openai).toMatchObject({
+      researchModel: "gpt-6-luna", lessonModel: "gpt-6.1-terra", semanticModel: "gpt-6-luna",
+    });
+    const changed = loadConfig({
+      OPENAI_API_KEY: "test-key", OPENAI_RESEARCH_MODEL: "gpt-6.1-terra", OPENAI_LESSON_MODEL: "gpt-6.1-terra",
+      OPENAI_SEMANTIC_MODEL: "gpt-6.1-terra", OPENAI_RESEARCH_EFFORT: "medium",
+      OPENAI_LESSON_EFFORT: "medium", OPENAI_SEMANTIC_EFFORT: "medium", OPENAI_MAX_SEARCH_CALLS: "2",
+    });
+    expect(changed.openai).toMatchObject({
+      researchModel: "gpt-6.1-terra", lessonModel: "gpt-6.1-terra", semanticModel: "gpt-6.1-terra",
+      researchEffort: "medium", lessonEffort: "medium", semanticEffort: "medium", maxSearchCalls: 2,
+    });
+  });
+});
+
 describe("passwords", () => {
   test("hashes verify only the right password and carry their parameters", async () => {
     const stored = await hashPassword("correct horse battery staple");

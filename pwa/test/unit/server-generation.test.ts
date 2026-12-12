@@ -40,16 +40,16 @@ function research(urls: string[]) {
   };
 }
 
-function generator(fetch: typeof globalThis.fetch, maxRepairs = 1) {
+function generator(fetch: typeof globalThis.fetch, maxRepairs = 1, lessonModel = "gpt-6-luna") {
   return new OpenAiLessonGenerator({
     client: new OpenAiClient({ apiKey: "sk-test-not-real", baseUrl: "https://api.invalid/v1", fetch }),
     pricing: new Pricing(),
-    researchModel: "gpt-6.1-terra",
-    lessonModel: "gpt-6.2-sol",
+    researchModel: "gpt-6-luna",
+    lessonModel,
     researchEffort: "low",
     lessonEffort: "low",
-    researchFormat: "json",
-    maxSearchCalls: 4,
+    researchFormat: "text",
+    maxSearchCalls: 3,
     maxRepairs,
   });
 }
@@ -91,6 +91,16 @@ describe("source grounding", () => {
 });
 
 describe("OpenAI lesson generation with a fake provider", () => {
+  test("Luna reservations include bounded news search and an explicitly selected Terra lesson costs more", () => {
+    const fetch = fakeFetch([]).fetch;
+    const luna = generator(fetch);
+    const terraLesson = generator(fetch, 1, "gpt-6.1-terra");
+    const oneNews = settings({ source: "week", sentenceCount: 1 });
+    expect(luna.estimate(oneNews)).toBeCloseTo(0.0471375, 9);
+    expect(terraLesson.estimate(oneNews)).toBeGreaterThan(luna.estimate(oneNews));
+    expect(luna.estimate(settings({ source: "topic", sentenceCount: 1 }))).toBeCloseTo(0.0091375, 9);
+  });
+
   test("a news lesson is researched with web search, written with a strict schema and grounded in retrieved sources", async () => {
     const url = "https://news.example/story";
     const { fetch, calls } = fakeFetch([
@@ -101,10 +111,11 @@ describe("OpenAI lesson generation with a fake provider", () => {
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
     expect(outcome.lesson.sources.map(source => source.url)).toEqual([url]);
-    expect(outcome.lesson.provenance).toMatchObject({ generator: "openai", researchModel: "gpt-6.1-terra", lessonModel: "gpt-test", repaired: false });
+    expect(outcome.lesson.provenance).toMatchObject({ generator: "openai", researchModel: "gpt-6-luna", lessonModel: "gpt-test", repaired: false });
     const [first, second] = calls.map(call => call.body as Record<string, unknown>);
-    expect(first).toMatchObject({ model: "gpt-6.1-terra", store: false, tools: [{ type: "web_search" }], tool_choice: "required", include: ["web_search_call.action.sources"], max_tool_calls: 4 });
-    expect(second).toMatchObject({ model: "gpt-6.2-sol", store: false, text: { format: { type: "json_schema", strict: true } } });
+    expect(first).toMatchObject({ model: "gpt-6-luna", store: false, tools: [{ type: "web_search" }], tool_choice: "required", include: ["web_search_call.action.sources"], max_tool_calls: 3 });
+    expect(first).not.toHaveProperty("text.format");
+    expect(second).toMatchObject({ model: "gpt-6-luna", store: false, text: { format: { type: "json_schema", strict: true } } });
     expect(second).not.toHaveProperty("tools");
     expect(String(calls[0].init.headers && (calls[0].init.headers as Record<string, string>).authorization)).toBe("Bearer sk-test-not-real");
     expect(outcome.costUsd).toBeGreaterThan(0);

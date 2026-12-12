@@ -94,7 +94,7 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
     generator = new MockLessonGenerator(config.mockDelayMs);
   }
   let assessor: SenseAssessor | undefined;
-  if (openai && config.openai) assessor = new OpenAiSenseAssessor({ client: openai, pricing, model: config.openai.semanticModel });
+  if (openai && config.openai) assessor = new OpenAiSenseAssessor({ client: openai, pricing, model: config.openai.semanticModel, effort: config.openai.semanticEffort });
   else if (config.mockProviders) assessor = new MockSenseAssessor();
   // Images: only the mock provider exists; no paid image provider is configured without the owner's authorization.
   // Without an image provider there is no planner either, so no money is spent on plans that could not be used.

@@ -12,30 +12,32 @@ The reservation is a planning bound based on prompt/output budgets and assumed w
 
 ## Publicly documented configuration
 
-The recommended Standard-processing models remain server-configurable. The identifiers and capabilities below are verified against [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra), [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol), the [web-search guide](https://developers.openai.com/api/docs/guides/tools-web-search), and the [Structured Outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs). **Access in the owner's API project is unverified.**
+Start every language task with `gpt-6-luna`, while keeping each role and its reasoning effort configurable. The identifier and capabilities are verified against the [Luna model page](https://developers.openai.com/api/docs/models/gpt-6-luna), the [web-search guide](https://developers.openai.com/api/docs/guides/tools-web-search), and the [Structured Outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs). **Access in the owner's API project and actual Japanese quality are unverified.**
 
 | Work | Model | Reason |
 | --- | --- | --- |
-| Current news research | `gpt-6.1-terra` | Responses API web search and efficient source synthesis. Research stays separate from lesson writing. |
-| Japanese lesson writing, including practice sentences and stories | `gpt-6.2-sol` | Stronger writing and structured output capability than the low-cost focused models; linguistic reliability takes priority over minimum price. |
-| Contextual sense comparison and practice coverage checking | `gpt-6.2-sol` | Same capable model for semantic judgments where a false merge would damage vocabulary identity. |
-| Validation and repair | `gpt-6.2-sol` | Deterministic structural checks run locally; at most one model repair call uses the lesson model. |
+| Current news research | `gpt-6-luna` | Responses API web search, with up to three search calls by default. A researched URL is still required for each accepted news story. |
+| Japanese lesson writing and linguistic metadata, including practice | `gpt-6-luna` | Strict Structured Outputs, followed by deterministic structural validation and human linguistic review. |
+| Contextual definitions, sense comparison and practice coverage checking | `gpt-6-luna` | Definitions are part of the lesson request; semantic checks are separate, reserved calls. |
+| Validation and repair | `gpt-6-luna` | Structural validation runs locally; at most one repair uses the configured lesson model. |
 
-Both models support the Responses API, Structured Outputs and `low` reasoning effort. Terra supports web search. Sol supports up to 128,000 output tokens; the app's largest lesson request allows 61,000. These API limits do not establish that a 20-sentence lesson will fit the app's daily budget.
+Luna supports the Responses API, web search, Structured Outputs, `low` reasoning effort and up to 128,000 output tokens. The app's largest lesson request allows 61,000 output tokens. This verifies API capability, not Japanese linguistic accuracy. The research and structured writing calls stay separate because their combined strict-schema behavior has not been live-tested.
 
-As of 12 December 2026, the [model pages](https://developers.openai.com/api/docs/models/gpt-6.2-sol) list Standard text prices per million tokens: Terra $1 input / $0.05 cached input / $1.25 30-minute cache write / $5 output; Sol $2 / $0.10 / $2.50 / $10. [Web search](https://developers.openai.com/api/docs/pricing) is $0.01 per call plus search-content tokens at model rates. `input_tokens` includes cached tokens, and `output_tokens` includes reasoning tokens; the code separates the former and does not add the latter again. No extended cache retention, Fast processing, regional processing, or background processing is requested.
+As of 12 December 2026, [Standard pricing](https://developers.openai.com/api/docs/pricing) per million Luna text tokens is $0.10 input, $0.01 cached input, $0.125 30-minute cache write, $0.25 12-hour cache write and $0.50 output. Web search is $0.01 per call plus search-content tokens at model rates. `input_tokens` includes cached tokens, and `output_tokens` includes reasoning tokens; the code separates the former and does not add the latter again. No extended cache retention, Fast processing, regional processing, or background processing is requested.
 
-With `OPENAI_MAX_SEARCH_CALLS=6`, one allowed repair, and the recommended models, the code's planned reservations are:
+With `OPENAI_MAX_SEARCH_CALLS=3`, one allowed repair and Luna for all roles, the code's planned reservations are:
 
 | Sentences | Topic, no research | News, including research |
 | ---: | ---: | ---: |
-| 1 | $0.183 | $0.368 |
-| 3 | $0.313 | $0.498 |
-| 5 | $0.444 | $0.629 |
-| 10 | $0.770 | $0.955 |
-| 20 | $1.422 | $1.607 |
+| 1 | $0.009 | $0.047 |
+| 3 | $0.016 | $0.054 |
+| 5 | $0.022 | $0.060 |
+| 10 | $0.039 | $0.077 |
+| 20 | $0.071 | $0.109 |
 
-The actual settled amount uses response usage and search calls, normally much less than the reservation when no repair is needed. A 20-sentence request exceeds the existing $1 daily cap before any provider call. Prices may change; verify the official pricing page before production activation and use `PRICING_OVERRIDES` if needed.
+The actual settled amount uses reported usage and search calls, normally below the reservation when no repair is needed. These lower estimates do not establish that Luna will produce acceptable Japanese or that the provider will accept the owner's project and requests. Prices may change; verify the official pricing page before production activation and use `PRICING_OVERRIDES` if needed.
+
+[Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) is a possible escalation for a **specific** linguistic task only after representative evaluation shows a Luna failure. There is no automatic escalation. The selected model's prices enter both the reservation and actual-cost calculation: for one news sentence, changing only lesson writing and repair to Terra would raise the planned reservation from about $0.047 to $0.129; changing every role to Terra would raise it to about $0.201. Re-estimate before any such configuration change.
 
 ## Railway activation, without sharing a key in chat
 
@@ -44,14 +46,14 @@ The current production service has the `standalone-pwa` GitHub branch attached, 
 1. In the OpenAI dashboard, create a dedicated **Japanese Listening** project, set a project budget, and create a project-scoped API key there.
 2. In Railway, open **Japanese Listening for Commuters → japanese-listening-pwa → production → Variables**. Add `OPENAI_API_KEY` as a service variable directly in that interface; use the sealed/secret option if offered. Never put its value in Git, a screenshot, a build command, the browser, or this conversation.
 3. Keep `LIMIT_DAILY_USD=1`, `LIMIT_MONTHLY_USD=5`, `DATA_DIR=/data`, the existing authentication and ElevenLabs variables, and `AUDIO_CACHE_MAX_MB=200`. Set `MOCK_PROVIDERS=false` when switching from development lessons, and ensure `AI_GENERATION_ENABLED=true` and the owner switch in Settings is on.
-4. Recommended explicit model settings: `OPENAI_RESEARCH_MODEL=gpt-6.1-terra`, `OPENAI_LESSON_MODEL=gpt-6.2-sol`, `OPENAI_SEMANTIC_MODEL=gpt-6.2-sol`, `OPENAI_RESEARCH_EFFORT=low`, `OPENAI_LESSON_EFFORT=low`, `OPENAI_RESEARCH_FORMAT=text`, `OPENAI_MAX_SEARCH_CALLS=6`, `OPENAI_MAX_REPAIRS=1`. These match code defaults except that the explicit variables make the production choice auditable.
+4. Recommended explicit model settings: `OPENAI_RESEARCH_MODEL=gpt-6-luna`, `OPENAI_LESSON_MODEL=gpt-6-luna`, `OPENAI_SEMANTIC_MODEL=gpt-6-luna`, `OPENAI_RESEARCH_EFFORT=low`, `OPENAI_LESSON_EFFORT=low`, `OPENAI_SEMANTIC_EFFORT=low`, `OPENAI_RESEARCH_FORMAT=text`, `OPENAI_MAX_SEARCH_CALLS=3`, `OPENAI_MAX_REPAIRS=1`. These match code defaults except that the explicit variables make the production choice auditable.
 5. Apply the Railway variable change only during the approved live acceptance window. Inspect the new deployment and `/api/catalog` before creating a lesson. The catalog identifies the lesson generator as `openai`; that alone does **not** prove a successful real lesson.
 
 Railway's [GitHub autodeploy documentation](https://docs.railway.com/deployments/github-autodeploys) says a push to the connected branch deploys automatically. The requested code push must therefore wait until autodeploy has been disabled in the service's **Settings → Source** or the owner explicitly changes the deployment instruction. No production setting was changed during this development phase.
 
 ## Bounded live acceptance proposal
 
-After the owner approves paid testing, use one fresh UTC budget day. Generate **one** topic sentence and **one** current-news sentence, each with a new idempotency key. The planned OpenAI reservations total **$0.551**. Confirm that the news result has a source actually returned by search, a publication date, and an event date when known; verify phrase/token reconstruction, ambiguous Kanji readings, particles, contextual pronunciation, and Kana definitions by human review. Play one sentence and one selected word through the already configured ElevenLabs voice, budgeting up to roughly **$0.08** for 1,000 characters at the configured multilingual-v2 estimate. The combined planned ceiling is about **$0.63**, subject to actual search-content usage and provider prices. Stop after any error; inspect the ledger's settled versus reserved amount before continuing. Practice generation and semantic assessment should be checked in a later bounded round with suitable review words.
+After the owner approves paid testing, run the small [Luna linguistic acceptance plan](luna-linguistic-acceptance.md): a three-sentence topic lesson, one current-news sentence and one bounded sense assessment. The two lesson reservations total about **$0.063**; the small semantic assessment adds less than a cent with the stated sample. One sentence and one selected word through the already configured ElevenLabs voice can be allowed about **$0.08** for 1,000 characters at the configured multilingual-v2 estimate. The combined planned allowance is about **$0.15**, subject to actual search-content usage and provider prices, not a hard invoice cap. Stop after any error and inspect settled versus reserved costs before continuing. No paid call was made in this phase.
 
 ## Lesson UI and learner evidence
 

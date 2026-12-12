@@ -114,10 +114,11 @@ export type OpenAiGeneratorOptions = {
   lessonModel: string;
   researchEffort: string;
   lessonEffort: string;
+  semanticEffort?: string;
   researchFormat: "json" | "text";
   maxSearchCalls: number;
   maxRepairs: number;
-  /** Model for checking the sense of review words in practice material. Defaults to the lesson model. */
+  /** Model for checking review-word senses. Defaults independently to Luna. */
   semanticModel?: string;
 };
 
@@ -170,7 +171,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
 
   #checkCost(candidates: number) {
     const tokens = senseCheckTokens(candidates);
-    return openaiReservationCost(this.#options.pricing, this.#options.semanticModel ?? this.#options.lessonModel, { inputTokens: tokens.input, outputTokens: tokens.output, searchCalls: 0 });
+    return openaiReservationCost(this.#options.pricing, this.#options.semanticModel ?? "gpt-6-luna", { inputTokens: tokens.input, outputTokens: tokens.output, searchCalls: 0 });
   }
 
   estimate(settings: LessonSettings) {
@@ -256,13 +257,13 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         const candidates: Candidate[] = practice.targets.flatMap(target => all.filter(item => item.targetId === target.id).slice(0, maxUsesPerTarget));
         let verdicts = new Map<string, boolean>();
         if (candidates.length > 0) {
-          const model = options.semanticModel ?? options.lessonModel;
+          const model = options.semanticModel ?? "gpt-6-luna";
           const tokens = senseCheckTokens(candidates.length);
           const check = await call({
             model,
             instructions: senseCheckInstructions,
             input: senseCheckInput(practice.targets, candidates),
-            effort: "low",
+            effort: options.semanticEffort ?? "low",
             maxOutputTokens: tokens.output,
             schema: { name: "sense_check", schema: senseCheckSchema },
           }, this.#checkCost(candidates.length));

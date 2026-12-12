@@ -191,9 +191,9 @@ describe("practice coverage", () => {
 
 describe("practice generation", () => {
   const body = (text: string) => json({ status: "completed", model: "gpt-test", output: [{ type: "message", content: [{ type: "output_text", text }] }], usage: { input_tokens: 1000, output_tokens: 500 } });
-  const generator = (fetch: typeof globalThis.fetch, maxRepairs = 1) => new OpenAiLessonGenerator({
+  const generator = (fetch: typeof globalThis.fetch, maxRepairs = 1, semanticEffort = "low", semanticModel = "gpt-6-luna") => new OpenAiLessonGenerator({
     client: new OpenAiClient({ apiKey: "sk-test-not-real", baseUrl: "https://api.invalid/v1", fetch }),
-    pricing: new Pricing(), researchModel: "gpt-6.1-terra", lessonModel: "gpt-6.2-sol", researchEffort: "low", lessonEffort: "low", researchFormat: "json", maxSearchCalls: 4, maxRepairs,
+    pricing: new Pricing(), researchModel: "gpt-6-luna", lessonModel: "gpt-6-luna", semanticModel, researchEffort: "low", lessonEffort: "low", semanticEffort, researchFormat: "text", maxSearchCalls: 3, maxRepairs,
   });
   const missing = target({ id: "lemma:未来|みらい#a", lemma: "未来", lemmaReading: "みらい", gloss: "future" });
   const practiceSettings = (targets: PracticeTarget[]) => settings({ source: "practice", practice: { kind: "story", targets } });
@@ -204,12 +204,19 @@ describe("practice generation", () => {
     return body(JSON.stringify({ checks: uses.flatMap(word => word.uses.map(use => ({ target_id: word.target_id, token_id: use.token_id, same_sense: verdict }))) }));
   };
 
+  test("an explicit semantic-model escalation increases the practice reservation", () => {
+    const fetch = fakeFetch([]).fetch;
+    const request = practiceSettings([target()]);
+    expect(generator(fetch, 1, "low", "gpt-6.1-terra").estimate(request)).toBeGreaterThan(generator(fetch).estimate(request));
+  });
+
   test("no web research; the lesson is written, its review words checked by sense, and the report attached", async () => {
     const { fetch, calls } = fakeFetch([() => body(JSON.stringify(output(3))), check(true)]);
-    const outcome = await generator(fetch).generate(input());
+    const outcome = await generator(fetch, 1, "medium").generate(input());
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
     expect(calls).toHaveLength(2);
+    expect(calls[1].body).toMatchObject({ reasoning: { effort: "medium" } });
     expect(JSON.stringify(calls[0].body)).not.toContain("web_search");
     expect(outcome.lesson.source).toBe("practice");
     expect(outcome.lesson.sources).toEqual([]);

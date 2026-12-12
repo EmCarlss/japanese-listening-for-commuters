@@ -1,5 +1,9 @@
 # Provider research (2026-12-11)
 
+This is the historical provider survey. Current Luna-first defaults, prices and cost reservations are documented in
+[the production AI update](production-ai-and-ui.md); its [linguistic acceptance set](luna-linguistic-acceptance.md)
+has not yet been run against a real provider.
+
 What the official documentation said on 2026-12-11, what the implementation relies on, and what is still unverified.
 **No provider was called.** No API keys were available and no paid test budget was authorized, so every statement
 below comes from documentation, and every adapter is tested only against fake responses shaped like the docs.
@@ -24,8 +28,9 @@ Read: [models](https://developers.openai.com/api/docs/models), [web search guide
 - **Structured Outputs**: `text.format` with `type: "json_schema"` and `strict: true`; every property required,
   `additionalProperties: false`, optional values as `["type", "null"]`; up to 10 levels of nesting and 5,000
   properties. The lesson schema stays within those limits.
-- **Web search together with a strict schema in one request is not stated** either way. The research call relies on
-  it by default (`OPENAI_RESEARCH_FORMAT=json`); `text` is the documented escape hatch.
+- **Web search together with a strict schema in one request is not stated** either way. The original implementation
+  used `OPENAI_RESEARCH_FORMAT=json` by default; the later production update changed the default to `text` with
+  local validation, keeping strict Structured Outputs in the separate writing call.
 - **Reasoning effort**: `reasoning.effort`; terra and luna accept `none` through `max`, sol and astra `low` through `max`.
 - **Transcription** for the lab's fidelity measurement: `gpt-transcribe` at $0.0045 per minute. Word timestamps exist
   only for `whisper-1`, which is deprecated and shuts down on 2027-02-26, so it is not used for alignment.

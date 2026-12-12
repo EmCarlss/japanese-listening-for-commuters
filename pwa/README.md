@@ -117,10 +117,11 @@ documented response shapes.
 | `LIMIT_DAILY_LESSONS` | – | 20 | Lessons per UTC day. |
 | `LIMIT_CONCURRENT_LESSONS` / `LIMIT_CONCURRENT_SPEECH` | – | 1 / 3 | Paid requests in flight at once. |
 | `OPENAI_API_KEY` | for lessons | – | Enables real lesson generation and transcription. |
-| `OPENAI_RESEARCH_MODEL` / `OPENAI_LESSON_MODEL` | – | `gpt-6.1-terra` / `gpt-6.2-sol` | Models for news research and lesson writing. |
+| `OPENAI_RESEARCH_MODEL` / `OPENAI_LESSON_MODEL` | – | `gpt-6-luna` / `gpt-6-luna` | Luna is the initial choice for grounded news research and Japanese lesson writing. Select another model for a specific task only after linguistic acceptance testing and a new cost estimate. Repair uses the lesson model. |
 | `OPENAI_RESEARCH_EFFORT` / `OPENAI_LESSON_EFFORT` | – | `low` / `low` | Reasoning effort. |
+| `OPENAI_SEMANTIC_EFFORT` | – | `low` | Reasoning effort for sense comparison and practice sense checks. |
 | `OPENAI_RESEARCH_FORMAT` | – | `text` | Research uses web search and JSON instructions, validated after the response. `json` tries Structured Outputs in the same request as web search; keep it for a separately verified combination. Lesson writing remains a strict-schema call. |
-| `OPENAI_MAX_SEARCH_CALLS` / `OPENAI_MAX_REPAIRS` | – | 6 / 1 | Bounds on web searches per research call and repair attempts. |
+| `OPENAI_MAX_SEARCH_CALLS` / `OPENAI_MAX_REPAIRS` | – | 3 / 1 | Bounds on web searches per research call and repair attempts. Source grounding still requires a retrieved source. |
 | `OPENAI_TRANSCRIPTION_MODEL` | – | `gpt-transcribe` | For the lab's text-fidelity measurement. |
 | `ELEVENLABS_API_KEY` | for ElevenLabs | – | Enables ElevenLabs voices. |
 | `ELEVENLABS_VOICES` | with ElevenLabs | – | `voiceId:Label,voiceId:Label` — Japanese voices from your ElevenLabs account. |
@@ -128,7 +129,7 @@ documented response shapes.
 | `GEMINI_API_KEY` | for Gemini | – | Enables Gemini 3.8 TTS voices. |
 | `DEFAULT_VOICE` | – | first configured | `provider:model:voice`, for example `elevenlabs:eleven_multilingual_v2:abc123`. |
 | `PRICING_OVERRIDES` | – | – | JSON object of price keys to USD, overriding the built-in table in `server/usage/pricing.ts`. |
-| `OPENAI_SEMANTIC_MODEL` | – | lesson model | Model for small semantic judgments: comparing a word's meanings, and checking the sense of review words in practice material. |
+| `OPENAI_SEMANTIC_MODEL` | – | `gpt-6-luna` | Model for sense comparison and checking review-word senses. It stays on Luna if only the lesson model is changed. |
 | `AUDIO_CACHE_MAX_MB` | – | 200 | Size limit of the server's audio cache. Beyond it the least recently used recordings are removed after each write (no timers). |
 | `MOCK_PROVIDERS` | – | dev: `true`, prod: `false` | Adds the mock voice and, without an OpenAI key, the mock lesson generator. |
 | `TRUST_PROXY` | – | prod: `true` | Use the last `X-Forwarded-For` entry for sign-in rate limiting. |

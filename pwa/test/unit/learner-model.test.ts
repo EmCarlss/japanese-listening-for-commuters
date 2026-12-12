@@ -258,10 +258,12 @@ describe("semantic sense assessment", () => {
     const ids = request.lexemes[0].senses.map(sense => sense.id);
     const answer = (groups: string[][]) => json({ status: "completed", model: "gpt-test", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ lexemes: [{ lexeme_id: request.lexemes[0].lexemeId, groups }] }) }] }], usage: { input_tokens: 900, output_tokens: 40 } });
     const pricing = new Pricing({ "openai:gpt-test:input": 2, "openai:gpt-test:output": 10 });
-    const good = new OpenAiSenseAssessor({ client: new OpenAiClient({ apiKey: "k", baseUrl: "https://example.invalid", fetch: fakeFetch([() => answer([ids])]).fetch }), pricing, model: "gpt-test" });
+    const sent = fakeFetch([() => answer([ids])]);
+    const good = new OpenAiSenseAssessor({ client: new OpenAiClient({ apiKey: "k", baseUrl: "https://example.invalid", fetch: sent.fetch }), pricing, model: "gpt-test", effort: "medium" });
     expect(good.estimate(request)).toBeGreaterThan(0);
     const result = await good.assess(request);
     expect(result.lexemes[0].groups).toEqual([ids]);
+    expect(sent.calls[0].body).toMatchObject({ reasoning: { effort: "medium" } });
     expect(result.costUsd).toBeCloseTo((900 * 2 + 40 * 10) / 1_000_000, 10);
     const bad = new OpenAiSenseAssessor({ client: new OpenAiClient({ apiKey: "k", baseUrl: "https://example.invalid", fetch: fakeFetch([() => answer([[ids[0]]])]).fetch }), pricing, model: "gpt-test" });
     await expect(bad.assess(request)).rejects.toThrow(/every sense exactly once/u);
