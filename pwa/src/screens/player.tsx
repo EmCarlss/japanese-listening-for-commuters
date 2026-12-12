@@ -3,6 +3,8 @@ import {
   ChevronLeft,
   Ear,
   Ellipsis,
+  EyeOff,
+  Image as ImageIcon,
   Languages,
   Play,
   RotateCcw,
@@ -28,6 +30,8 @@ import { format, type Labels, useLabels } from "../app/i18n.ts";
 import { getPrefs, type Prefs, setPrefs, usePrefs } from "../app/prefs.ts";
 import { goBack, navigate } from "../app/router.ts";
 import { useReviewCount } from "./review.tsx";
+import { loadPlan, preparePlan, sentenceRequest, useSentenceImage, withheld } from "../app/visuals.ts";
+import type { VisualPlan } from "../../shared/visual/model.ts";
 import { observeUnit, observeWord } from "../app/learner.ts";
 import { slowWordPlan, spellPlan } from "../lesson/articulation.ts";
 import { type PlayerAction, planFor, prefetchRequests } from "../lesson/plan.ts";
@@ -87,7 +91,7 @@ type Resume = { readonly unit: string; readonly wordId: string };
 function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mode?: string } }) {
   const labels = useLabels();
   const prefs = usePrefs();
-  const { controller, library, online } = useApp();
+  const { controller, library, online, catalog } = useApp();
   const { voice, model, mock } = useVoice();
   const [session, dispatchRaw] = useReducer((state: SessionState, action: SessionAction) => reduceSession(lesson, state, action), undefined, () => initialSession(lesson, saved));
   const playback = usePlayback();
@@ -101,6 +105,22 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   // is waiting. It can always be declined.
   const sentencesDone = useRef(0);
   const [reviewOffer, setReviewOffer] = useState<"none" | "open" | "declined">("none");
+  const [plan, setPlan] = useState<VisualPlan | undefined>();
+  const [imageHidden, setImageHidden] = useState<ReadonlySet<string>>(new Set());
+  const [imageForced, setImageForced] = useState<ReadonlySet<string>>(new Set());
+  // Which helpful sentences the optional comparison withholds; null until computed for the current plan, and nothing
+  // is shown or recorded before it is known.
+  const [withheldIds, setWithheldIds] = useState<ReadonlySet<string> | null>(null);
+  const imageEvents = useRef(new Set<string>());
+  useEffect(() => {
+    void loadPlan(lesson.id).then(setPlan);
+  }, [lesson.id]);
+  useEffect(() => {
+    setWithheldIds(null);
+    if (!plan) return;
+    void Promise.all(plan.sentences.filter(item => item.helpful).map(async item => [item.sentenceId, await withheld(lesson.id, item.sentenceId)] as const))
+      .then(entries => setWithheldIds(new Set(entries.filter(([, value]) => value).map(([id]) => id))));
+  }, [plan, lesson.id]);
   const [completedUnit, setCompletedUnit] = useState<string>();
   const [showLoading, setShowLoading] = useState(false);
   const [resume, setResume] = useState<Resume | null>(null);
@@ -123,6 +143,13 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   const visibleIds = useMemo(() => new Set(sentence.phrases.filter(phrase => session.phrases[phrase.id] === "read").map(phrase => phrase.id)), [sentence, session.phrases]);
   const stage = unitStage(lesson, session);
   const again = listeningAgain(lesson, session);
+  // Images accompany the first listening only; reading or listening again withdraws them unless the learner asks.
+  const imageRequest = prefs.images && plan ? sentenceRequest(plan, sentence.id) : undefined;
+  const assigned = withheldIds !== null;
+  const imageWithheld = !!imageRequest && prefs.imageExperiment && !!withheldIds?.has(sentence.id);
+  const imageWanted = !!imageRequest && assigned && !imageWithheld && !imageHidden.has(sentence.id) && ((stage === "listen" && !again) || imageForced.has(sentence.id));
+  const visualProvider = catalog?.visuals?.provider;
+  const image = useSentenceImage(visualProvider, imageWanted ? imageRequest : undefined, online);
   const words = useMemo(() => sentence.phrases.flatMap(phrase => phrase.tokens.filter((token): token is Word => token.kind === "word").map(word => ({ word, phraseId: phrase.id }))), [sentence]);
   const unitWords = words.filter(item => unitIds.has(item.phraseId));
   const selected = words.find(item => item.word.id === session.selectedWordId);
@@ -180,12 +207,25 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
 
   useEffect(() => setNotice(null), [step, mode]);
 
+  // Which condition each sentence's first listening had, for the optional comparison: recorded once per sentence.
+  useEffect(() => {
+    if (!imageRequest || !assigned) return;
+    const kind = imageWithheld ? "image-withheld" : image && "asset" in image ? "image-shown" : undefined;
+    if (!kind || imageEvents.current.has(sentence.id)) return;
+    imageEvents.current.add(sentence.id);
+    void observeUnit(lesson, sentence.id, "sentence", kind);
+  }, [imageRequest, assigned, imageWithheld, image, sentence.id, lesson]);
+
   useEffect(() => {
     if (reviewOffer === "none" && reviewCount >= 2 && sentencesDone.current >= 5) setReviewOffer("open");
   }, [step, reviewCount, reviewOffer]);
 
   // Keep the selected word clear of the explanation below it, on screens too short for long sentences.
   const stageRef = useRef<HTMLDivElement>(null);
+  // A new sentence starts at the top of the stage, so its illustration and first line are in view.
+  useEffect(() => {
+    stageRef.current?.scrollTo({ top: 0 });
+  }, [sentence.id]);
   const tallCard = !!(session.peek?.definition || session.peek?.meaning);
   useEffect(() => {
     if (!session.selectedWordId) return;
@@ -418,6 +458,16 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
           if (event.target === event.currentTarget) dispatch({ type: "clearSelection" });
         }}>
           <StageCycle step={cycle} labels={labels} />
+          {imageWanted && image && "asset" in image && (
+            <figure className="sentence-image" data-disclosure={image.asset.disclosure}>
+              <img src={image.url} alt={image.asset.alt} width={image.asset.width} height={image.asset.height} />
+              <figcaption>{image.asset.disclosure === "mock" ? labels.disclosureMock : labels.disclosureIllustrative}</figcaption>
+              <button type="button" className="icon-button" aria-label={labels.hideImage} onClick={() => {
+                setImageHidden(current => new Set([...current, sentence.id]));
+                setImageForced(current => new Set([...current].filter(id => id !== sentence.id)));
+              }}><EyeOff aria-hidden /></button>
+            </figure>
+          )}
           <JapaneseText
             phrases={sentence.phrases}
             unitPhraseIds={unitIds}
@@ -443,6 +493,12 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
           )}
         </div>
         <div className="stage-actions">
+          {imageRequest && assigned && !imageWithheld && !imageWanted && (
+            <button type="button" className="chip" onClick={() => {
+              setImageHidden(current => new Set([...current].filter(id => id !== sentence.id)));
+              setImageForced(current => new Set([...current, sentence.id]));
+            }}><ImageIcon aria-hidden />{labels.showImage}</button>
+          )}
           {mode === "phrase"
             ? <button type="button" className="chip" disabled={!voice} onClick={() => act("sentence")}><TextQuote aria-hidden />{labels.wholeSentence}</button>
             : <button type="button" className="chip" disabled={!voice} onClick={() => act("natural")}><Wind aria-hidden />{labels.naturalSpeed}</button>}
@@ -560,7 +616,11 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
         </div>
       </footer>
 
-      {sheetOpen && <DisplaySheet labels={labels} prefs={prefs} onClose={() => setSheetOpen(false)} />}
+      {sheetOpen && (
+        <DisplaySheet labels={labels} prefs={prefs} onClose={() => setSheetOpen(false)}>
+          <ImageSettings labels={labels} prefs={prefs} lesson={lesson} plan={plan} available={!!catalog?.visuals} online={online} onPlan={setPlan} />
+        </DisplaySheet>
+      )}
       {kanjiWord && (
         <Sheet title={format(labels.kanjiIn, { word: kanjiWord.text })} onClose={() => setKanjiWord(null)} closeLabel={labels.close}>
           <KanjiPanel text={kanjiWord.text} word={kanjiWord} lexemeId={lexemeIdentity(kanjiWord).id} lexemes={learner?.lexemes ?? []} labels={labels} />
@@ -630,7 +690,37 @@ function statusMessage({ labels, playback, prefs, mock, voice, timingKnown, show
   return undefined;
 }
 
-function DisplaySheet({ labels, prefs, onClose }: { labels: Labels; prefs: Prefs; onClose: () => void }) {
+function ImageSettings({ labels, prefs, lesson, plan, available, online, onPlan }: { labels: Labels; prefs: Prefs; lesson: Lesson; plan: VisualPlan | undefined; available: boolean; online: boolean; onPlan: (plan: VisualPlan) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="sheet-section">
+      <Switch label={labels.images} hint={labels.imagesHint} checked={prefs.images} onChange={images => setPrefs({ images })} />
+      {prefs.images && !available && <p className="hint">{labels.imagesUnavailable}</p>}
+      {prefs.images && available && (
+        plan
+          ? <p className="hint">{format(labels.imagesPrepared, { count: plan.sentences.filter(item => item.helpful).length, total: lesson.sentences.length })}</p>
+          : (
+            <button type="button" className="button quiet" disabled={busy || !online} onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                onPlan(await preparePlan(lesson));
+              } catch (failure) {
+                setError(failure instanceof Error ? failure.message : String(failure));
+              } finally {
+                setBusy(false);
+              }
+            }}>{busy ? labels.preparingImages : labels.prepareImages}</button>
+          )
+      )}
+      {error && <p className="hint" role="alert">{error}</p>}
+      {prefs.images && <Switch label={labels.imageExperiment} hint={labels.imageExperimentHint} checked={prefs.imageExperiment} onChange={imageExperiment => setPrefs({ imageExperiment })} />}
+    </div>
+  );
+}
+
+function DisplaySheet({ labels, prefs, onClose, children }: { labels: Labels; prefs: Prefs; onClose: () => void; children?: React.ReactNode }) {
   return (
     <Sheet title={labels.display} onClose={onClose} closeLabel={labels.close}>
       <div className="sheet-section">
@@ -686,6 +776,7 @@ function DisplaySheet({ labels, prefs, onClose }: { labels: Labels; prefs: Prefs
       <div className="sheet-section">
         <Switch label={labels.autoplay} checked={prefs.autoplay} onChange={autoplay => setPrefs({ autoplay })} />
       </div>
+      {children}
     </Sheet>
   );
 }

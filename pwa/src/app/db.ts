@@ -2,6 +2,7 @@ import type { SpeechResult } from "../../shared/api.ts";
 import type { Evidence, Lexeme } from "../../shared/learner/model.ts";
 import { lexemeFromV1, type VocabularyItemV1 } from "../../shared/learner/transfer.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
+import type { VisualAsset } from "../../shared/visual/model.ts";
 
 // Local persistence in IndexedDB: lessons, generated audio with its metadata, the request-to-audio index, the
 // learner model (lexemes with their senses and review cards, and the evidence events) and small records such as
@@ -18,6 +19,7 @@ type Stores = {
   kv: unknown;
   lexemes: Lexeme;
   evidence: Evidence;
+  visuals: { readonly asset: VisualAsset; readonly bytes: ArrayBuffer };
 };
 
 export type StoreName = keyof Stores;
@@ -25,9 +27,10 @@ export type StoreName = keyof Stores;
 const name = "japanese-listening";
 // 1: lessons, audio, audioIndex, kv. 2: adds vocabulary. 3: replaces vocabulary with lexemes and evidence, converting
 // every version 2 record (shared/learner/transfer.ts lexemeFromV1) inside the upgrade transaction: if the conversion
-// fails, the whole upgrade is rolled back and the old data stays as it was. Other stores are untouched.
-const version = 3;
-const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "lexemes", "evidence"];
+// fails, the whole upgrade is rolled back and the old data stays as it was. Other stores are untouched. 4: adds
+// visuals (illustrations kept on the device; the server stores none).
+const version = 4;
+const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "lexemes", "evidence", "visuals"];
 
 let opening: Promise<IDBDatabase | undefined> | undefined;
 const memory = new Map<string, Map<string, unknown>>();

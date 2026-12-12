@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { languageName } from "../../shared/languages.ts";
 import { type DimensionView, matchesFilter, type VocabularyFilter, vocabularyFilters } from "../../shared/learner/evidence.ts";
 import { kanjiIn, sharedKanji } from "../../shared/learner/kanji.ts";
+import { type Cell, intervals, rate, retentionOutcomes } from "../../shared/learner/outcomes.ts";
 import { type Dimension, dimensions, type Occurrence } from "../../shared/learner/model.ts";
 import type { SenseAssessmentRequest } from "../../shared/learner/senses.ts";
 import type { Word } from "../../shared/lesson/model.ts";
@@ -172,6 +173,8 @@ export function WordsScreen() {
         ))}
       </ul>
 
+      {snapshot && snapshot.lexemes.length > 0 && <Retention snapshot={snapshot} labels={labels} />}
+
       {kanji && (
         <Sheet title={format(labels.kanjiIn, { word: kanji })} onClose={() => setKanji(null)} closeLabel={labels.close}>
           <KanjiPanel text={kanji} lexemes={snapshot?.lexemes ?? []} labels={labels} />
@@ -281,4 +284,37 @@ function highlight(occurrence: Occurrence) {
   const length = Array.from(occurrence.surface).length;
   if (occurrence.offset < 0 || characters.slice(occurrence.offset, occurrence.offset + length).join("") !== occurrence.surface) return occurrence.sentence;
   return <>{characters.slice(0, occurrence.offset).join("")}<mark>{occurrence.surface}</mark>{characters.slice(occurrence.offset + length).join("")}</>;
+}
+
+/** Observational retention figures from the learner's own reviews, with their limits stated. */
+function Retention({ snapshot, labels }: { snapshot: { lexemes: readonly SenseView["lexeme"][]; evidence: Parameters<typeof retentionOutcomes>[1] }; labels: Labels }) {
+  const outcomes = useMemo(() => retentionOutcomes(snapshot.lexemes, snapshot.evidence), [snapshot]);
+  const value = (cell: Cell) => {
+    const share = rate(cell);
+    return share === null ? `${labels.retentionTooFew} (n=${cell.n})` : `${Math.round(share * 100)}% (n=${cell.n})`;
+  };
+  const any = intervals.some(interval => outcomes.byInterval[interval].n > 0) || outcomes.novel.n + outcomes.familiar.n > 0;
+  return (
+    <details className="card retention">
+      <summary>{labels.retentionTitle}</summary>
+      <p className="hint">{labels.retentionHint}</p>
+      {!any && <p className="hint">{labels.retentionNone}</p>}
+      {any && (
+        <table className="results">
+          <tbody>
+            {intervals.map(interval => <tr key={interval}><th>{labels.retentionInterval} {labels[`retention_${interval}` as const]}</th><td>{value(outcomes.byInterval[interval])}</td></tr>)}
+            <tr><th>{labels.retentionNovel}</th><td>{value(outcomes.novel)}</td></tr>
+            <tr><th>{labels.retentionFamiliar}</th><td>{value(outcomes.familiar)}</td></tr>
+            {outcomes.withImage.n + outcomes.withoutImage.n > 0 && (
+              <>
+                <tr><th>{labels.retentionWithImage}</th><td>{value(outcomes.withImage)}</td></tr>
+                <tr><th>{labels.retentionWithoutImage}</th><td>{value(outcomes.withoutImage)}</td></tr>
+              </>
+            )}
+          </tbody>
+        </table>
+      )}
+      <p className="hint">{format(labels.retentionTranslation, { count: outcomes.translations })}</p>
+    </details>
+  );
 }

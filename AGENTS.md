@@ -263,4 +263,9 @@ Product-owner decisions of 2026-12-12 (phase 3: adaptive learning):
 - Practice material is fiction or general explanation, labelled as such; review words are never put into news. Count a
   review word as included only after a semantic check of its sense. See `docs/standalone-pwa/review.md` and
   `docs/standalone-pwa/practice.md`.
+- No paid image provider may be configured or called without the owner's authorization. Images are optional, labelled
+  ("Illustration, generated" or "Mock illustration"), stored on the device only, and never depict real events as if
+  photographed. See `docs/standalone-pwa/visuals.md`.
+- Present retention figures as observational unless they come from a randomized comparison, and never as general
+  proof. See `docs/standalone-pwa/evaluation.md`.
 

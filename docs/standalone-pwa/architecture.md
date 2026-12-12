@@ -366,6 +366,20 @@ news. Coverage is verified after generation: uses are found structurally by lemm
 checked by a language model. A merely present written form never counts. At most one revision for coverage is made,
 within the repair budget, and the better version is kept. See [`practice.md`](practice.md).
 
+### 25. Images as an optional, withdrawn aid (phase 3)
+
+Images are off by default. A visual plan (one bounded language-model call on request) judges where an image would
+help and groups sentences under one image. Images are generated on demand behind a provider-independent interface. Only
+a labelled mock exists until a provider is authorized. They are stored on the device only, captioned with what they are,
+shown during first listening and withdrawn after reading. An optional comparison withholds them from half the helpful
+sentences, assigned by a hash. See [`visuals.md`](visuals.md).
+
+### 26. Measuring retention, not engagement (phase 3)
+
+Outcome figures come from the learner's own review events. They keep engagement, immediate comprehension, unaided
+retention (by interval since first met) and transfer (new contexts) apart. They exclude assisted reviews, show no rate
+below five reviews, and state that they are observational. See [`evaluation.md`](evaluation.md).
+
 ## Reused and new
 
 | Area | Source |

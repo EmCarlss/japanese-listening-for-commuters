@@ -255,3 +255,20 @@ body-size type. A general `.hint` style was added; there was none.
 **The library's review entry shared the `.words-card` class**, so two elements matched the screenshot script's selector.
 The entry now has its own class and shares the styles through the selector list.
 
+## 23. Phase 3, milestone D: images and outcomes
+
+**An image with zero height (found end to end).** The figure had `overflow: hidden` for its rounded corners. In the
+stage's grid, an item that clips has an automatic minimum height of zero, and on a short screen the row shrank to
+nothing: the image was in the DOM but invisible. The corners moved to the image itself, and the figure no longer clips.
+
+**A race (found by WebKit).** The comparison's assignment of sentences is computed asynchronously (a hash per
+sentence). An image could be shown, and recorded as shown, before the assignment said it should be withheld. Nothing
+is now shown or recorded until the assignment is known.
+
+**A test bug, not an app bug.** The comparison test read "the last event" from IndexedDB. Events are keyed by random
+UUIDs, so their order is arbitrary. The test now sorts by time.
+
+**The image was scrolled out of view (found in screenshots).** The stage kept its scroll position from the previous
+sentence. Each new sentence now starts the stage at the top, and the image is at most 20% of the screen's height on
+phones.
+

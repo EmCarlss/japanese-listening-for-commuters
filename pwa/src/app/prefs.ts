@@ -18,6 +18,10 @@ export type Prefs = {
   /** How obscured text looks in listening: word-shaped silhouettes or blurred glyphs. */
   readonly veil: "silhouette" | "blur";
   readonly articulation: ArticulationSettings;
+  /** Show an illustration during the first listening of a sentence, where the lesson's visual plan says it helps. */
+  readonly images: boolean;
+  /** Withhold the illustration from half of the helpful sentences (chosen deterministically) to compare later recall. */
+  readonly imageExperiment: boolean;
   readonly learnerLevel: LearnerLevel;
   readonly speed: SpeechSpeed;
   /** generated: the provider speaks slower. rate: natural speech played slower with pitch preserved. */
@@ -44,6 +48,8 @@ export const defaultPrefs: Prefs = {
   highlight: true,
   veil: "silhouette",
   articulation: defaultArticulation,
+  images: false,
+  imageExperiment: false,
   learnerLevel: defaultLearnerLevel,
   speed: "slow",
   slowing: "generated",

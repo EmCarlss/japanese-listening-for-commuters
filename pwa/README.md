@@ -6,12 +6,13 @@ An installable, mobile-first Progressive Web App for Japanese listening practice
 runs as its own small service: a React client and a Node server that holds the AI credentials, the sign-in and the
 cost controls. The Skybridge plugin at the repository root is separate and unchanged.
 
-Status: **listening-first learning phase implemented (2026-12-12), verified with mock providers only.** The app is
+Status: **phase 3 (adaptive learning) implemented on 2026-12-12 and verified with mock providers only; see
+[the phase 3 report](../docs/standalone-pwa/adaptive-learning.md). Listening-first learning phase before it.** The app is
 deployed on Railway by the product owner; in this phase no real language or speech provider was called, because no
 paid test budget was authorized. Word articulation techniques and the Japanese explanations need human evaluation,
 ideally by a native speaker, before they are considered settled. See [the architecture](../docs/standalone-pwa/architecture.md),
 [the listening-first phase report](../docs/standalone-pwa/listening-first.md),
-[word articulation](../docs/standalone-pwa/articulation.md), [speech normalization](../docs/standalone-pwa/speech-normalization.md), [learner model](../docs/standalone-pwa/learning-model.md), [review](../docs/standalone-pwa/review.md), [practice material](../docs/standalone-pwa/practice.md), [kanji data](../docs/standalone-pwa/kanji.md), [provider research](../docs/standalone-pwa/provider-research.md),
+[word articulation](../docs/standalone-pwa/articulation.md), [speech normalization](../docs/standalone-pwa/speech-normalization.md), [learner model](../docs/standalone-pwa/learning-model.md), [review](../docs/standalone-pwa/review.md), [practice material](../docs/standalone-pwa/practice.md), [images](../docs/standalone-pwa/visuals.md), [evaluation](../docs/standalone-pwa/evaluation.md), [kanji data](../docs/standalone-pwa/kanji.md), [provider research](../docs/standalone-pwa/provider-research.md),
 [iOS notes](../docs/standalone-pwa/ios-pwa.md), [experiment log](../docs/standalone-pwa/experiments.md) and
 [acceptance checklist](../docs/standalone-pwa/acceptance.md).
 
@@ -40,6 +41,11 @@ ideally by a native speaker, before they are considered settled. See [the archit
 - **Practice material.** Short stories, review sentences, listening, reading or mixed practice written around the
   learner's own review words: fiction, labelled as such, never news. Coverage of the words is verified by sense and
   reported.
+- **Images (foundations).** Optional illustrations during first listening where a visual plan says they help, captioned
+  with what they are, withdrawn after reading, with an optional with/without comparison. Only a mock image provider
+  exists: no paid image provider is configured.
+- **Retention figures.** Unaided recall by time since first met, transfer to new contexts and the image comparison,
+  stated as observational.
 - **Kanji analysis.** Optional, per word: meanings, readings, the reading in this word, radical and visible components
   from the bundled KANJIDIC2 and KRADFILE (© EDRDG, CC BY-SA 4.0), and kanji shared by several difficult words offered
   as possible sources.

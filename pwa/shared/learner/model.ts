@@ -155,7 +155,8 @@ export type UnitEvidence = {
   readonly id: string;
   readonly at: string;
   readonly subject: "unit";
-  readonly kind: "replay" | "very-slow" | "whole-sentence" | "natural";
+  /** image-shown / image-withheld: whether an illustration accompanied the first listening (see visuals.md). */
+  readonly kind: "replay" | "very-slow" | "whole-sentence" | "natural" | "image-shown" | "image-withheld";
   readonly lessonId: string;
   readonly unitId: string;
   readonly mode: "phrase" | "sentence";

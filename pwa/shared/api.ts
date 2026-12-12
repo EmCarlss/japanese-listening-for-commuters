@@ -43,6 +43,8 @@ export type Catalog = {
   readonly defaultVoice: VoiceRef | null;
   readonly ai: AiStatus;
   readonly lessonGenerator: { readonly id: string; readonly mock: boolean } | null;
+  /** Image support: null when no image provider is configured (images then cannot be prepared). Absent from older servers. */
+  readonly visuals?: { readonly provider: string; readonly mock: boolean } | null;
 };
 
 export type AiStatus = {

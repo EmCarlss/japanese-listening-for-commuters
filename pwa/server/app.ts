@@ -5,6 +5,8 @@ import { labMaterial, materialAsOutput } from "../shared/lab/material.ts";
 import type { Lesson } from "../shared/lesson/model.ts";
 import { OpenAiClient } from "./ai/openai.ts";
 import { MockSenseAssessor, OpenAiSenseAssessor, parseAssessmentRequest, type SenseAssessor } from "./learner/senses.ts";
+import type { VisualRequest } from "../shared/visual/model.ts";
+import { MockVisualPlanner, MockVisualProvider, OpenAiVisualPlanner, parsePlanInput, type VisualPlanner, type VisualProvider, visualId } from "./visual/service.ts";
 import { ProviderError } from "./ai/provider-error.ts";
 import { verifyPassword } from "./auth/password.ts";
 import { recordSignIn, signInDelay } from "./auth/rate-limit.ts";
@@ -87,6 +89,10 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
   let assessor: SenseAssessor | undefined;
   if (openai && config.openai) assessor = new OpenAiSenseAssessor({ client: openai, pricing, model: config.openai.semanticModel });
   else if (config.mockProviders) assessor = new MockSenseAssessor();
+  // Images: only the mock provider exists; no paid image provider is configured without the owner's authorization.
+  // Without an image provider there is no planner either, so no money is spent on plans that could not be used.
+  const imageProvider: VisualProvider | undefined = config.mockProviders ? new MockVisualProvider() : undefined;
+  const planner: VisualPlanner | undefined = !imageProvider ? undefined : imageProvider.mock || !openai || !config.openai ? new MockVisualPlanner() : new OpenAiVisualPlanner({ client: openai, pricing, model: config.openai.semanticModel });
   const providers: SpeechProvider[] = [];
   if (config.elevenlabs) providers.push(new ElevenLabsProvider({ ...config.elevenlabs, pricing, fetch: dependencies.fetch }));
   if (config.gemini) providers.push(new GeminiProvider({ ...config.gemini, pricing, fetch: dependencies.fetch }));
@@ -156,6 +162,7 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
       defaultVoice: defaultVoice(),
       ai: aiStatus(),
       lessonGenerator: generator ? { id: generator.id, mock: generator.mock } : null,
+      visuals: imageProvider ? { provider: imageProvider.id, mock: imageProvider.mock } : null,
     };
     sendJson(res, 200, catalog);
   });
@@ -294,6 +301,77 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
       ledger.fail(reservation.id, error.charge === "none" ? 0 : null, error.code);
       sendError(res, 502, error.code, error.message);
     }
+  });
+
+  /** Runs a paid operation under a ledger reservation, settling or failing it. */
+  async function reserved<T extends { costUsd: number }>(res: Parameters<typeof sendJson>[0], owner: string, kind: "semantic" | "image", provider: string, model: string, estimate: number, detail: string, work: () => Promise<T>): Promise<T | undefined> {
+    const ai = aiStatus();
+    if (!ai.enabled) {
+      sendError(res, 403, "AI_DISABLED", ai.reason ?? "AI generation is disabled.");
+      return undefined;
+    }
+    const reservation = ledger.reserve({ owner, kind, provider, model, estimateUsd: estimate, detail });
+    if (!reservation.ok) {
+      sendError(res, reservation.code === "BUSY" ? 409 : 429, reservation.code, reservation.message);
+      return undefined;
+    }
+    try {
+      const result = await work();
+      ledger.settle(reservation.id, result.costUsd);
+      return result;
+    } catch (error) {
+      if (!(error instanceof ProviderError)) {
+        ledger.fail(reservation.id, null, "INTERNAL");
+        throw error;
+      }
+      ledger.fail(reservation.id, error.charge === "none" ? 0 : null, error.code);
+      sendError(res, 502, error.code, error.message);
+      return undefined;
+    }
+  }
+
+  route("POST", "/api/visuals/plan", async ({ req, res, owner }) => {
+    if (!planner || !imageProvider) {
+      sendError(res, 503, "NOT_CONFIGURED", "Images need an image provider, and none is configured.");
+      return;
+    }
+    const parsed = parsePlanInput(await readJson(req, 64 * 1024));
+    if (!parsed.ok) {
+      sendError(res, 400, "BAD_REQUEST", parsed.message);
+      return;
+    }
+    const result = await reserved(res, owner as string, "semantic", planner.mock ? "mock" : "openai", planner.id, planner.estimate(parsed.input), `visual plan, ${parsed.input.sentences.length} sentences`, () => planner.plan(parsed.input));
+    if (result) sendJson(res, 200, { lessonId: parsed.input.lessonId, createdAt: new Date(clock()).toISOString(), sentences: result.sentences, assessedBy: planner.mock ? "mock" : result.model, costUsd: result.costUsd });
+  });
+
+  route("POST", "/api/visuals/image", async ({ req, res, owner }) => {
+    if (!imageProvider) {
+      sendError(res, 503, "NOT_CONFIGURED", "No image provider is configured. Image generation needs an explicitly authorized provider.");
+      return;
+    }
+    const body = await readJson(req, 4 * 1024) as { scene?: unknown; style?: unknown; alt?: unknown } | undefined;
+    const scene = typeof body?.scene === "string" ? body.scene.trim() : "";
+    const alt = typeof body?.alt === "string" ? body.alt.trim().slice(0, 300) : "";
+    if (!scene || Array.from(scene).length > 300 || (body?.style !== "illustration" && body?.style !== "diagram")) {
+      sendError(res, 400, "BAD_REQUEST", "scene (1–300 characters) and style (illustration or diagram) are required.");
+      return;
+    }
+    const request: VisualRequest = { scene, style: body.style, alt: alt || scene };
+    const image = await reserved(res, owner as string, "image", imageProvider.id, imageProvider.model, imageProvider.estimate(request), `image, ${request.style}`, () => imageProvider.generate(request));
+    if (!image) return;
+    const asset = {
+      id: await visualId(request, imageProvider.id, imageProvider.model),
+      mimeType: image.mimeType,
+      width: image.width,
+      height: image.height,
+      alt: request.alt,
+      disclosure: imageProvider.mock ? "mock" : "illustrative",
+      provider: imageProvider.id,
+      model: imageProvider.model,
+      createdAt: new Date(clock()).toISOString(),
+      costUsd: image.costUsd,
+    };
+    sendJson(res, 200, { asset, data: Buffer.from(image.bytes).toString("base64") });
   });
 
   route("GET", "/api/admin/usage", async ({ res, owner }) => {

@@ -9,6 +9,7 @@ import type {
 } from "../../shared/api.ts";
 import type { SpeechRequest } from "../../shared/audio/speech.ts";
 import type { SenseAssessmentRequest, SenseAssessmentResult } from "../../shared/learner/senses.ts";
+import type { VisualAsset, VisualPlan, VisualStyle } from "../../shared/visual/model.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
 
 // The client side of the API contract. Requests are same-origin with the session cookie; nothing secret lives in
@@ -75,6 +76,8 @@ export const api = {
   lessonJob: (id: string) => request<LessonJob>(`/api/lessons/jobs/${encodeURIComponent(id)}`),
   transcribe: (key: string) => post<TranscriptionResult>("/api/transcribe", { key }),
   assessSenses: (body: SenseAssessmentRequest) => post<SenseAssessmentResult>("/api/learner/senses", body),
+  visualPlan: (body: unknown) => post<VisualPlan>("/api/visuals/plan", body),
+  visualImage: (body: { scene: string; style: VisualStyle; alt: string }) => post<{ asset: VisualAsset; data: string }>("/api/visuals/image", body),
   usage: () => request<UsageSummary>("/api/admin/usage"),
   setAi: (enabled: boolean) => post<UsageSummary["ai"]>("/api/admin/ai", { enabled }),
 };

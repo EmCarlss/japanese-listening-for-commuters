@@ -12,7 +12,7 @@ code below is unchanged). It teaches listening first: each sentence is heard wit
 Japanese-first help and a translation only on request, then heard again; words can be heard extremely slowly, and
 difficult words are collected on the device. It uses the OpenAI Responses API for lessons and ElevenLabs or Gemini for
 speech, keeps provider keys and cost limits on the server, and works offline from the home screen. Design and status:
-[architecture](docs/standalone-pwa/architecture.md), [listening-first phase](docs/standalone-pwa/listening-first.md),
+[architecture](docs/standalone-pwa/architecture.md), [listening-first phase](docs/standalone-pwa/listening-first.md), [phase 3: adaptive learning](docs/standalone-pwa/adaptive-learning.md),
 [word articulation](docs/standalone-pwa/articulation.md), [provider research](docs/standalone-pwa/provider-research.md),
 [iOS notes](docs/standalone-pwa/ios-pwa.md), [experiments](docs/standalone-pwa/experiments.md) and
 [manual acceptance](docs/standalone-pwa/acceptance.md).

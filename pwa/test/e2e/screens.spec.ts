@@ -95,7 +95,14 @@ for (const theme of ["light", "dark"] as const) {
     await shot(page, `${theme}-12-player-blur-veil`);
     await page.getByRole("button", { name: "Display", exact: true }).click();
     await page.getByRole("button", { name: "Shapes", exact: true }).click();
+    await page.getByRole("dialog").getByRole("switch", { name: /Images while listening/u }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Prepare images for this lesson" }).click();
+    await expect(page.getByRole("dialog").getByText(/Images planned/u)).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    await press(page, "Next");
+    await press(page, "Next");
+    await expect(page.locator(".sentence-image")).toBeVisible();
+    await shot(page, `${theme}-12b-listen-image`);
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Listening", exact: true })).toBeVisible();
     await shot(page, `${theme}-13-library`);

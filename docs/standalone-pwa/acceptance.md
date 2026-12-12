@@ -83,6 +83,14 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
 - [ ] Open a kanji analysis on the iPhone: the components (including ⺡, 𠆢, 𠂉) render, and the attribution line is
       visible.
 
+## Images (only after an image provider is authorized)
+
+- [ ] With the mock (development only): images appear on the first listening of planned sentences, captioned, and
+      disappear after *Read*. *Show image* and *Hide image* work one-handed. A long sentence with an image still lets
+      you reach every word.
+- [ ] With a real provider: are the images relevant, calm and free of text? Do they reveal words you are meant to
+      hear? Are news illustrations clearly not photographs of the event?
+
 ## Punctuation in speech (per provider and model)
 
 Follow [speech-normalization.md](speech-normalization.md#speech-lab-punctuation-experiments):

@@ -1,46 +1,46 @@
 {
   "project": "performance-webkit",
-  "measuredAt": "2026-12-12T08:10:03.873Z",
+  "measuredAt": "2026-12-12T14:06:40.144Z",
   "environment": "Headless Playwright browser on the development Mac, mock voice. Not an iPhone measurement.",
   "load": {
-    "domContentLoadedMs": 19,
-    "firstContentfulPaintMs": 34,
-    "libraryVisibleMs": 22,
+    "domContentLoadedMs": 20,
+    "firstContentfulPaintMs": 25,
+    "libraryVisibleMs": 23,
     "transferredKb": 2
   },
-  "lessonCreateAndOpenMs": 1945,
+  "lessonCreateAndOpenMs": 1937,
   "tapToPaintMs": {
     "n": 20,
     "median": 29,
-    "p95": 36,
-    "max": 41
+    "p95": 31,
+    "max": 44
   },
   "modeSwitchToPaintMs": {
     "n": 10,
     "median": 19,
-    "p95": 32,
-    "max": 32
+    "p95": 31,
+    "max": 31
   },
   "cachedTapToAudioStartMs": {
     "n": 32,
     "median": 2,
-    "p95": 4,
-    "max": 6
+    "p95": 3,
+    "max": 7
   },
   "allTapToAudioStartMs": {
     "n": 33,
     "median": 2,
-    "p95": 6,
-    "max": 47
+    "p95": 7,
+    "max": 82
   },
   "reportedOutputLatencyMs": 15.96371882086168,
   "decodeSentenceWav": {
     "kb": 532,
     "ms": {
       "n": 5,
-      "median": 6,
-      "p95": 9,
-      "max": 9
+      "median": 7,
+      "p95": 8,
+      "max": 8
     }
   }
 }

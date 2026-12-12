@@ -17,7 +17,7 @@ export type Limits = {
   readonly concurrentSpeech: number;
 };
 
-export type ReservationKind = "lesson" | "speech" | "transcription" | "semantic";
+export type ReservationKind = "lesson" | "speech" | "transcription" | "semantic" | "image";
 
 export type Reservation =
   | { readonly ok: true; readonly id: string }

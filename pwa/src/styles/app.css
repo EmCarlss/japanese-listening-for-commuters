@@ -3441,3 +3441,68 @@ table.results th {
   font-size: 12px;
   color: var(--ink-3);
 }
+
+/* An illustration during first listening: modest, captioned with what it is, easy to hide. */
+/* No overflow clipping here: in the stage's grid an item that clips may shrink to nothing on short screens. */
+.sentence-image {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 520px);
+  margin: 0 auto 6px;
+  animation: fade-in 0.25s var(--ease);
+}
+
+.sentence-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 20vh;
+  object-fit: cover;
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+}
+
+.sentence-image figcaption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0 0 var(--radius-m) var(--radius-m);
+  padding: 4px 44px 5px 10px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.sentence-image .icon-button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 36px;
+  height: 36px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .sentence-image img {
+    max-height: 30vh;
+  }
+}
+
+.retention {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 14px 16px;
+}
+
+.retention summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.retention table th {
+  text-align: start;
+  font-weight: 500;
+  color: var(--ink-2);
+}
