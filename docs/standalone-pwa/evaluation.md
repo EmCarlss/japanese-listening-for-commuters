@@ -1,7 +1,8 @@
 # Evaluating whether the method works
 
-Status on 2026-12-12: **foundations only. The app records the data and shows simple figures. No evaluation has been
-run, and no result exists.** Code: `pwa/shared/learner/outcomes.ts`, *Words → Retention so far*.
+Status on 2026-12-13: **foundations only. The app records the data and shows simple figures. No evaluation has been
+run on a real learner, and no result exists.** Code: `pwa/shared/learner/outcomes.ts`, *Words → Retention so far*,
+*Speech lab → Learner model*. The familiarity estimator's own evaluation is in [`familiarity.md`](familiarity.md).
 
 ## Four things are kept apart
 
@@ -11,6 +12,12 @@ run, and no result exists.** Code: `pwa/shared/learner/outcomes.ts`, *Words → 
 | Immediate comprehension | That a sentence was understood now | Not measured objectively. Help requests are only a weak, indirect sign |
 | **Retention** | That a word is recalled later, **unaided** | Review events rated Good/Easy without help visible, by time since the word was first met: 1–6 days, 7–29 days, 30 days or more |
 | **Transfer** | Recognition in an unfamiliar context | Connected-speech reviews in a sentence where no difficulty was observed (`novelContext`), and checks of practice material, whose sentences are new by construction |
+
+**Time since what.** Recall by time since a word was first met (*Words*) overstates retention when the word was heard
+again yesterday. From version 5 every outcome stores the time since the last encounter and since the last attempt, and
+*Speech lab → Learner model* shows unaided recall by the time since the **most recent contact** (encounter or attempt):
+under a day, 1–6, 7–29, 30 days or more. Outcomes with no earlier contact, and outcomes recorded before encounters
+were tracked, are counted apart, never guessed. Only this measure separates delayed recall from recent exposure.
 
 Reviews with help visible are excluded from recall figures. Dependence on translation is shown separately, as the
 number of meanings revealed in the support language. No rate is shown for fewer than 5 reviews.

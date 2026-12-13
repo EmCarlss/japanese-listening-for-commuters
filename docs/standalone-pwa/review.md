@@ -1,73 +1,133 @@
-# Review: spaced, silent retrieval
+# Review
 
-Status on 2026-12-12: **implemented and verified with automated tests (mock voice). It has not been used by a learner,
-so whether the reviews are pleasant and effective is unknown.** Code: `pwa/shared/learner/review.ts`,
-`pwa/src/screens/review.tsx`, `pwa/src/app/learner.ts`.
+Status on 2026-12-13: **implemented and verified with automated tests (mock voice and mock lessons, Chromium and
+WebKit). No learner has used it, and no review lesson has been written by a real model**, so whether it is pleasant
+and effective is unknown. Code: `pwa/src/screens/review.tsx`, `pwa/src/learner/review-lesson.ts`,
+`pwa/src/ui/review-moments.tsx`, `pwa/shared/learner/{review,targets}.ts`.
+
+## The default: one button
+
+**Review** (rail, library) shows how many words are ready and one primary action, **Start review**. Behind the options
+button are length (default 10 sentences), form (automatic, story, separate sentences) and focus (automatic, listening,
+reading). They are remembered (`prefs.review`) and never asked again. **Word exercises · N** is a quiet link.
+
+Start review prepares everything on the device, then has the existing practice pipeline write the text
+(`practice.md`), then opens the lesson in the ordinary player:
+
+1. **Which words.** FSRS due dates, forgetting risk, confirmed and possible difficulties, lapses, the dimensions the
+   focus practises, few contexts, usefulness (frequency band) and recency. Grammatical words are left to word
+   exercises, and words that failed last time take at most half the places, so a few hard words cannot crowd out
+   everything else. One sense per word. (`targets.ts`)
+2. **How many.** Enough for about 95% of running words to stay familiar: sentences × typical words per sentence at the
+   level × 5%. Ten sentences at N3 give 6 review words. With few words waiting, the lesson is shorter (at least three
+   sentences).
+3. **One calibration word**, two with eight or more review words: one that is not difficult, checked like the others
+   (`familiarity.md`).
+4. **Form.** Automatic means a story from six sentences up, otherwise separate sentences.
+5. **Level.** The current level (`difficulty.md`).
+6. **Profile for the writer.** Up to 60 confidently familiar words to build the text from, and up to 20 known
+   difficulties to avoid. Never the vocabulary or any history.
+7. After generation, the device estimates the lesson's lexical familiarity. If it is far too unfamiliar, it asks once
+   for a revision (`familiarity.md`).
+
+While it is being written, the screen says so and the button is disabled. The lesson opens by itself when ready. An
+unfinished review from the last two days turns the button into **Continue review**, with **New review** as a quiet
+link. Other states:
+
+| State | Shown |
+| --- | --- |
+| Nothing due, words known | "Nothing is due right now" and **Practise anyway**: words that have been reviewed, least likely remembered first. Nothing is called a difficulty |
+| No words yet | "Words you meet in lessons will appear here" and **New lesson** |
+| Offline or lessons unavailable | The reason, and **Word exercises** as the primary action (they work offline) |
+| Failed | The message and **Try again**, which recreates the same review |
+
+## In the review lesson
+
+The familiar cycle: **Listen → Read → Listen again → Next**, with every listening aid (one word slowly, Spell, its
+definition) available as in any lesson.
+
+- **While listening, nothing identifies a review word.** It is not highlighted, marked or announced, so the first
+  hearing is an unaided attempt.
+- **When reading,** review words are underlined. Under the sentence, one optional question per review word appears,
+  one at a time: *Did you catch 金融緩和 the first time?* **No · Partly · Yes**. It names the word, so the task is never
+  ambiguous, and it asks only about the first hearing, before the text was shown. Next works without answering.
+  Unanswered words are simply not rated.
+- Each word is asked about **once per lesson**, also after reloading (`kv: review-checks:<lesson>`).
+- **Help during the first listening** (tapping the word, Slow word, Spell or any aid on it) makes the answer
+  **assisted**: Yes is scheduled as Hard and never counts as unaided recall.
+- At the end, a screen of its own: **Review complete**, the number of words practised, **Done**, and a quiet **Back
+  to the lesson**. No scores or charts.
+
+The brief between-sentence review offer is not shown inside review lessons.
+
+## What a check updates
+
+The check is a connected-speech retrieval (`lessonCheckCards`):
+
+- It always updates the sense's **connected** card.
+- **Yes** also updates the **listening** and **meaning** cards when the word was chosen for them, because
+  understanding a word in a new sentence by ear contains recognizing it and knowing its meaning.
+- **No** and **Partly** update only the connected card: the learner may know the meaning but not have caught the word.
+- Reading and pronunciation cards are never updated by a listening check.
+
+One review event is recorded (`activity: "lesson-check"`, `novelContext: true`, `implied`: the extra cards,
+`selectedAs`: review or the calibration reason), together with the estimator's inputs from before the outcome.
+
+A calibration word without a recorded sense gets one from its occurrence in the lesson, joining by literally identical
+meaning or as a new provisional sense, as for any word.
+
+## Word exercises
+
+Word exercises are targeted retrieval of single words, from `/review/words`, the options sheet, or as the offline
+path. They are also the three-item **quick review** offered between sentences of ordinary lessons, at most once per
+sitting.
+
+| Dimension | Prompt | Shown before the answer | Hint (makes the attempt assisted) |
+| --- | --- | --- | --- |
+| listening | Listen. What does the word mean? | A play button | *Slowly* |
+| connected | **Listen. What does the marked word mean?** | The sentence obscured, **with the tested word outlined** (position and length only), and a play button | *The word slowly* |
+| reading | What does this word mean? | The written word, no furigana | *Show it in its sentence* |
+| pronunciation | How is this word read? | The written word | none |
+| meaning | What does this word mean? | The written word with its reading | *Show it in its sentence* |
+
+The connected-speech task used to ask "Do you catch the word?" without saying which word. It now outlines the word in
+the obscured sentence, so the learner knows exactly what is asked and nothing reveals the answer. It is offered only
+when the sentence's lesson is still on the device.
+
+After *Show the answer*, three answers: **Missed · Unsure · Knew it**. *Skip* moves the item to the end of the session
+and records nothing. The former *Tomorrow* (postpone) button was removed from the interface to keep one decision per
+screen. Its function remains in code and data.
+
+## Ratings: the decision
+
+| Answer | FSRS grade |
+| --- | --- |
+| Missed (No) | Again |
+| Unsure (Partly) | Hard |
+| Knew it (Yes) | Good |
+
+**Easy is not offered.** It only lets trivially easy items grow their intervals faster, and the words that reach
+review are, by selection, not trivially easy. A fourth button on every review is not worth that. Easy ratings already
+stored or imported keep their meaning.
+
+**Help before the answer.** The hints offered stay in the tested modality: the word again more slowly, or a written
+word in its sentence. Success after such a hint is a retrieval with difficulty, so it is scheduled as **Hard** and
+marked assisted. A hint that changed the modality, such as showing the text of a sentence in a listening test, would
+mean the tested retrieval failed, so it would have to be scheduled as **Again**. No such hint is offered, which is why
+the former *Show the sentence* hint for connected speech was removed.
 
 ## Scheduler
 
-**FSRS through [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)** version 6.0.1 (MIT), the reference
-TypeScript implementation by the open-spaced-repetition project. It runs with its default parameters, desired
-retention 0.9, and **no fuzz**, so schedules are reproducible. No scheduling algorithm was written here. The app only
-maps its ratings onto the library's ratings and stores the card fields per sense and dimension (`ReviewCard`).
-
-- **One card per dimension.** A reading review never postpones a listening review.
-- **A card is created only by a retrieval attempt** (or by *Tomorrow*, which only sets a due date). Observations
-  during lessons never create or change cards.
-- **Assistance.** If help was used before the answer (a slow replay, the sentence shown), a *Good* or *Easy* rating is
-  scheduled as *Hard*. The card records `lastAssisted`, so the attempt never counts as unaided recall. The rating
-  buttons say "Counts as Hard" when this applies.
-- **Postponing.** *Tomorrow* moves the due date by one day and changes nothing else. It records no evidence.
-  *Skip* moves the item to the end of the session.
-
-## What gets reviewed
-
-`reviewQueue` puts **due reviews** first, most overdue first. Then come **first tests of possible difficulties**:
-dimensions whose observations reached "possible", strongest first, at most 8 per session (2 in a quick review). Each
-sense appears once before any sense appears twice, so answering one dimension does not prime another. Reading and
-pronunciation tests are skipped for words written only in kana.
-
-**Kanji checks.** A kanji shared by two or more words with reading or pronunciation difficulties (`sharedKanji`) is
-offered in the full session when its own check is due or has never been made: "How is 経 read in these words?". Kanji
-cards and kanji evidence are stored apart from word cards.
-
-## Activities
-
-The learner never speaks or types. They retrieve silently, then reveal the answer and rate themselves.
-
-| Dimension | Activity | Prompt | Help before the answer (marks the attempt as assisted) |
-| --- | --- | --- | --- |
-| listening | Auditory recognition | The word is played as said in its sentence (cut from the recording), no text | *Slowly* (Slow word) |
-| connected | Connected speech | A sentence containing the word is played, no text | *Show the sentence* |
-| reading | Orthographic recognition | The written word, no furigana | *Show it in its sentence* |
-| pronunciation | Pronunciation retrieval | The written word | none (any hint would be the answer). The answer reveals the furigana and plays the word |
-| meaning | Meaning recall | The written word with its reading | *Show it in its sentence* |
-
-For connected speech the app prefers an occurrence in which **no difficulty was observed**. When it uses one, the item
-is marked *New context* and the review event records `novelContext: true`. Checking a practice lesson always uses
-the new sentences the lesson just introduced (transfer).
-
-The answer shows the written form, the reading, the meaning in the support language, the simple Japanese definition,
-and the sentence with its translation. The word can be replayed.
-
-Every attempt appends a review event (`kind: "review"`, `source: "self-assessed"`, dimension, rating, assisted,
-activity, novelContext, lesson, sentence, word) in the same transaction as the card update. These events are the raw
-material for retention measures (see `experiments.md`). **Self-assessment is not objective measurement**, and the
-documents and the interface do not present it as such.
-
-## When reviews appear
-
-- **Library.** "N to review" when anything is waiting, with a link to practice material.
-- **Review (rail and route `/review`).** A full session of up to 20 items.
-- **Between sentences.** After five sentences in one sitting, if at least two items are waiting, a quiet line under
-  the sentence offers "Quick review: 3 words, about a minute" with *Review* and *Not now*. It appears at most once
-  per sitting and never interrupts audio. *Review* opens a three-item session and returns to the lesson, whose
-  position is kept.
-- **After practice material.** "Check the review words" tests the included words in the lesson's own new sentences.
+FSRS through [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) 6.0.1 (MIT), with default parameters,
+desired retention 0.9 and no fuzz. There is one card per sense and dimension. Cards are created only by retrieval
+attempts. Encounters and help requests never create or change a card, and neither does the familiarity estimator,
+which never schedules anything.
 
 ## Open questions for evaluation
 
-- Whether the five activities feel distinct and worthwhile on a commute, or whether some should be merged.
-- Whether one card per dimension produces too many reviews, and whether `newLimit` (8 per session) is right.
-- Whether learners rate themselves consistently enough for FSRS's default parameters. Optimizing parameters from the
-  learner's own history (which FSRS supports) needs a few hundred reviews first.
+- Whether one optional check per review word is light enough on a commute, or whether learners skip it, which would
+  leave the cards unrated.
+- Whether "the first time" is understood as intended, and answered honestly after reading.
+- Whether review lessons feel natural and at the right level with real Luna output (`luna-linguistic-acceptance.md`).
+- Whether three answers give FSRS enough to work with. Optimizing its parameters from the learner's history needs a
+  few hundred reviews first.

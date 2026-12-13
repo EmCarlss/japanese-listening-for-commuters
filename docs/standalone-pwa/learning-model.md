@@ -94,6 +94,20 @@ attributed to any word. Nothing says which word caused the repeat.
 
 **Kanji evidence** (opening a kanji's analysis, and later kanji reviews) is stored separately from word evidence.
 
+**The same request again is one event.** Asking for the same help with the same occurrence within six hours (tapping
+a word twice, Slow word twice) records one event. Repeats add no information, and the automatic written reveal and
+slow playback of a listening tap add no separate events (phase 4).
+
+**Encounters are not evidence events** (from version 5). Words heard in audio that played through, and words shown
+for reading, are counted per lexeme in the compact `exposures` store, once per occurrence and modality, and never from
+a lesson that was not opened or audio that was not played. They feed the familiarity estimator as weak evidence and
+never change a state or a card (`familiarity.md`).
+
+**Review outcomes in review lessons.** The check of a review word after its first hearing is a connected-speech
+review. Knew it also counts for the listening and meaning cards the word was chosen for, recorded in the event's
+`implied` field (`review.md`). Every outcome records why the word was checked (`selectedAs`: review, or calibration
+and its stratum).
+
 ## States
 
 | State | Meaning | Comes from |
@@ -133,13 +147,19 @@ see `review.md`.
 
 ## Storage, migration, export
 
-IndexedDB `japanese-listening`, version 3:
+IndexedDB `japanese-listening`, version 5:
 
 | Store | Content |
 | --- | --- |
 | `lexemes` | Lexemes with their senses, occurrences (12 most recent per sense), marks, aliases and review cards |
-| `evidence` | Word, unit and kanji events, append-only, keyed by UUID |
-| `lessons`, `audio`, `audioIndex`, `kv` | Unchanged |
+| `evidence` | Word, unit and kanji events, append-only, keyed by UUID; index `lexemeId` (version 5) |
+| `exposures` | One record per lexeme: encounters heard and read (counts, distinct sentences, first and last time, the last 12 occurrence keys), the latest contextual meaning (version 5) |
+| `examples` | One record per review outcome: the familiarity estimator's inputs from just before it, the outcome, and each predictor's prediction at the time (version 5) |
+| `visuals` | Illustrations (version 4) |
+| `lessons`, `audio`, `audioIndex`, `kv` | Unchanged; `kv` also holds the familiarity model, the adaptive level and review-check answers |
+
+**Version 5** only adds stores and an index. Nothing is converted and no history is invented. Outcomes recorded
+earlier get their estimator inputs rebuilt from the evidence when training, with encounters marked unknown.
 
 **Migration from version 2** runs inside the upgrade transaction. If it fails, the upgrade rolls back and the old data
 stays. Each `vocabulary` record becomes a lexeme. Its occurrences are grouped into senses by identical meaning
@@ -149,9 +169,15 @@ did not record which occurrence had its meaning revealed. Version 2 kept only to
 event is created**. The old store is then deleted. An end-to-end test creates a real version 2 database and checks
 the upgrade.
 
-**Export** (`japanese-listening-learner`, version 2) contains every lexeme and every evidence event. **Import** accepts
-it and the old version 1 difficult-word export. It is idempotent: senses merge by id or by identical meaning, the
-dropped id becoming an alias; evidence events merge by their unique ids; review cards keep the more recent review.
+**Export** (`japanese-listening-learner`, version 3) contains every lexeme, every evidence event, the encounters, the
+stored outcomes with their inputs and the adaptive level. The trained model is not exported: it is rebuilt from the
+outcomes. **Import** accepts versions 3 and 2 and the old version 1 difficult-word export. It is idempotent:
+
+- senses merge by id or by identical meaning, the dropped id becoming an alias;
+- evidence events and outcomes merge by their unique ids;
+- review cards keep the more recent review;
+- encounters keep the larger counts, never summed twice;
+- an imported adaptive level is used only where the device has none.
 
 ## Designed for a future server, not built for one
 
@@ -159,7 +185,7 @@ dropped id becoming an alias; evidence events merge by their unique ids; review 
   events), so two devices never produce conflicting ids.
 - Evidence is append-only, so synchronizing it is a set union.
 - Lexemes merge deterministically and idempotently (`mergeLexemes`).
-- The two stores map one to one onto two tables (lexemes as JSON documents keyed by id; evidence keyed by UUID, indexed
+- The stores map one to one onto tables (lexemes as JSON documents keyed by id; evidence keyed by UUID, indexed
   by lexeme id and time) in SQLite or Postgres.
 
 No synchronization is implemented. Learner data never leaves the device except in a meaning comparison the learner

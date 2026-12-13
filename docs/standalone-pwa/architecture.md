@@ -382,6 +382,40 @@ Outcome figures come from the learner's own review events. They keep engagement,
 retention (by interval since first met) and transfer (new contexts) apart. They exclude assisted reviews, show no rate
 below five reviews, and state that they are observational. See [`evaluation.md`](evaluation.md).
 
+### 27. Review is one button: personalized review lessons in the ordinary player (2026-12-13)
+
+Review prepares a review lesson on the device (words from FSRS and the evidence, their number from the level and
+length, calibration words, a bounded learner profile) and has the existing practice pipeline write it. There is no
+second generator. The lesson plays like any other. Review words stay unmarked while listening and are checked once,
+optionally, after reading, by name. Word exercises remain for single words and offline use. Three answers map to FSRS
+Again, Hard and Good. See [`review.md`](review.md).
+
+### 28. Encounters as compact aggregates (2026-12-13)
+
+Words heard to the end and words shown for reading are counted per lexeme (`exposures`), once per occurrence and
+modality, never from unopened lessons or unplayed audio. Aggregates rather than events keep years of listening to a few
+megabytes. They are inputs to estimation, never retrieval evidence.
+
+### 29. A familiarity estimator on the device, with the baseline as its prior (2026-12-13)
+
+A frequency-and-level prior updated with the learner's evidence is the transparent baseline. A logistic regression per
+modality, regularized towards it, learns from the learner's own unaided outcomes. Its inputs are stored with each
+outcome, so nothing can leak from the future. It is used only after a time-ordered evaluation shows it predicts better.
+It trains in a Web Worker after review sessions, never on a server. FSRS keeps scheduling. See
+[`familiarity.md`](familiarity.md) and [`research-adaptive-review.md`](research-adaptive-review.md).
+
+### 30. Linguistic level as one choice, with an adaptive option (2026-12-13)
+
+N5–N1 (approximate reference levels, never an assessment) or Auto, applied to every lesson type through the writing
+instructions. Speech speed, reading aids and the level of Japanese explanations stay separate. Auto moves at most half
+a level per lesson, on explicit signals. See [`difficulty.md`](difficulty.md).
+
+### 31. The learner model in memory after the first read (2026-12-13)
+
+Reading every evidence event takes hundreds of milliseconds after years of use. After the first read in a session,
+only the words that changed are reread through the `lexemeId` index. A full reread happens only on import or a change
+not tied to known words.
+
 ## Reused and new
 
 | Area | Source |

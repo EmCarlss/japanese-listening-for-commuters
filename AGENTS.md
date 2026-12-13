@@ -269,3 +269,27 @@ Product-owner decisions of 2026-12-12 (phase 3: adaptive learning):
 - Present retention figures as observational unless they come from a randomized comparison, and never as general
   proof. See `docs/standalone-pwa/evaluation.md`.
 
+
+Product-owner decisions of 2026-12-13 (adaptive learning engine and minimal-friction review):
+
+- The interface stays simple while the algorithms grow: one primary action per screen, remembered defaults, options
+  behind a single button, no explanations of algorithms, no probabilities, scores or training statistics in the
+  learning interface (diagnostics live in *Speech lab → Learner model*). Inspect rendered screenshots before claiming a
+  design works (`npm run screenshots`, `docs/standalone-pwa/screenshots/phase5-*`).
+- Review is one button that prepares a personalized review lesson on the device and has the existing practice pipeline
+  write it. Do not add a second generator. Review words stay unmarked while listening; checks name the word, come after
+  the first hearing, and are optional. See `docs/standalone-pwa/review.md`.
+- Vocabulary familiarity is estimated on the device only (TypeScript, IndexedDB, a Web Worker for training). No
+  Supabase, Python, ML service, Redis, background workers or paid infrastructure. FSRS remains the only scheduler; the
+  estimator never schedules or changes a card. The learned model may influence generation only after its chronological
+  evaluation beats the baseline (`docs/standalone-pwa/familiarity.md`). Never present synthetic results as evidence
+  about a learner, or claim the model improves learning.
+- Encounters count only audio actually played and text actually shown, once per occurrence; never from unopened
+  lessons. Assistance before an answer never counts as unaided recall.
+- Levels N5–N1 are approximate reference points; never claim to assess a JLPT level or classify words by an official
+  JLPT list. Level changes the language, not the ideas, the orthography, the speech speed or the reading aids
+  (`docs/standalone-pwa/difficulty.md`).
+- Word-frequency data comes from the bundled JMdict extract (CC BY-SA 4.0, attribution in Settings, monthly update with
+  `npm run frequency-data`).
+- Railway production autodeploys `standalone-pwa`. Develop on another branch and never push to `standalone-pwa`
+  without the owner's explicit authorization for the resulting deployment. Do not change Railway settings.

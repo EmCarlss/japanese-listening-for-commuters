@@ -1,0 +1,21 @@
+{
+  "engine": "performance-chromium",
+  "scale": {
+    "lexemes": 3000,
+    "evidence": 100000,
+    "exposures": 30000,
+    "examples": 5000
+  },
+  "storage": {
+    "beforeBytes": 1256009,
+    "afterBytes": 18414929,
+    "addedMB": 16.4
+  },
+  "writeSyntheticDataMs": 44866,
+  "openReviewEmptyMs": 40,
+  "openReviewMs": 841,
+  "openReviewAgainMs": 60,
+  "prepareReviewMs": 236,
+  "reviewWordsSent": 9,
+  "trainSynthetic1500OutcomesMs": 113
+}

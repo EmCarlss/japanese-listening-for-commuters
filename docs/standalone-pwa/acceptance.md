@@ -72,7 +72,8 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
       match your own sense of which words are hard, and in which way (listening, reading, meaning)?
 - [ ] *Review* on the iPhone, one-handed: play, show the answer, rate. Every control is reachable with the thumb, and
       nothing of the answer shows before *Show the answer*.
-- [ ] Use help before an answer (*Slowly*, *Show the sentence*), then rate *Good*: the button says "Counts as Hard".
+- [ ] Use help before an answer (*Slowly*, *The word slowly*), then answer *Knew it*: the button says "Counts as
+      Unsure".
 - [ ] During a lesson, after five sentences with words waiting, the quick review is offered once; *Not now* hides it
       for the sitting; *Review* returns to the same place in the lesson.
 - [ ] Create a practice story with a real model (counts against the limits). Judge whether it is natural,
@@ -82,6 +83,28 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
       translations of the same sense.
 - [ ] Open a kanji analysis on the iPhone: the components (including ⺡, 𠆢, 𠂉) render, and the attribution line is
       visible.
+
+## Review and level (from 2026-12-13)
+
+- [ ] *Review* on the iPhone, one-handed: the count and **Start review** are the only things asking for attention. The
+      button is in thumb reach, and nothing needs reading before starting.
+- [ ] Start review with a real model (counts against the limits): the screen says it is writing, and the lesson opens
+      by itself. Judge whether the review words appear naturally, whether the rest is familiar, and whether the text
+      is at your level and clearly fiction.
+- [ ] While listening, nothing shows which words are review words. When reading, the question names one word at a time.
+      *No · Partly · Yes* are easy to hit, and *Next* works without answering.
+- [ ] Tap a review word while listening, then answer *Yes* when reading: in *Words* its connected-speech review counts
+      as assisted, not recalled.
+- [ ] The end of a review: one *Done*, no scores. *Back to the lesson* returns to the last sentence.
+- [ ] Word exercises: the marked-word task shows an outlined, unreadable word. The three answers fit a 360 px screen.
+- [ ] Offline: Review says lessons need a connection and offers word exercises, which work.
+- [ ] New lesson: the level control fits one row. *Auto* shows "Now about …". The level is remembered, and speech speed
+      does not change with it. Create the same topic at N4 and at N1 with a real model and judge whether the N4
+      version simplifies the language without dropping the ideas or replacing kanji with hiragana.
+- [ ] After an adaptive lesson, *Too hard* lowers the level by half a step (*Speech lab → Learner model*).
+- [ ] After a review, *Speech lab → Learner model*: counts and storage look plausible, and the model is "baseline
+      only" or "shadow mode" (it should not be active before hundreds of outcomes).
+- [ ] After the update installs, your existing words, reviews and lessons are all still there (IndexedDB version 5).
 
 ## Images (only after an image provider is authorized)
 

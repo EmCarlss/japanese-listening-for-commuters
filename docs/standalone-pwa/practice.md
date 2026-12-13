@@ -1,13 +1,17 @@
 # Personalized practice material
 
-Status on 2026-12-12: **implemented and verified with mock providers only. No real practice lesson has been
+Status on 2026-12-13: **implemented and verified with mock providers only. No real practice lesson has been
 generated, so the quality of the Japanese, the real coverage and the accuracy of the sense check are unknown.**
 Code: `pwa/shared/learner/targets.ts`, `pwa/server/lesson/{prompts,practice,generator}.ts`,
-`pwa/src/screens/new-lesson.tsx`.
+`pwa/src/learner/review-lesson.ts`.
 
 ## What it is
 
-**New lesson → Practice** writes new Japanese around the words the learner finds difficult. There are five kinds:
+Practice material is what **Review → Start review** creates (`review.md`). It is no longer a choice on the new-lesson
+screen, and the former address `/new?practice` leads to Review. It writes new Japanese around the words the learner
+needs to review. The review options decide the form (story or separate sentences) and the focus (listening, reading,
+or both), which map onto the kinds below. The style is sent alongside, so a listening-focused review can still be a
+story.
 
 - **Short story** (default): one coherent story about economics, science, technology, history or society, with
   invented characters and situations.
@@ -16,7 +20,8 @@ Code: `pwa/shared/learner/targets.ts`, `pwa/server/lesson/{prompts,practice,gene
 - **Reading and kanji:** written style with the kanji spellings a reader would expect.
 - **Mixed review**.
 
-An optional theme steers the subject. Practice lessons play exactly like other lessons: listen, read, listen again.
+Practice lessons play exactly like other lessons: listen, read, listen again. Review words are checked during
+reading (`review.md`).
 
 ## Fiction, never news
 
@@ -30,20 +35,32 @@ An optional theme steers the subject. Practice lessons play exactly like other l
 ## Choosing the review words
 
 `selectTargets` scores every sense with a transparent table (documented in the code and tested). Points come from:
-due reviews (more when overdue), confirmed difficulty, possible difficulty (more with more sentences), learning,
-forgetting risk (FSRS recall probability below 0.9), lapses, membership of the collection, and having been met in
-fewer than 3 contexts. A word met in the last 12 hours or recalled recently loses points. Only the dimensions the kind
-practises count (listening review: listening, connected speech and meaning; reading review: reading, pronunciation and
-meaning). One sense per word is chosen, at most 10–20 words depending on the kind (story 20). The new-lesson screen
-lists the chosen words with the reasons for each.
 
-**Not used:** word frequency and practical usefulness, because no licensed word-frequency list is bundled. Semantic
-compatibility between the words is left to the writing model, which may split the text into scenes or leave words
-out.
+- due reviews (more when overdue);
+- confirmed difficulty, and possible difficulty (more with more sentences);
+- learning, and forgetting risk (FSRS recall probability below 0.9);
+- lapses and membership of the collection;
+- having been met in fewer than 3 contexts;
+- being among the 5,000 most frequent words (JMdict newspaper bands, `familiarity.md`).
 
-**Privacy and cost:** the language model receives only the selected words. For each word it gets the dictionary form,
-reading, meaning, simple definition, part of speech and at most two sentences the learner met it in (so the new text
-can use another context). It never receives the learner's whole vocabulary or evidence. The request is at most 48 KB.
+A word met in the last 12 hours or recalled recently loses points. Only the dimensions the focus practises count.
+
+For review lessons: grammatical words are left out, words whose last review failed take at most half the places, and a
+word that has failed repeatedly is marked `support: high`, so it gets a short, clear sentence with supportive context.
+
+The number of words follows from the length and level: about 5% of the running words (`reviewTargetCount`).
+Semantic compatibility between the words is left to the writing model, which may split the text into scenes or leave
+words out.
+
+**Learner profile.** Up to 60 words the learner very probably knows (estimated familiar on their own evidence, or
+recently recalled) and up to 20 known difficulties that are not review words. The writer builds the surrounding
+language from the first and uses the second sparingly. The prompt states the goal: about 95 of every 100 words should
+be words the learner knows.
+
+**Privacy and cost:** for each review word the language model receives the dictionary form, reading, meaning, simple
+definition, part of speech and at most two sentences the learner met it in (so the new text can use another context).
+It also receives the bounded profile. It never receives the learner's vocabulary, evidence or history. The request is
+at most 48 KB.
 
 ## Coverage: aim, not obligation
 
@@ -73,32 +90,40 @@ not the share of difficult words in the text. The rest of the vocabulary should 
    for the missing words only where natural, keeps the same length, and is checked again. **The better version is
    kept.** If the revision fails validation, the valid first version stands.
 
-The player shows the report at the end ("16 of 20 review words used in their meaning"), with **Check the review
-words**. That check is a connected-speech review of the included words in the new sentences (transfer to a new
-context).
+6. **On the device, after generation:** the lesson's expected lexical familiarity for this learner
+   (`familiarity.md`). If it is more than 10 points below the 95% goal, with at least three distinct likely unfamiliar
+   non-review words, and the estimates rest mostly on the learner's own evidence, **one revision** is requested. It is
+   a second request with the earlier sentences and the words to replace (`practice.revise`, bounded). The revision is
+   kept only if it is more familiar and keeps the review words. If it fails or is refused (for example by the daily
+   limit), the first version is kept. The learner sees only "Almost ready…".
+
+The included tokens drive the checks in the player (`review.md`). Older practice lessons, which have a report but no
+review plan, get the same checks on their included words.
 
 ## Cost
 
-Worst-case reservations, computed with the generator's own estimator and default prices (lesson model $2/$10 per
-million input/output tokens), for 10 sentences:
+Planned reservations from the generator's own estimator with GPT-6 Luna for every role (production default since
+`0cd68f6`), at most three search calls for news and one repair. All figures are USD:
 
-| Lesson | No repair allowed | One repair (default) |
-| --- | --- | --- |
-| Topic lesson | $0.34 | $0.74 |
-| News lesson (with web research) | $0.51 | $0.91 |
-| Practice, 20 review words | $0.40 | $0.80 |
+| Sentences | Review words | Review lesson | With the rare revision | Topic lesson | News lesson |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 2 | 0.016 | 0.033 | 0.016 | 0.054 |
+| 5 | 4 | 0.023 | 0.046 | 0.022 | 0.060 |
+| 10 | 7 | 0.040 | 0.080 | 0.039 | 0.077 |
+| 20 | 14 | 0.074 | 0.147 | 0.071 | 0.109 |
 
-A practice lesson costs a topic lesson plus at most two sense checks, about $0.03 each at worst (60 uses: about 5,400
-input and 1,900 output tokens). These are reservations: the ledger reserves the worst case before generation and
-settles the real cost afterwards. The real cost is usually far lower, because the output budget is rarely used in
-full. With the production daily limit of $1, a second 10-sentence lesson can start only after the first has settled.
-Shorter lessons reserve proportionally less.
+A review lesson costs a topic lesson plus at most two sense checks. A revision is a second lesson request, reserved
+and settled like the first, and happens only in the conditions above. The familiarity estimator, training and
+evaluation run on the device and cost nothing. The ledger reserves the planned bound and settles the reported usage,
+so real costs are normally lower. With the $1 daily limit, about a dozen 10-sentence review lessons fit in a day even
+at the reservation. These are planning figures from published prices, not invoices: no paid call has been made.
 
 ## Contextual diversity
 
 Each review word carries up to two sentences the learner already met it in (`seenIn`). The prompt asks for a
 different context with the same meaning (引き上げる with salaries or the retirement age after interest rates). A
-lesson uses one sense per word. Deliberately introducing another sense of a known word is not implemented.
+lesson uses one sense per word. Words that keep failing (`support: high`) may use a familiar situation, because a new
+context is harder. Deliberately introducing another sense of a known word is not implemented.
 
 ## Not yet verified (needs a real provider and a reader)
 

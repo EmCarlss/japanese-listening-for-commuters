@@ -1,0 +1,21 @@
+{
+  "engine": "performance-webkit",
+  "scale": {
+    "lexemes": 3000,
+    "evidence": 100000,
+    "exposures": 30000,
+    "examples": 5000
+  },
+  "storage": {
+    "beforeBytes": 740534,
+    "afterBytes": 59737097,
+    "addedMB": 56.3
+  },
+  "writeSyntheticDataMs": 4115,
+  "openReviewEmptyMs": 46,
+  "openReviewMs": 487,
+  "openReviewAgainMs": 73,
+  "prepareReviewMs": 196,
+  "reviewWordsSent": 9,
+  "trainSynthetic1500OutcomesMs": 154
+}
