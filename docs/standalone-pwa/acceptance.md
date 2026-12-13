@@ -121,6 +121,15 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
 - [ ] Japanese titles: readable, wrapped sensibly (iOS Safari may break between characters).
 - [ ] Flight mode: the cached news is browsable, titles without a lesson say Unavailable, ready lessons open.
 
+## Mini-stories (from 2026-12-13, physical iPhone)
+
+- [ ] Both Discover tabs reachable with one thumb; the chosen tab is remembered after closing the app.
+- [ ] New suggestions writes a batch once; the genre filter and the title language change nothing in Usage.
+- [ ] A story opens in the player labelled Fiction; who speaks in a dialogue is clear by ear; speaker names appear only
+      when reading.
+- [ ] Back to Mini-stories returns to the same row; Completed stays after replay.
+- Content quality and lexical adaptation: [live-acceptance.md](live-acceptance.md), Parts B and C.
+
 ## Images (only after an image provider is authorized)
 
 - [ ] With the mock (development only): images appear on the first listening of planned sentences, captioned, and

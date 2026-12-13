@@ -63,3 +63,34 @@ completion and comprehension) before any claim of benefit.
 - Titles in the support language by default (topic context), Japanese on request.
 - Interest is the learner's explicit choice of areas and categories; no recommendation model narrows what is shown.
 - Review stays the systematic mechanism for retention; news supplies compelling input.
+
+## Phase 2: individual challenge and narrative variety
+
+Added for Mini-stories (2026-12-13). Same conventions: findings, populations and limits; hypotheses kept apart.
+
+| Topic | What was studied and found | Population and task | Limits | Source |
+| --- | --- | --- | --- | --- |
+| Coverage in reading | Comprehension of fiction texts increased with the share of known words; the authors estimated that about 98% coverage was needed for adequate unassisted reading comprehension. | Learners of English reading a short fiction text with known words replaced by nonwords. | Reading, not listening; a 2023 replication could not fully reproduce the result. | Hu, M. & Nation, I. S. P. (2000). Unknown vocabulary density and reading comprehension. *Reading in a Foreign Language*, 13(1), 403–430. |
+| No sharp threshold | The relation between the percentage of words known and reading comprehension was roughly linear; no coverage level where comprehension suddenly rises. Later reviews summarize about 60% comprehension at 95% coverage and 70% at 98%. | Learners from 8 countries; a vocabulary test on words from two texts, then comprehension tests. | Reading; figures as summarized by secondary sources (full text not read). | Schmitt, N., Jiang, X. & Grabe, W. (2011). The percentage of words known in a text and reading comprehension. *The Modern Language Journal*, 95(1), 26–43. |
+| Thresholds as probabilities | An optimal threshold of about 8,000 word families for 98% coverage and a minimal one of 4,000–5,000 for 95%, framed as probabilistic: adequate comprehension below them is possible but less likely. | Learners' vocabulary measured with a test; comprehension from a university entrance exam. | Reading; English word families; proper nouns included in coverage. | Laufer, B. & Ravenhorst-Kalovski, G. C. (2010). Lexical threshold revisited. *Reading in a Foreign Language*, 22(1), 15–30. |
+| Context and learning meaning | Learners who met target words in more informative contexts scored higher on tests of meaning; the quality of context may matter more for meaning than the number of encounters. | Japanese university learners of English; 10 target words in short contexts of rated informativeness. | Reading; short contexts; immediate tests. | Webb, S. (2008). The effects of context on incidental vocabulary learning. *Reading in a Foreign Language*, 20(2), 232–245. |
+| Desirable difficulties | Some difficulties during learning (spacing, interleaving, retrieval, varied conditions) slow apparent progress but improve long-term retention; others are simply undesirable. The level of difficulty matters. | Review of laboratory and classroom research. | General learning research; it does not specify how many unknown words are desirable in a listening text. | Bjork, E. L. & Bjork, R. A. (2011). Making things hard on yourself, but in a good way. In *Psychology and the Real World*, 56–64. |
+
+**What does not transfer.** All coverage figures come from English and mostly from reading; for listening, van Zeeland &
+Schmitt (2013, above) favoured 95%. Japanese segmentation changes what "a word" is, and the app counts the model's own
+word tokens with its documented rules, so its 92–98% band is a design reference, not a validated threshold for
+Japanese or for this learner. No study found here sets an individual optimum for challenge.
+
+**Phase 2 hypotheses (not evidence).**
+
+5. A story pitched near 95% predicted familiarity by ear, with its unfamiliar words spread out and inferable from
+   context, keeps listening comprehensible while giving some words to learn (coverage research, Webb 2008).
+6. Adjusting that target slowly from the learner's own signals suits the individual better than a fixed level
+   (untested; the controller is deliberately conservative so that it cannot do much harm if the hypothesis is wrong).
+7. Varied narrative forms, settings and characters keep fiction compelling over months (compelling-input and curiosity
+   work above; no study of narrative variety in listening practice was found).
+8. Spoiler-free fiction titles that name the situation but not the resolution invite listening, as for news.
+
+Each could be studied later with the diagnostics the app keeps (predictions before listening, help by modality, the
+optional rating, later retrieval of the same words), as observational comparisons within one learner, never as proof
+of causal benefit.

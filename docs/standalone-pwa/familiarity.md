@@ -267,3 +267,11 @@ encountered words and 5,000 stored outcomes, all synthetic.
 The first opening reads every evidence event. After that, the model is kept in memory and only the words that changed
 are reread through an index (`evidence.lexemeId`), so a tap in a lesson no longer rereads everything. Compacting or
 archiving old events was not needed at this scale and was not built.
+
+
+## Use in mini-stories (2026-12-13)
+
+Mini-stories use these estimates in both modalities, unchanged: a profile chosen at selection, the target coverage by
+ear, type and content-word coverage beside the established metric, clusters in key sentences and one revision at
+most. The estimator itself, its training, evaluation and activation rules did not change. See
+[stories.md](stories.md#5-individual-lexical-challenge).

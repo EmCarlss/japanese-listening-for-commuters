@@ -450,6 +450,30 @@ hash, reservation before work, settlement or conservative failure, restart recov
 existing table gained a `kind` column (migration 2); lesson request hashes are unchanged, so a lesson request retried
 across the update is still the same job.
 
+### 37. Mini-stories from locally sampled specifications (2026-12-13)
+
+Variety is designed, not hoped for: a versioned taxonomy of 29 narrative dimensions, compatibility rules and a seeded,
+history-aware weighted sampler run on the device; the model writes titles and plans for the specifications it is
+given, and a story only when one is chosen. Proposals are matched by device-assigned ids. See [`stories.md`](stories.md).
+
+### 38. Individual lexical challenge as a separate, slow controller (2026-12-13)
+
+Competence (the familiarity estimator), challenge tolerance (a 92–98% target starting at 95%) and the general level are
+three separate things. The target moves at most 0.5 points per story after three stories of consistent, smoothed
+evidence, and is held whenever the level changed after the same story. The estimator, FSRS and Review are unchanged.
+
+### 39. Generation shaped before writing, measured after, revised at most once (2026-12-13)
+
+A compact profile computed at selection (familiar, challenge and avoid words by modality) and the target go to the
+writer; afterwards the device measures coverage by ear and as reading, type and content coverage and clusters in key
+sentences, and asks for one revision only when the shortfall is material and evidence-backed. The better version is
+kept by explicit rules.
+
+### 40. One voice for dialogue; speakers as metadata (2026-12-13)
+
+Stories must be understandable through the single configured voice. Speakers are stored per sentence and shown only in
+the reading stage. Multi-speaker audio needs a new provider path, several voices and authorization, and is deferred.
+
 ## Reused and new
 
 | Area | Source |

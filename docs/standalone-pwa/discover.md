@@ -2,7 +2,7 @@
 
 How the content-discovery home screen works: what it shows, where the news comes from, how a title becomes a lesson,
 and what is stored, sent and paid for. Phase 1 (2026-12-13) implements News; Phase 2 adds Mini-stories to the same
-catalogue. Research behind the design: [research-discover.md](research-discover.md). Status, tests and handover:
+catalogue ([stories.md](stories.md)): both tabs share rows, states, title language, player and return. Research behind the design: [research-discover.md](research-discover.md). Status, tests and handover:
 [discover-report.md](discover-report.md).
 
 ## 1. Navigation
@@ -40,7 +40,7 @@ Science and technology
   …
 ```
 
-- **Header.** The tab title (News; a two-tab selector appears when Mini-stories become available), the title-language
+- **Header.** The tabs News and Mini-stories (arrow keys move between them; the choice is remembered), the title-language
   switch (あ: Japanese titles, remembered) and Settings. No welcome text, slogans, statistics or decoration.
 - **Areas.** One chip per geographical view, horizontally scrollable; **+** opens Settings → News. Switching areas never
   searches.
@@ -211,8 +211,9 @@ another level is not offered in Phase 1.
 
 ## 10. From title to lesson
 
-Selecting a title creates a lesson with `source: "news"` and `news: { entryId, title, reports }` (at most the three
-newest reports), using the remembered length (10 sentences by default), level (Auto or N5–N1), support language and
+Selecting a title creates a lesson with `source: "news"` and `news: { entryId, title, reports, profile }` (at most the
+three newest reports; since Phase 2, up to 60 words the learner very probably knows by ear, which the writer may prefer
+for surrounding language while facts and terminology come first), using the remembered length (10 sentences by default), level (Auto or N5–N1), support language and
 definition level. No form is shown. The server verifies the signatures before reserving money, skips research (the
 reports are the brief), and writes with the existing writer, validator, repair and learning aids. The lesson's sources
 are the reports' sources; a source whose date could not be established keeps an empty date rather than another one.
@@ -262,7 +263,8 @@ for; collecting it is a free status request. The server keeps the result for 24 
 | localStorage | Preferences (`news`, `discoverTab`), Discover view state, pending refresh and lesson requests | Until changed |
 | Server SQLite | Job records (request hash, stage; results for 24 hours), the ledger, the signing key | Unchanged policy |
 
-The upgrade to version 6 only adds a store and an index; existing lessons, audio and learner data are untouched.
+Phase 2: IndexedDB 7 adds `stories`, and backup version 5 adds story proposals, the variation history and the challenge
+state ([stories.md](stories.md#9-storage-backup-and-cost)). The upgrade to version 6 only adds a store and an index; existing lessons, audio and learner data are untouched.
 **Backup version 4** (Words → Export) adds the saved lessons, their positions (with start and completion), the
 catalogue entries that lessons were made from (so the link and the signed provenance survive) and the news
 preferences. Unselected entries are transient and not exported; audio is not exported. Import accepts versions 1–4:

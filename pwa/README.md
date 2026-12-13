@@ -24,6 +24,11 @@ ideally by a native speaker, before they are considered settled. See [the archit
   bounded and budgeted; nothing is searched on its own. Tapping a title writes a ten-sentence lesson from the verified
   reports, or opens the one already made; each title shows whether it is ready, in progress or completed. See
   [docs/standalone-pwa/discover.md](../docs/standalone-pwa/discover.md).
+- **Mini-stories.** The second Discover tab: short fiction written for this learner. A local engine samples varied,
+  compatible narrative specifications (genre, setting, era, protagonist, form, perspective, structure, techniques…);
+  New suggestions asks the model for titles and plans; a tap writes the story with the current level and a vocabulary
+  profile aimed at about 95% familiar words by ear, adjusted slowly within 92–98%. See
+  [docs/standalone-pwa/stories.md](../docs/standalone-pwa/stories.md).
 - **Four destinations.** Discover, Review, Lessons and Words in a bottom tab bar on phones and a rail on wide screens;
   Settings from the header.
 - **Listening-first lessons.** The touch-friendly progress indicator is the stage navigation: Listen → Read and understand → Listen again → Next. New sentences start obscured as
@@ -181,14 +186,17 @@ review state) are stored in the browser's IndexedDB on the device. The server re
 - with a news refresh: the area refreshed (country code and the names of region, municipality or town as typed), the
   support language, the date and time zone, the categories shown, and short summaries and addresses of up to 40 news
   events already on the device; with a news lesson or a title request: the reports of the events concerned, which the
-  server itself produced and signed.
+  server itself produced and signed, and up to 60 words the learner very probably knows;
+- with story suggestions: the sampled specifications, the support language, level, length and up to 30 recent titles;
+  with a story: the chosen proposal, the target and a compact profile (at most 60 familiar, 10 challenge and 16 avoid
+  words as lemmas, readings and meanings), never history or estimates.
 
 The home location is never detected and never sent except as the name of an area being refreshed.
 
 Learner data otherwise never leaves the device unless the learner exports it. Browser storage can be cleared by the
 system or the learner, and nothing synchronizes between devices. The Words screen exports everything as a file
-(version 4: words, evidence, the familiarity model's examples, lessons with their progress, the news entries lessons
-were made from, and the news preferences).
+(version 5: words, evidence, the familiarity model's examples, lessons with their progress, the news entries and story
+proposals lessons were made from, the news preferences, the story variation history and the lexical challenge state).
 
 ## Layout
 

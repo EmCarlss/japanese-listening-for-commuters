@@ -84,3 +84,10 @@ material, not the level. Manual levels are never changed by the app.
 - Whether Luna's Japanese actually differs appropriately between levels, and whether N4 versions of complex subjects
   stay accurate and interesting. This needs a reader of Japanese, using the acceptance set.
 - Whether the adaptive thresholds move the level sensibly over weeks of real use.
+
+
+## Level and lexical challenge (2026-12-13)
+
+The level steers grammar, syntax and register. The individual lexical challenge of mini-stories (the share of familiar
+words, 92–98%) is a separate, slower controller; it is held when the level changed after the same story, so the two
+never move together. See [stories.md](stories.md#7-moving-the-target).

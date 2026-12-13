@@ -312,3 +312,20 @@ Product-owner decisions of 2026-12-13 (Discover, Phase 1 of 2):
   Completion is never undone by replay. Selecting or completing content creates no vocabulary evidence.
 - Mini-stories (Phase 2) extend this catalogue (kind `story`, same rows, states, navigation and job store); do not fork
   it. See `docs/standalone-pwa/discover.md` and `docs/standalone-pwa/discover-report.md`.
+
+Product-owner decisions of 2026-12-13 (Mini-stories, Phase 2 of 2):
+
+- Start every new task from `docs/standalone-pwa/README.md`, the documentation index. Keep it, the design documents and
+  the tests in step with the code; prompts should only need to state what is new.
+- Real-provider acceptance happens on the deployed app (`docs/standalone-pwa/live-acceptance.md`); local work and tests
+  use mock providers and need no credentials. Do not ask for firewall changes.
+- Story variety comes from the local taxonomy and sampler (`shared/stories/`), never from asking the model for random
+  stories. Specifications are versioned; change the taxonomy only with a version bump and the diversity measurement
+  (`npm run measure-stories`). Synthetic diversity is not evidence of narrative quality.
+- Keep competence (the familiarity estimator), the lexical challenge target (92–98%, start 95%, slow, bounded) and the
+  general level separate; never move level and target after the same story; never show numeric targets or coverage
+  to the learner. Coverage is a prediction, not measured comprehension.
+- The familiarity profile shapes generation before writing; one revision at most, only for material, evidence-backed
+  problems, never for high coverage or small deviations, never by inserting words to lower coverage.
+- News may prefer familiar words but facts and terminology come first; Review's policy, FSRS and retrieval are not
+  changed by story logic. Selection, completion and interest are never knowledge.
