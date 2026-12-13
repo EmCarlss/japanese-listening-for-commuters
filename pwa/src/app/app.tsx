@@ -7,7 +7,7 @@ import { LoginScreen } from "../screens/login.tsx";
 import { NewLessonScreen } from "../screens/new-lesson.tsx";
 import { PlayerScreen } from "../screens/player.tsx";
 import { SettingsScreen } from "../screens/settings.tsx";
-import { ReviewScreen } from "../screens/review.tsx";
+import { ReviewHome, WordExercises } from "../screens/review.tsx";
 import { WordsScreen } from "../screens/words.tsx";
 import { api, unauthenticatedEvent } from "./api.ts";
 import { AppProvider } from "./context.tsx";
@@ -85,7 +85,7 @@ function Screens({ onSignedOut }: { onSignedOut: () => void }) {
       {route.name === "lesson" && <PlayerScreen id={route.id} />}
       {route.name === "lab" && <LabScreen />}
       {route.name === "words" && <WordsScreen />}
-      {route.name === "review" && <ReviewScreen key={`${route.mode ?? "full"}-${route.lessonId ?? ""}`} mode={route.mode ?? "full"} lessonId={route.lessonId} />}
+      {route.name === "review" && (route.mode ? <WordExercises key={route.mode} mode={route.mode} /> : <ReviewHome />)}
       {route.name === "settings" && <SettingsScreen onSignedOut={onSignedOut} />}
       {update.ready && route.name !== "lesson" && (
         <div className="update-pill" role="status">

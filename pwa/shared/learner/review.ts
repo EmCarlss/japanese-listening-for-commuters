@@ -6,9 +6,17 @@ import { type Dimension, dimensions, type Lexeme, type Rating, type ReviewCard, 
 // default parameters and desired retention of 0.9, without fuzz so schedules are reproducible. Each sense has one card
 // per dimension, so passing a reading review never postpones a listening review.
 //
-// Self-assessment is not measurement: the learner rates a silent retrieval attempt. When help was visible before the
-// rating (a hint, a replay at slow speed, the sentence text), a Good or Easy rating is scheduled as Hard and the card
-// remembers that the attempt was assisted, so it never counts as unaided recall.
+// Self-assessment is not measurement: the learner rates a silent retrieval attempt. Three answers are offered, each a
+// distinct FSRS grade: Missed (Again), Unsure (Hard) and Knew it (Good). Easy is not offered. Its only effect is a
+// faster-growing interval for trivially easy items, and the words that reach review are by selection the ones that are
+// not trivially easy; offering it would cost a fourth button on every review for a rarely meaningful distinction. Easy
+// ratings already recorded and imported keep their meaning.
+//
+// Help before the answer: the hints offered stay in the tested modality (the word again more slowly; for a written
+// word, its sentence). A success after such a hint is a retrieval with difficulty, so Knew it is scheduled as Hard, and
+// the card remembers that the attempt was assisted, so it never counts as unaided recall. A hint that changed the
+// modality (showing the text of a sentence in a listening test) would mean the tested retrieval failed, and would have
+// to be scheduled as Again; no such hint is offered.
 
 const scheduler = fsrs(generatorParameters({ enable_fuzz: false }));
 const fsrsRating: Record<Rating, Grade> = {
@@ -32,6 +40,24 @@ function toCard(card: ReviewCard | undefined, now: Date): Card {
     state: card.state as State,
     ...(card.lastReview ? { last_review: new Date(card.lastReview) } : {}),
   } as Card;
+}
+
+/** The answers offered after a retrieval attempt, and the grade each schedules. */
+export type Answer = "missed" | "unsure" | "knew";
+export const answers = ["missed", "unsure", "knew"] as const satisfies readonly Answer[];
+export const answerRating: Record<Answer, Rating> = { missed: "again", unsure: "hard", knew: "good" };
+
+/**
+ * The cards a check in a review lesson updates. The check is a connected-speech retrieval: hearing the word in a new
+ * sentence, before reading it, and understanding it. Its own card is the connected card. Knowing it also demonstrates
+ * the easier tasks it contains (recognizing the word by ear, knowing its meaning), so Knew it also counts for those
+ * cards when they were what the word was chosen for. Missed or Unsure says nothing certain about the easier tasks (the
+ * learner may know the meaning but not catch the word in speech), so it updates only the connected card. Reading and
+ * pronunciation cards are never updated by a listening check.
+ */
+export function lessonCheckCards(chosenFor: readonly Dimension[], answer: Answer): Dimension[] {
+  const implied = answer === "knew" ? chosenFor.filter(dimension => dimension === "listening" || dimension === "meaning") : [];
+  return ["connected", ...new Set(implied)];
 }
 
 /** The rating the scheduler receives: a success with help visible counts as Hard. */
@@ -73,7 +99,8 @@ export function recallProbability(card: ReviewCard | undefined, now: Date): numb
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-export type ReviewActivity = "auditory" | "connected" | "orthographic" | "pronunciation" | "meaning";
+/** lesson-check: understanding a review word when first hearing it in a new sentence of a review lesson. */
+export type ReviewActivity = "auditory" | "connected" | "orthographic" | "pronunciation" | "meaning" | "lesson-check";
 
 /** The activity that tests each dimension. */
 export const activityFor: Record<Dimension, ReviewActivity> = {

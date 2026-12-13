@@ -25,6 +25,7 @@ import {
   type Source,
   type Word,
 } from "../../shared/lesson/model.ts";
+import { jlptLevels } from "../../shared/lesson/levels.ts";
 import {
   addDays,
   daysBetween,
@@ -61,6 +62,23 @@ const practiceTarget = z.object({
   pos: z.enum(partsOfSpeech).optional(),
   seenIn: z.array(practiceText).max(2),
   reasons: z.array(z.string().max(40)).max(practiceLimits.maxReasons),
+  support: z.literal("high").optional(),
+}).strict();
+
+const lemmaText = z.string().trim().min(1).max(40);
+const practiceSettings = z.object({
+  kind: z.enum(practiceKinds),
+  targets: z.array(practiceTarget).min(1).max(practiceLimits.maxTargets),
+  style: z.enum(["story", "sentences"]).optional(),
+  focus: z.enum(["balanced", "listening", "reading"]).optional(),
+  profile: z.object({
+    familiar: z.array(lemmaText).max(practiceLimits.maxProfile),
+    avoid: z.array(lemmaText).max(practiceLimits.maxAvoid),
+  }).strict().optional(),
+  revise: z.object({
+    sentences: z.array(practiceText).min(1).max(sentenceCounts.max),
+    replace: z.array(z.object({ lemma: lemmaText, reading: z.string().trim().min(1).max(80) }).strict()).min(1).max(practiceLimits.maxReplace),
+  }).strict().optional(),
 }).strict();
 
 export const settingsSchema = z.object({
@@ -71,7 +89,9 @@ export const settingsSchema = z.object({
   register: z.enum(registers),
   learnerLevel: z.enum(learnerLevels).optional(),
   date: z.string(),
-  practice: z.object({ kind: z.enum(practiceKinds), targets: z.array(practiceTarget).min(1).max(practiceLimits.maxTargets) }).strict().optional(),
+  practice: practiceSettings.optional(),
+  level: z.enum(jlptLevels).optional(),
+  levelChoice: z.enum(["manual", "adaptive"]).optional(),
 }).strict();
 
 const token = z.object({
@@ -290,6 +310,8 @@ export function checkSettings(input: unknown, now: Date):
       learnerLevel: settings.learnerLevel ?? defaultLearnerLevel,
       date: settings.date,
       ...(settings.practice ? { practice: settings.practice } : {}),
+      ...(settings.level ? { level: settings.level } : {}),
+      ...(settings.level && settings.levelChoice ? { levelChoice: settings.levelChoice } : {}),
     },
   };
 }
@@ -440,6 +462,8 @@ export function validateLesson(request: {
       source: settings.source,
       register: settings.register,
       learnerLevel: settings.learnerLevel ?? defaultLearnerLevel,
+      ...(settings.level ? { level: settings.level } : {}),
+      ...(settings.level && settings.levelChoice ? { levelChoice: settings.levelChoice } : {}),
       date: settings.date,
       createdAt: request.createdAt,
       sources: request.sources.map(source => ({ ...source })),

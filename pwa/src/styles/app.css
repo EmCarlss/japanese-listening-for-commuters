@@ -1038,6 +1038,14 @@ select.field {
 
 /* One tree for every width. On phones the explanation card overlays the lower stage (same grid cell), so nothing
  * moves when it opens; on wide screens it becomes its own column. The learning state never depends on the layout. */
+.player,
+.exercise {
+  --veil: color-mix(in srgb, var(--ink) 17%, transparent);
+  --veil-quiet: color-mix(in srgb, var(--ink) 9%, transparent);
+  --veil-spoken: color-mix(in srgb, var(--spoken) 62%, transparent);
+  --veil-past: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
 .player {
   --reserve: 176px;
   --veil: color-mix(in srgb, var(--ink) 17%, transparent);
@@ -1055,7 +1063,8 @@ select.field {
   overflow: hidden;
 }
 
-:root[data-theme="dark"] .player {
+:root[data-theme="dark"] .player,
+:root[data-theme="dark"] .exercise {
   --veil: color-mix(in srgb, var(--ink) 19%, transparent);
   --veil-quiet: color-mix(in srgb, var(--ink) 11%, transparent);
   --veil-past: color-mix(in srgb, var(--ink) 25%, transparent);
@@ -3126,47 +3135,153 @@ table.results th {
   color: var(--accent);
 }
 
-/* Review: one item at a time, silent recall, then a self-rating. */
+/* Review: one screen, one primary action at the bottom, within thumb reach. */
+.review-home,
 .review-screen {
-  display: grid;
-  align-content: start;
-  gap: 14px;
+  display: flex;
+  flex-direction: column;
 }
 
-.review-empty {
+.review-home-body {
+  flex: 1;
   display: grid;
+  align-content: center;
+  justify-items: center;
   gap: 12px;
-  font-size: 15px;
+  padding: 24px 8px;
+  text-align: center;
+}
+
+.review-home-count {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 17px;
   color: var(--ink-2);
 }
 
-.review-empty .button {
-  justify-self: start;
+.review-home-count strong {
+  font: 700 60px/1 var(--font-display);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
-.review-card {
-  display: grid;
-  gap: 14px;
-  padding: 18px 18px 14px;
+.review-home-count .spinner {
+  margin-bottom: 8px;
 }
 
-.review-prompt {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
+.review-home-message {
+  max-width: 32ch;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink-2);
 }
 
-.review-card > .state-badge {
-  justify-self: start;
-}
-
-.review-stage {
+.review-home-actions {
   display: grid;
   justify-items: center;
-  gap: 10px;
-  min-height: 120px;
+  gap: 4px;
+  padding-top: 8px;
+}
+
+.button.large {
+  min-height: 58px;
+  font-size: 17px;
+  border-radius: 18px;
+}
+
+.spinner {
+  width: 26px;
+  height: 26px;
+  border: 2.5px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+.text-button {
+  justify-self: end;
+  min-height: var(--tap);
+  padding: 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.review-screen .topbar {
+  grid-template-columns: 96px 1fr 96px;
+}
+
+/* On wide screens the action follows the content instead of sitting at the bottom of a tall window. */
+@media (min-width: 760px) {
+  .review-home-body {
+    flex: 0 0 auto;
+    padding-top: 16vh;
+  }
+
+  .review-home-actions,
+  .exercise-actions,
+  .review-done .button {
+    width: 100%;
+    max-width: 380px;
+    margin-inline: auto;
+  }
+}
+
+/* Word exercises: say what is asked, reveal nothing before the attempt, then three answers. */
+.exercise {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 6px;
+  animation: fade-in 0.2s var(--ease);
+}
+
+.exercise-prompt {
+  font: 600 17px/1.4 var(--font-ui);
+  text-align: center;
+}
+
+.exercise-stage {
+  display: grid;
+  justify-items: center;
   align-content: center;
+  gap: 18px;
+  min-height: 150px;
   padding: 8px 0;
+}
+
+.exercise-stage .japanese {
+  text-align: center;
+}
+
+.exercise-answer {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  animation: fade-in 0.2s var(--ease);
+}
+
+.exercise-actions {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.exercise-actions .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exercise-actions .link-button svg {
+  width: 18px;
+  height: 18px;
 }
 
 .review-written {
@@ -3194,13 +3309,12 @@ table.results th {
   align-items: center;
   gap: 10px;
   height: 64px;
-  padding: 0 26px;
+  padding: 0 28px;
   border-radius: 32px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-size: 17px;
   font-weight: 700;
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .review-play svg {
@@ -3209,36 +3323,17 @@ table.results th {
   fill: currentColor;
 }
 
+.review-play:active {
+  transform: scale(0.97);
+}
+
 .review-sentence {
   font: 400 18px/1.7 var(--font-ja);
   text-align: center;
 }
 
-.review-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-.review-actions .review-sentence {
-  flex-basis: 100%;
-}
-
-.review-answer {
-  display: grid;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  animation: fade-in 0.2s var(--ease);
-}
-
-.review-answer .button {
-  justify-self: start;
-}
-
 .review-answer-word {
-  font: 500 26px/1.7 var(--font-ja);
+  font: 500 28px/1.7 var(--font-ja);
 }
 
 .review-answer-word rt {
@@ -3247,13 +3342,14 @@ table.results th {
 }
 
 .review-answer-meaning {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
 }
 
 .review-kanji-words {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px 18px;
   margin: 0;
   padding: 0;
@@ -3261,66 +3357,155 @@ table.results th {
   font: 500 22px/1.8 var(--font-ja);
 }
 
-.rating-buttons {
+.answer-buttons {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 4px;
+  width: 100%;
 }
 
-.rating-button {
+.answer-button {
   display: grid;
   justify-items: center;
+  align-content: center;
   gap: 2px;
-  min-height: 62px;
-  padding: 8px 4px;
+  min-height: 58px;
+  padding: 6px 4px;
   border-radius: var(--radius-m);
   background: var(--surface-2);
+  font-size: 16px;
+  font-weight: 600;
   transition: transform 0.12s var(--ease), background-color 0.15s;
 }
 
-.rating-button strong {
-  font-size: 15px;
-}
-
-.rating-button span {
+.answer-button span {
   font-size: 11.5px;
+  font-weight: 400;
   color: var(--ink-3);
   text-align: center;
 }
 
-.rating-button[data-rating="again"] strong {
+.answer-button[data-answer="missed"],
+.answer-button[data-answer="missed"] strong {
   color: var(--spoken);
 }
 
-.rating-button[data-rating="good"] strong,
-.rating-button[data-rating="easy"] strong {
+.answer-button[data-answer="knew"],
+.answer-button[data-answer="knew"] strong {
   color: var(--success);
 }
 
-.rating-button:active {
+.answer-button:active {
   transform: scale(0.96);
 }
 
-.review-secondary {
+.review-done {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.review-done strong {
+  font: 700 22px/1.3 var(--font-display);
+  color: var(--ink);
+}
+
+.review-done .button {
+  margin-top: 18px;
+}
+
+.review-complete-mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+
+.review-complete-mark svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.4;
+}
+
+/* In a review lesson: review words are marked only once readable; the outlined word of a question stays hidden. */
+.japanese .word[data-target] {
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.japanese .word[data-marked][data-visible="false"]::before {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.japanese[data-veil="blur"] .word[data-marked][data-visible="false"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.lesson-check {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(100%, 420px);
+  margin: 2px auto 10px;
+  animation: fade-in 0.2s var(--ease);
+}
+
+.lesson-check-question {
+  font-size: 15px;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.lesson-check-word {
+  font: 600 18px/1.4 var(--font-ja);
+  color: var(--ink);
+}
+
+.lesson-check-answers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.lesson-check .answer-button {
+  min-height: 48px;
+}
+
+.review-complete {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(var(--safe-top) + 24px) calc(var(--safe-right) + 20px) calc(var(--safe-bottom) + 28px) calc(var(--safe-left) + 20px);
+  background: var(--bg);
+  animation: fade-in 0.25s var(--ease);
 }
 
-.review-secondary .link-button {
-  display: inline-flex;
+.level-feedback {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  color: var(--ink-3);
+  justify-content: center;
+  gap: 8px;
+  margin: 2px auto 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
 }
 
-.review-secondary svg {
-  width: 16px;
-  height: 16px;
-}
-
-/* A brief review offered between sentences, and the practice report at the end of practice material. */
+/* A brief review offered between sentences. */
 .review-moment {
   display: flex;
   flex-wrap: wrap;
@@ -3337,45 +3522,7 @@ table.results th {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-}
-
-.review-entry-main {
-  display: grid;
-  gap: 2px;
-  text-align: left;
-}
-
-.review-entry-main span {
-  font-size: 13px;
-  color: var(--ink-3);
-}
-
-/* Practice material: kinds, theme and the chosen review words with the reasons for each. */
-.practice-section {
-  display: grid;
   gap: 14px;
-}
-
-.practice-kinds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.practice-kinds .chip[aria-checked="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.practice-targets {
-  display: grid;
-  gap: 8px;
-  padding: 14px 16px;
-}
-
-.practice-targets .field-label {
-  margin: 0;
 }
 
 .hint {
@@ -3384,46 +3531,96 @@ table.results th {
   color: var(--ink-3);
 }
 
-.practice-targets .hint,
-.review-answer .hint,
-.review-empty .hint {
-  font-size: 12.5px;
-  line-height: 1.45;
+/* New lesson: one compact level control; everything else behind More options. */
+.level-control button {
+  padding: 0 4px;
+  font-size: 13.5px;
+}
+
+.level-caption {
+  margin: 6px 4px 0;
+  min-height: 1.4em;
+  font-size: 13.5px;
   color: var(--ink-3);
 }
 
-.practice-targets ul {
+.sheet-section.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.disclosure svg {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.2s var(--ease);
+}
+
+.disclosure[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.more-options .group {
+  margin-top: 6px;
+}
+
+/* Developer diagnostics in the lab. */
+.lab-learner {
+  display: grid;
+  gap: 10px;
+}
+
+.lab-details {
   display: grid;
   gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 12px 14px;
 }
 
-.practice-targets li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 2px 12px;
+.lab-details summary {
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.practice-target-word {
-  font: 500 18px/1.6 var(--font-ja);
-  grid-row: span 2;
+.lab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.practice-target-word rt {
-  font-size: 0.5em;
+.lab-table caption {
+  text-align: start;
+  padding: 6px 0;
   color: var(--ink-3);
 }
 
-.practice-target-gloss {
-  font-size: 14px;
+.lab-table th,
+.lab-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
 }
 
-.practice-target-reasons {
-  font-size: 12px;
-  color: var(--ink-3);
+.lab-table th[scope="row"] {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 /* An illustration during first listening: modest, captioned with what it is, easy to hide. */

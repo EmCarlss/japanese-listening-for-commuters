@@ -91,3 +91,28 @@ export function retentionOutcomes(lexemes: readonly Lexeme[], evidence: readonly
 export function rate(cell: Cell, minimum = 5): number | null {
   return cell.n >= minimum ? cell.recalled / cell.n : null;
 }
+
+/**
+ * Unaided recall by retention interval: the time between the most recent meaningful contact with the word (an
+ * encounter or a retrieval attempt) and the outcome, from the inputs stored with each outcome. Time since first meeting
+ * a word overstates retention when the word was heard again yesterday; this does not. Outcomes recorded before
+ * encounters were tracked have no known interval and are counted apart, never guessed.
+ */
+export function retentionByContact(examples: readonly { readonly snapshot: Pick<import("./familiarity.ts").Snapshot, "exposures" | "daysSinceExposure" | "daysSinceAttempt">; readonly y: 0 | 1 }[]) {
+  // first: no earlier contact on record, so the outcome says nothing about retention.
+  const cells = { under1d: empty(), "1d": empty(), "7d": empty(), "30d": empty(), first: empty(), unknown: empty() };
+  for (const { snapshot, y } of examples) {
+    const intervals = [snapshot.daysSinceExposure, snapshot.daysSinceAttempt].filter((value): value is number => value !== null);
+    const cell = snapshot.exposures === null
+      ? cells.unknown
+      : intervals.length === 0
+      ? cells.first
+      : (() => {
+        const days = Math.min(...intervals);
+        return days >= 30 ? cells["30d"] : days >= 7 ? cells["7d"] : days >= 1 ? cells["1d"] : cells.under1d;
+      })();
+    cell.n++;
+    cell.recalled += y;
+  }
+  return cells;
+}

@@ -31,9 +31,16 @@ import { goBack, navigate } from "../app/router.ts";
 import { useReviewCount } from "./review.tsx";
 import { loadPlan, preparePlan, sentenceRequest, useSentenceImage, withheld } from "../app/visuals.ts";
 import type { VisualPlan } from "../../shared/visual/model.ts";
-import { observeUnit, observeWord } from "../app/learner.ts";
+import { observeUnit, observeWord, recordEncounters, recordLessonCheck } from "../app/learner.ts";
+import type { Answer } from "../../shared/learner/review.ts";
+import type { PlannedTarget } from "../../shared/learner/plan.ts";
+import { applyLesson, type LessonSignals } from "../../shared/learner/level.ts";
+import { type Estimator, loadEstimator, saveLevelState, startingLevel, trainAfterReview } from "../learner/estimator.ts";
+import { targetTokens } from "../learner/review-lesson.ts";
+import type { AudioPlan } from "../lesson/plan.ts";
 import { slowWordPlan, spellPlan } from "../lesson/articulation.ts";
 import { type PlayerAction, planFor, prefetchRequests } from "../lesson/plan.ts";
+import { LessonCheck, LevelFeedback, ReviewComplete } from "../ui/review-moments.tsx";
 import {
   initialSession,
   listeningAgain,
@@ -129,6 +136,26 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   sessionRef.current = session;
   const heardUnits = useRef(new Set<string>());
 
+  // Review words of a review lesson, by token; checks already answered (kept across visits, so a word is never rated
+  // twice); words the learner asked about while listening (a later check of them counts as assisted).
+  const targets = useMemo(() => targetTokens(lesson), [lesson]);
+  const isReview = targets.size > 0;
+  const [checked, setChecked] = useState<Readonly<Record<string, Answer>>>({});
+  const helpedWhileListening = useRef(new Set<string>());
+  const heardWords = useRef(new Set<string>());
+  const heardSentences = useRef(new Set<string>());
+  const readWords = useRef(new Set<string>());
+  const estimator = useRef<Promise<Estimator> | null>(null);
+  const getEstimator = useCallback(() => (estimator.current ??= loadEstimator(startingLevel(getPrefs().level, getPrefs().register))), []);
+  const [levelDone, setLevelDone] = useState(false);
+  const [stay, setStay] = useState(false);
+  useEffect(() => {
+    void Promise.all([get("kv", `review-checks:${lesson.id}`), get("kv", `level-feedback:${lesson.id}`)]).then(([value, feedback]) => {
+      if (value && typeof value === "object") setChecked(value as Record<string, Answer>);
+      if (feedback) setLevelDone(true);
+    });
+  }, [lesson.id]);
+
   // Every state change goes through the ref first, so that presses faster than React renders each act on the
   // latest state and move exactly one step.
   const dispatch = useCallback((action: SessionAction) => {
@@ -199,6 +226,37 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     if (playback.status === "idle" && lastPlaying.current?.kind === "japanese") setCompletedUnit(lastPlaying.current.unit);
   }, [playback, unitKey]);
 
+  // Words heard: a Japanese recording that played to its end counts for all its words; one stopped or interrupted
+  // counts only for the words already spoken, when their timing is known. Recorded once per occurrence.
+  const previousPlayback = useRef<PlaybackState>(playback);
+  const lastSpoken = useRef(-1);
+  if (playback.status === "playing" && playback.plan.kind === "japanese") lastSpoken.current = spokenIndex;
+  useEffect(() => {
+    const before = previousPlayback.current;
+    previousPlayback.current = playback;
+    if (before.status !== "playing" || before.plan.kind !== "japanese") return;
+    if (playback.status === "playing" && playback.plan === before.plan) return;
+    const completedPlay = playback.status === "idle" && playback.completed === true;
+    const spoken = !completedPlay && before.tokens ? new Set(before.tokens.slice(0, lastSpoken.current + 1).map(token => token.tokenId)) : null;
+    lastSpoken.current = -1;
+    if (!completedPlay && !spoken) return;
+    const heard = wordsOfPlan(before.plan).filter(word => completedPlay || spoken?.has(word.id));
+    const sentenceOf = lesson.sentences.find(item => item.phrases.some(phrase => phrase.tokens.some(token => token.id === heard[0]?.id)));
+    const fresh = heard.filter(word => !heardWords.current.has(word.id));
+    if (!sentenceOf || fresh.length === 0) return;
+    for (const word of fresh) heardWords.current.add(word.id);
+    heardSentences.current.add(sentenceOf.id);
+    void recordEncounters(lesson, sentenceOf, fresh, "auditory");
+  }, [playback, lesson]);
+
+  // Words displayed for reading: an orthographic encounter, once per occurrence.
+  useEffect(() => {
+    const shown = sentence.phrases.filter(phrase => visibleIds.has(phrase.id)).flatMap(phrase => phrase.tokens.filter((token): token is Word => token.kind === "word")).filter(word => !readWords.current.has(word.id));
+    if (shown.length === 0) return;
+    for (const word of shown) readWords.current.add(word.id);
+    void recordEncounters(lesson, sentence, shown, "orthographic");
+  }, [visibleIds, sentence, lesson]);
+
   // Avoid flashing a loading indicator for audio that starts almost at once.
   useEffect(() => {
     if (playback.status !== "loading") {
@@ -221,8 +279,8 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   }, [imageRequest, assigned, imageWithheld, image, sentence.id, lesson]);
 
   useEffect(() => {
-    if (reviewOffer === "none" && reviewCount >= 2 && sentencesDone.current >= 5) setReviewOffer("open");
-  }, [step, reviewCount, reviewOffer]);
+    if (!isReview && reviewOffer === "none" && reviewCount >= 2 && sentencesDone.current >= 5) setReviewOffer("open");
+  }, [step, reviewCount, reviewOffer, isReview]);
 
   // Keep the selected word clear of the explanation below it, on screens too short for long sentences.
   const stageRef = useRef<HTMLDivElement>(null);
@@ -283,7 +341,11 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     const unit = `${current.mode}:${current.mode === "sentence" ? located.sentenceIndex : current.step}`;
     if ((state.status === "playing" || state.status === "loading") && state.plan.kind === "japanese") setResume({ unit, wordId: word.id });
     void controller.articulate(outcome.plan, tapAt);
-    if (recordEvidence) void observeWord(lesson, located.sentence, word, purpose, unitStage(lesson, current));
+    if (recordEvidence) {
+      const stage = unitStage(lesson, current);
+      if (stage === "listen") helpedWhileListening.current.add(word.id);
+      void observeWord(lesson, located.sentence, word, purpose, stage);
+    }
   }, [lesson, voice, model, controller, labels.articulationUnsupported, labels.spellUnavailable]);
 
   const toggleMain = useCallback((tapAt: number) => {
@@ -314,6 +376,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
       const hasDefinition = !!((word.definition && kanaDefinition(word.definition)) ||
         (word.definitionKana && kanaDefinition([[word.definitionKana]])));
       dispatch({ type: "select-hidden", wordId: word.id, hasDefinition });
+      helpedWhileListening.current.add(word.id);
       void observeWord(lesson, located.sentence, word, "listen-word-help", "listen");
       playWord(word, "slow-word", performance.now(), false);
       return;
@@ -335,6 +398,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     const sentence = locate(lesson, current.step).sentence;
     const kind = aid === "written" ? "reveal-written" : aid === "meaning" ? "translation" : aid;
     if (aid === "definition" && !word.definition) return;
+    helpedWhileListening.current.add(word.id);
     void observeWord(lesson, sentence, word, kind, "listen");
   }, [lesson, dispatch]);
 
@@ -344,6 +408,45 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     dispatch({ type: "reveal-meaning", wordId: word.id });
     void observeWord(lesson, locate(lesson, current.step).sentence, word, "translation", "read");
   }, [lesson, dispatch]);
+
+  // A review word's check: once per word per lesson, never blocking. Help with that word during listening makes it an
+  // assisted attempt.
+  const checkedRef = useRef(checked);
+  checkedRef.current = checked;
+  const answerCheck = useCallback((word: Word, planned: PlannedTarget, answer: Answer) => {
+    if (checkedRef.current[planned.id]) return;
+    const next = { ...checkedRef.current, [planned.id]: answer };
+    checkedRef.current = next;
+    setChecked(next);
+    void put("kv", `review-checks:${lesson.id}`, next);
+    const sentenceOf = locate(lesson, sessionRef.current.step).sentence;
+    void getEstimator().then(value => recordLessonCheck(lesson, sentenceOf, word, planned, answer, helpedWhileListening.current.has(word.id), new Date(), value));
+  }, [lesson, getEstimator]);
+
+  // The adaptive level learns from lessons written at it: once per lesson, at the end, with the learner's rating if given.
+  const reachedEnd = useRef(false);
+  const levelApplied = useRef(false);
+  const applyLevel = useCallback((rating?: LessonSignals["rating"]) => {
+    if (levelApplied.current || lesson.levelChoice !== "adaptive") return;
+    levelApplied.current = true;
+    const answers = Object.values(checkedRef.current);
+    const signals: LessonSignals = {
+      lessonId: lesson.id,
+      ...(rating ? { rating } : {}),
+      wordsHeard: heardWords.current.size,
+      wordsHelped: helpedWhileListening.current.size,
+      sentencesHeard: heardSentences.current.size,
+      checks: answers.length,
+      knownChecks: answers.filter(answer => answer === "knew").length,
+    };
+    void getEstimator().then(async value => {
+      await saveLevelState(applyLesson(value.levelState, signals, new Date()));
+      await put("kv", `level-feedback:${lesson.id}`, rating ?? "auto");
+    });
+  }, [lesson, getEstimator]);
+  useEffect(() => () => {
+    if (reachedEnd.current) applyLevel();
+  }, [applyLevel]);
 
   const setStage = useCallback((next: Stage) => dispatch({ type: "stage", stage: next }), [dispatch]);
   const chooseCycleStage = useCallback((next: "first" | "read" | "again") => dispatch({ type: "stage", stage: next === "read" ? "read" : "listen", resetListen: next === "first" }), [dispatch]);
@@ -401,6 +504,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
           else {
             dispatch({ type: "select-hidden", wordId: target.id, hasDefinition: !!((target.definition && kanaDefinition(target.definition)) ||
               (target.definitionKana && kanaDefinition([[target.definitionKana]]))) });
+            helpedWhileListening.current.add(target.id);
             void observeWord(lesson, locate(lesson, current.step).sentence, target, "listen-word-help", "listen");
           }
         },
@@ -445,6 +549,13 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   const selectedPosition = selected ? words.findIndex(item => item.word.id === selected.word.id) + 1 : 0;
   const articulatingPosition = articulatingId ? words.findIndex(item => item.word.id === articulatingId) + 1 : 0;
   const beatCount = articulation?.beats ?? 0;
+  if (atEnd && completed) reachedEnd.current = true;
+  const sentenceTargets = words.filter(item => targets.has(item.word.id));
+  const targetIds = useMemo(() => new Set(sentenceTargets.map(item => item.word.id)), [sentenceTargets.map(item => item.word.id).join(" ")]);
+  const pendingCheck = stage === "read" && !panelOpen
+    ? sentenceTargets.find(item => visibleIds.has(item.phraseId) && !checked[(targets.get(item.word.id) as PlannedTarget).id])
+    : undefined;
+  const practised = Object.keys(checked).length;
 
   return (
     <div className="player" data-stage={stage} data-panel={panelOpen ? (listenPanel && (session.peek?.definition || session.peek?.meaning) ? "tall" : true) : undefined}>
@@ -495,6 +606,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
             onWord={onWord}
             wordLabel={wordLabel}
             hiddenLabel={format(labels.hiddenSentence, { count: words.length })}
+            targetIds={targetIds}
           />
           <div className="beats-slot">
             {beatCount > 0 && (
@@ -505,6 +617,14 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
             <p className="translation" lang={lesson.supportLanguage} dir="auto">{mode === "phrase" ? sentence.phrases[phraseIndex].translation : sentence.translation}</p>
           )}
         </div>
+        {pendingCheck && (
+          <LessonCheck
+            key={pendingCheck.word.id}
+            word={pendingCheck.word}
+            labels={labels}
+            onAnswer={answer => answerCheck(pendingCheck.word, targets.get(pendingCheck.word.id) as PlannedTarget, answer)}
+          />
+        )}
         <div className="stage-actions">
           {imageRequest && assigned && !imageWithheld && !imageWanted && (
             <button type="button" className="chip" onClick={() => {
@@ -540,11 +660,25 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
             <button type="button" className="chip" onClick={() => setReviewOffer("declined")}>{labels.notNow}</button>
           </div>
         )}
-        {lesson.practice && atEnd && completed && (
-          <div className="review-moment practice-report" role="status">
-            <span>{format(lesson.practice.verification === "model" ? labels.practiceReport : labels.practiceReportMock, { included: lesson.practice.included.length, total: lesson.practice.targets.length })}</span>
-            {lesson.practice.included.length > 0 && <button type="button" className="chip" onClick={() => navigate({ name: "review", mode: "lesson", lessonId: lesson.id })}>{labels.checkPracticeWords}</button>}
-          </div>
+        {isReview && atEnd && completed && !stay && (
+          <ReviewComplete
+            labels={labels}
+            count={practised}
+            onStay={() => setStay(true)}
+            onDone={() => {
+              void put("kv", `review-done:${lesson.id}`, true);
+              applyLevel();
+              trainAfterReview(startingLevel(getPrefs().level, getPrefs().register));
+              controller.stop();
+              navigate({ name: "review" }, { replace: true });
+            }}
+          />
+        )}
+        {!isReview && atEnd && completed && lesson.levelChoice === "adaptive" && !levelDone && (
+          <LevelFeedback labels={labels} onRate={rating => {
+            setLevelDone(true);
+            applyLevel(rating);
+          }} />
         )}
       </main>
 
@@ -774,4 +908,13 @@ function DisplaySheet({ labels, prefs, onClose, children }: { labels: Labels; pr
       {children}
     </Sheet>
   );
+}
+
+/** The words a Japanese recording speaks: the phrase cut from it, or all its phrases, from a resume point if any. */
+function wordsOfPlan(plan: AudioPlan): Word[] {
+  if (plan.kind !== "japanese" || !plan.phrases) return [];
+  const phrases = plan.cut !== null ? [plan.phrases[plan.cut]].filter(Boolean) : plan.phrases;
+  const words = phrases.flatMap(phrase => phrase.tokens.filter((token): token is Word => token.kind === "word"));
+  const from = plan.startAtToken ? words.findIndex(word => word.id === plan.startAtToken) : 0;
+  return words.slice(Math.max(0, from));
 }

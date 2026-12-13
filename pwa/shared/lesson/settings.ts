@@ -1,3 +1,4 @@
+import type { JlptLevel } from "./levels.ts";
 import type { ContentSource, LearnerLevel, PartOfSpeech, Register } from "./model.ts";
 
 // The learner's lesson settings and the date arithmetic behind news windows. Adapted from the Skybridge plugin's
@@ -23,11 +24,43 @@ export type PracticeTarget = {
   readonly pos?: PartOfSpeech;
   /** Sentences the learner already met it in (at most two), so the new text can use another context. */
   readonly seenIn: readonly string[];
-  /** Why it was chosen, as codes (due:listening, possible:meaning, few-contexts, …). */
+  /** Why it was chosen, as codes (due:listening, possible:meaning, few-contexts, calibration:familiar, …). */
   readonly reasons: readonly string[];
+  /** high: repeatedly failed, so it needs a short, clear sentence with supportive context rather than a demanding one. */
+  readonly support?: "high";
 };
 
-export const practiceLimits = { maxTargets: 20, maxText: 200, maxReasons: 12 } as const;
+/** How review material is written: one coherent short story, or separate varied sentences. */
+export type PracticeStyle = "story" | "sentences";
+/** What review material practises: understanding by ear, reading, or both. */
+export type PracticeFocus = "balanced" | "listening" | "reading";
+
+/**
+ * A compact profile of the learner for one generation, chosen on the device: words the learner very probably knows
+ * (to build the surrounding language from) and known difficulties that are not review words (to use sparingly).
+ * Never the vocabulary database or any history.
+ */
+export type LearnerProfile = { readonly familiar: readonly string[]; readonly avoid: readonly string[] };
+
+/**
+ * A request to revise review material whose words turned out less familiar than intended: the sentences of the
+ * earlier version and the words to replace with more familiar ones. At most one revision per review.
+ */
+export type PracticeRevision = {
+  readonly sentences: readonly string[];
+  readonly replace: readonly { readonly lemma: string; readonly reading: string }[];
+};
+
+export type PracticeSettings = {
+  readonly kind: PracticeKind;
+  readonly targets: readonly PracticeTarget[];
+  readonly style?: PracticeStyle;
+  readonly focus?: PracticeFocus;
+  readonly profile?: LearnerProfile;
+  readonly revise?: PracticeRevision;
+};
+
+export const practiceLimits = { maxTargets: 20, maxText: 200, maxReasons: 12, maxProfile: 80, maxAvoid: 24, maxReplace: 12 } as const;
 
 export type LessonSettings = {
   readonly source: ContentSource;
@@ -45,7 +78,14 @@ export type LessonSettings = {
   /** The learner's local date when the lesson was requested, YYYY-MM-DD. */
   readonly date: string;
   /** Required when the source is "practice": the kind of material and its review words. */
-  readonly practice?: { readonly kind: PracticeKind; readonly targets: readonly PracticeTarget[] };
+  readonly practice?: PracticeSettings;
+  /**
+   * Linguistic level of the lesson's Japanese (vocabulary, grammar, sentence length, density), named after the JLPT
+   * levels as approximate references. Absent from older clients: the register then decides, as before.
+   */
+  readonly level?: JlptLevel;
+  /** Whether the level was set by the learner or estimated by the app (adaptive). Recorded for traceability. */
+  readonly levelChoice?: "manual" | "adaptive";
 };
 
 export const sentenceCounts = { min: 1, max: 20, default: 10 } as const;

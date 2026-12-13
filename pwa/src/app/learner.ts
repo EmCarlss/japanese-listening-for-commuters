@@ -1,22 +1,42 @@
 import { useEffect, useState } from "react";
 import { evidenceBySense, type Knowledge, senseKnowledge } from "../../shared/learner/evidence.ts";
-import { attachOccurrence, lexemeIdentity, occurrenceFor, randomId, setMarked } from "../../shared/learner/identity.ts";
+import { addExposure, mergeExposures, type Modality } from "../../shared/learner/exposure.ts";
+import { validLevelState } from "../../shared/learner/level.ts";
+import { modalityOf, outcomeOf } from "../../shared/learner/familiarity.ts";
+import { attachOccurrence, attachToSense, lexemeIdentity, occurrenceFor, randomId, setMarked } from "../../shared/learner/identity.ts";
+import type { PlannedTarget } from "../../shared/learner/plan.ts";
 import { type Evidence, type EvidenceKind, type EvidenceStage, type KanjiEvidence, type Lexeme, type Rating, resolveSense, type ReviewCard, type Sense, type UnitEvidence, type WordEvidence } from "../../shared/learner/model.ts";
-import { postponeCard, rateCard, type ReviewItem } from "../../shared/learner/review.ts";
+import { type Answer, answerRating, lessonCheckCards, postponeCard, rateCard, type ReviewItem } from "../../shared/learner/review.ts";
 import { applyAssessment, assessmentRequest } from "../../shared/learner/senses.ts";
 import { exportLearner, mergeLexemes, parseLearnerExport } from "../../shared/learner/transfer.ts";
 import type { Lesson, Sentence, Word } from "../../shared/lesson/model.ts";
 import { api } from "./api.ts";
-import { all, get, putAll, removeAll, update } from "./db.ts";
+import { all, evidenceFor, get, putAll, removeAll, type StoredExample, update, updateMany } from "./db.ts";
+import { estimate, type Estimator } from "../learner/estimator.ts";
 
 // The learner model on this device (IndexedDB), the authoritative store. Every observation is appended as an evidence
 // event in the same transaction that records the occurrence on its lexeme, so the two never disagree. Writes never
 // block the interaction that caused them. Nothing is sent anywhere except a sense assessment the learner asks for.
 
 const listeners = new Set<() => void>();
-const notify = () => {
+
+/**
+ * The learner model as last read, kept in memory for this session: reading every evidence event takes hundreds of
+ * milliseconds once there are years of them (docs/standalone-pwa/familiarity.md), so after the first read only the
+ * words that changed are read again, through the evidence index. Any change not tied to known words rereads all.
+ */
+let cache: { lexemes: Map<string, Lexeme>; evidence: Map<string, Evidence> } | undefined;
+let stale: Set<string> | "all" = "all";
+
+/** Tells the views that the model changed: for these words, or for everything when none are named. */
+const notify = (lexemeIds?: readonly string[]) => {
+  if (!lexemeIds || stale === "all") stale = "all";
+  else for (const id of lexemeIds) stale.add(id);
   for (const listener of listeners) listener();
 };
+
+const recentObservations = new Map<string, number>();
+const repeatWindowMs = 6 * 3_600_000;
 
 /** How long each stored observation took, for diagnostics: milliseconds, no content. */
 export const learnerTimings: number[] = [];
@@ -26,6 +46,13 @@ export const learnerTimings: number[] = [];
  * the meaning in the support language also puts the sense in the difficult-word collection, as before.
  */
 export async function observeWord(lesson: Lesson, sentence: Sentence, word: Word, kind: Exclude<EvidenceKind, "review">, stage: EvidenceStage, now = new Date()) {
+  // The same request about the same occurrence, repeated within a few hours (tapping a word again, replaying it slowly
+  // twice), is one observation: repeating it adds no information and would inflate the evidence.
+  const key = `${kind}|${stage}|${lesson.id}|${word.id}`;
+  const previous = recentObservations.get(key);
+  if (previous !== undefined && now.getTime() - previous < repeatWindowMs) return undefined;
+  recentObservations.set(key, now.getTime());
+  if (recentObservations.size > 500) recentObservations.delete(recentObservations.keys().next().value as string);
   const started = performance.now();
   const { id } = lexemeIdentity(word);
   const occurrence = occurrenceFor(lesson, sentence, word, now);
@@ -52,20 +79,44 @@ export async function observeWord(lesson: Lesson, sentence: Sentence, word: Word
   });
   learnerTimings.push(performance.now() - started);
   if (learnerTimings.length > 100) learnerTimings.shift();
-  notify();
+  notify([id]);
   return { lexeme, senseId };
+}
+
+/**
+ * Records that words were encountered without a request for help: heard in completed listening, or displayed for
+ * reading. One compact aggregate per word; the same occurrence counts once per modality. Silent: it does not refresh
+ * the learner views, so listening never waits for it.
+ */
+export async function recordEncounters(lesson: Lesson, sentence: Sentence, words: readonly Word[], modality: Modality, now = new Date()) {
+  if (words.length === 0) return;
+  const at = now.toISOString();
+  const byLexeme = new Map<string, Word[]>();
+  for (const word of words) {
+    const id = lexemeIdentity(word).id;
+    byLexeme.set(id, [...(byLexeme.get(id) ?? []), word]);
+  }
+  await updateMany("exposures", [...byLexeme.keys()], (id, existing) => {
+    let next = existing;
+    for (const word of byLexeme.get(id) ?? []) {
+      next = addExposure(next, { lexeme: lexemeIdentity(word), ...(word.pos ? { pos: word.pos } : {}), gloss: word.meaning, language: lesson.supportLanguage, lessonId: lesson.id, sentenceId: sentence.id, wordId: word.id, modality, at });
+    }
+    return next as NonNullable<typeof next>;
+  });
 }
 
 /** Records a repeat or slowing of a whole unit, without attributing it to any word. */
 export async function observeUnit(lesson: Lesson, unitId: string, mode: "phrase" | "sentence", kind: UnitEvidence["kind"], now = new Date()) {
   const event: UnitEvidence = { id: crypto.randomUUID(), at: now.toISOString(), subject: "unit", kind, lessonId: lesson.id, unitId, mode, source: "observed" };
   await putAll([{ store: "evidence", key: event.id, value: event }]);
+  cache?.evidence.set(event.id, event);
 }
 
 /** Records that the learner looked closely at a kanji. */
 export async function observeKanji(char: string, lexemeId: string | undefined, now = new Date()) {
   const event: KanjiEvidence = { id: crypto.randomUUID(), at: now.toISOString(), subject: "kanji", char, kind: "analysis", ...(lexemeId ? { lexemeId } : {}), source: "observed" };
   await putAll([{ store: "evidence", key: event.id, value: event }]);
+  cache?.evidence.set(event.id, event);
 }
 
 export type SenseView = { readonly lexeme: Lexeme; readonly sense: Sense; readonly knowledge: Knowledge; readonly evidence: readonly WordEvidence[] };
@@ -77,8 +128,32 @@ export type LearnerSnapshot = {
   readonly senses: readonly SenseView[];
 };
 
+async function readModel() {
+  if (!cache || stale === "all") {
+    stale = new Set();
+    const [lexemes, evidence] = await Promise.all([all("lexemes"), all("evidence")]);
+    cache = { lexemes: new Map(lexemes.map(lexeme => [lexeme.id, lexeme])), evidence: new Map(evidence.map(event => [event.id, event])) };
+    return cache;
+  }
+  if (stale.size > 0) {
+    const ids = [...stale];
+    stale = new Set();
+    const fresh = await Promise.all(ids.map(async id => [id, await get("lexemes", id), await evidenceFor(id)] as const));
+    const current = cache;
+    for (const [id, lexeme, events] of fresh) {
+      if (lexeme) current.lexemes.set(id, lexeme);
+      else current.lexemes.delete(id);
+      for (const [key, event] of current.evidence) if (event.subject === "sense" && event.lexemeId === id) current.evidence.delete(key);
+      for (const event of events) current.evidence.set(event.id, event);
+    }
+  }
+  return cache;
+}
+
 export async function learnerSnapshot(now = new Date()): Promise<LearnerSnapshot> {
-  const [lexemes, evidence] = await Promise.all([all("lexemes"), all("evidence")]);
+  const model = await readModel();
+  const lexemes = [...model.lexemes.values()];
+  const evidence = [...model.evidence.values()];
   const words = evidence.filter((event): event is WordEvidence => event.subject === "sense");
   const grouped = evidenceBySense(lexemes, words);
   const senses = lexemes.flatMap(lexeme => lexeme.senses.map(sense => {
@@ -93,12 +168,19 @@ export function useLearner(): LearnerSnapshot | null {
   const [snapshot, setSnapshot] = useState<LearnerSnapshot | null>(null);
   useEffect(() => {
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const load = () => void learnerSnapshot().then(value => active && setSnapshot(value));
+    // Several observations in quick succession (a tap that plays a word and records help) reload the model once.
+    const reload = () => {
+      clearTimeout(timer);
+      timer = setTimeout(load, 250);
+    };
     load();
-    listeners.add(load);
+    listeners.add(reload);
     return () => {
       active = false;
-      listeners.delete(load);
+      clearTimeout(timer);
+      listeners.delete(reload);
     };
   }, []);
   return snapshot;
@@ -110,19 +192,19 @@ export async function setSenseMarked(lexemeId: string, senseId: string, marked: 
     if (!existing) throw new Error("No such word.");
     return setMarked(existing, senseId, marked, now.toISOString());
   });
-  notify();
+  notify([lexemeId]);
 }
 
 /** Deletes a word entirely: the lexeme, its senses and every evidence event about it. */
 export async function forgetLexeme(id: string) {
   const evidence = await all("evidence");
   await removeAll([{ store: "lexemes", key: id }, ...evidence.filter(event => event.subject === "sense" && event.lexemeId === id).map(event => ({ store: "evidence" as const, key: event.id }))]);
-  notify();
+  notify([id]);
 }
 
 export async function exportFile(now = new Date()) {
-  const [lexemes, evidence] = await Promise.all([all("lexemes"), all("evidence")]);
-  return new Blob([JSON.stringify(exportLearner(lexemes, evidence, now), null, 2)], { type: "application/json" });
+  const [lexemes, evidence, exposures, examples, level] = await Promise.all([all("lexemes"), all("evidence"), all("exposures"), all("examples"), get("kv", "level-state")]);
+  return new Blob([JSON.stringify(exportLearner(lexemes, evidence, now, { exposures, examples, level: validLevelState(level) }))], { type: "application/json" });
 }
 
 /** Imports an export (this version or a version 1 difficult-word export), merging with what is here. */
@@ -139,11 +221,19 @@ export async function importFile(text: string) {
     const existing = await get("lexemes", lexeme.id);
     return existing ? mergeLexemes(existing, lexeme) : lexeme;
   }));
-  // Evidence events have unique ids: importing the same file twice adds nothing.
+  const exposures = await Promise.all(result.exposures.map(async exposure => {
+    const existing = await get("exposures", exposure.id);
+    return existing ? mergeExposures(existing, exposure) : exposure;
+  }));
+  // Evidence events and examples have unique ids: importing the same file twice adds nothing.
   await putAll([
     ...merged.map(lexeme => ({ store: "lexemes" as const, key: lexeme.id, value: lexeme })),
     ...result.evidence.map(event => ({ store: "evidence" as const, key: event.id, value: event })),
+    ...exposures.map(exposure => ({ store: "exposures" as const, key: exposure.id, value: exposure })),
+    ...result.examples.map(example => ({ store: "examples" as const, key: example.id, value: example as StoredExample })),
   ]);
+  // The adaptive level on this device is kept; an imported one is used only where none exists yet.
+  if (result.level && !validLevelState(await get("kv", "level-state"))) await putAll([{ store: "kv", key: "level-state", value: result.level }]);
   notify();
   return { ok: true as const, count: result.lexemes.length, events: result.evidence.length, from: result.from };
 }
@@ -176,11 +266,43 @@ export async function assessSenses() {
   return { ok: true as const, applied, costUsd: result.costUsd, mock: result.mock };
 }
 
+/** The estimator's inputs and predictions for an outcome about to be recorded, computed from the state before it. */
+async function exampleFor(estimator: Estimator | undefined, lexemeId: string, senseId: string, activity: string, card: ReviewCard | null, now: Date) {
+  const modality = modalityOf[activity];
+  if (!estimator || !modality) return undefined;
+  const [lexeme, exposure, events] = await Promise.all([get("lexemes", lexemeId), get("exposures", lexemeId), evidenceFor(lexemeId)]);
+  if (!lexeme) return undefined;
+  const id = resolveSense(lexeme, senseId);
+  const sense = lexeme.senses.find(item => item.id === id);
+  const own = events.filter((event): event is WordEvidence => event.subject === "sense" && resolveSense(lexeme, event.senseId) === id);
+  return estimate({ ...estimator, now }, { lemma: lexeme.lemma, lemmaReading: lexeme.lemmaReading, pos: lexeme.pos, sense, events: own, exposure, card }, modality);
+}
+
+function storedExample(event: WordEvidence, prediction: Awaited<ReturnType<typeof exampleFor>>): StoredExample | undefined {
+  if (!prediction || !event.rating || !event.activity) return undefined;
+  return {
+    id: event.id,
+    at: event.at,
+    lexemeId: event.lexemeId,
+    senseId: event.senseId,
+    activity: event.activity,
+    snapshot: prediction.snapshot,
+    rating: event.rating,
+    assisted: event.assisted ?? false,
+    y: outcomeOf(event.rating),
+    ...(event.selectedAs ? { selectedAs: event.selectedAs } : {}),
+    predictions: { baseline: prediction.baseline, model: prediction.shadow, used: prediction.source },
+  };
+}
+
 /**
- * Records a retrieval attempt: the sense's card for the tested dimension is rescheduled and a self-assessed review
- * event is appended, in one transaction.
+ * Records a retrieval attempt: the sense's card for the tested dimension is rescheduled, a self-assessed review event
+ * is appended, and the outcome is stored with the estimator's inputs as they were just before it, in one transaction.
  */
-export async function recordReview(item: ReviewItem, rating: Rating, assisted: boolean, details: { activity: string; novelContext: boolean; lessonId?: string; sentenceId?: string; wordId?: string }, now = new Date()) {
+export async function recordReview(item: ReviewItem, rating: Rating, assisted: boolean, details: { activity: string; novelContext: boolean; lessonId?: string; sentenceId?: string; wordId?: string; selectedAs?: string }, now = new Date(), estimator?: Estimator) {
+  const before = await get("lexemes", item.lexemeId);
+  const beforeSense = before?.senses.find(sense => sense.id === resolveSense(before, item.senseId));
+  const prediction = await exampleFor(estimator, item.lexemeId, item.senseId, details.activity, beforeSense?.reviews[item.dimension] ?? null, now);
   let senseId = item.senseId;
   await update("lexemes", item.lexemeId, existing => {
     if (!existing) throw new Error("No such word.");
@@ -201,13 +323,78 @@ export async function recordReview(item: ReviewItem, rating: Rating, assisted: b
       activity: details.activity,
       novelContext: details.novelContext,
       source: "self-assessed",
+      ...(details.selectedAs ? { selectedAs: details.selectedAs } : {}),
       ...(details.lessonId ? { lessonId: details.lessonId } : {}),
       ...(details.sentenceId ? { sentenceId: details.sentenceId } : {}),
       ...(details.wordId ? { wordId: details.wordId } : {}),
     };
-    return [{ store: "evidence", key: event.id, value: event }];
+    const example = storedExample(event, prediction);
+    return [{ store: "evidence", key: event.id, value: event }, ...(example ? [{ store: "examples" as const, key: example.id, value: example }] : [])];
   });
-  notify();
+  notify([item.lexemeId]);
+}
+
+/**
+ * Records the check of a review word in a review lesson: whether the learner understood it when first hearing it in
+ * its new sentence. The occurrence joins the planned sense (or, for a calibration word without one, the sense its
+ * meaning belongs to), and the cards from lessonCheckCards are rated, with one review event and one stored example.
+ */
+export async function recordLessonCheck(lesson: Lesson, sentence: Sentence, word: Word, planned: PlannedTarget, answer: Answer, assisted: boolean, now = new Date(), estimator?: Estimator) {
+  const rating = answerRating[answer];
+  const occurrence = occurrenceFor(lesson, sentence, word, now);
+  const known = planned.senseId ? await get("lexemes", planned.lexemeId) : undefined;
+  const lexemeId = known && planned.senseId && known.senses.some(sense => sense.id === resolveSense(known, planned.senseId as string)) ? planned.lexemeId : lexemeIdentity(word).id;
+  const existing = await get("lexemes", lexemeId);
+  const plannedSense = existing && planned.senseId ? resolveSense(existing, planned.senseId) : undefined;
+  const prediction = plannedSense ? await exampleFor(estimator, lexemeId, plannedSense, "lesson-check", existing?.senses.find(sense => sense.id === plannedSense)?.reviews.connected ?? null, now) : undefined;
+  const cards = lessonCheckCards(planned.dimensions, answer);
+  let senseId = "";
+  await update("lexemes", lexemeId, current => {
+    let lexeme: Lexeme;
+    const target = current && planned.senseId ? resolveSense(current, planned.senseId) : undefined;
+    if (current && target && current.senses.some(sense => sense.id === target)) {
+      lexeme = attachToSense(current, target, occurrence);
+      senseId = target;
+    } else {
+      const attached = attachOccurrence(current, word, occurrence, randomId);
+      lexeme = attached.lexeme;
+      senseId = attached.senseId;
+    }
+    return {
+      ...lexeme,
+      senses: lexeme.senses.map(sense => {
+        if (sense.id !== senseId) return sense;
+        const reviews = { ...sense.reviews };
+        for (const dimension of cards) reviews[dimension] = rateCard(reviews[dimension], rating, assisted, now);
+        return { ...sense, reviews };
+      }),
+    };
+  }, () => {
+    const event: WordEvidence = {
+      id: crypto.randomUUID(),
+      at: now.toISOString(),
+      subject: "sense",
+      lexemeId,
+      senseId,
+      kind: "review",
+      stage: "review",
+      dimension: "connected",
+      ...(cards.length > 1 ? { implied: cards.slice(1) } : {}),
+      rating,
+      assisted,
+      activity: "lesson-check",
+      novelContext: true,
+      source: "self-assessed",
+      selectedAs: planned.role === "calibration" ? planned.reason : "review",
+      lessonId: lesson.id,
+      sentenceId: sentence.id,
+      wordId: word.id,
+    };
+    const example = storedExample(event, prediction);
+    return [{ store: "evidence", key: event.id, value: event }, ...(example ? [{ store: "examples" as const, key: example.id, value: example }] : [])];
+  });
+  notify([lexemeId]);
+  return { senseId, cards };
 }
 
 /** Postpones a review to tomorrow without a retrieval attempt. Nothing is recorded as evidence. */
@@ -217,7 +404,7 @@ export async function postponeReview(item: ReviewItem, now = new Date()) {
     const senseId = resolveSense(existing, item.senseId);
     return { ...existing, senses: existing.senses.map(sense => (sense.id === senseId ? { ...sense, reviews: { ...sense.reviews, [item.dimension]: postponeCard(sense.reviews[item.dimension], now) } } : sense)) };
   });
-  notify();
+  notify([item.lexemeId]);
 }
 
 /** Kanji review cards, kept apart from word cards (kv "kanji-cards"). */

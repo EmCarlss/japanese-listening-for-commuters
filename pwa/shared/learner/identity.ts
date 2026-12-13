@@ -115,6 +115,17 @@ export function attachOccurrence(existing: Lexeme | undefined, word: Word, occur
   return { lexeme: { ...base, ...times, senses: [...others, sense] }, senseId: sense.id };
 }
 
+/** Records an occurrence on a known sense (a review word met in review material), whatever its literal gloss. */
+export function attachToSense(lexeme: Lexeme, senseId: string, occurrence: Occurrence): Lexeme {
+  if (!lexeme.senses.some(sense => sense.id === senseId)) return lexeme;
+  return {
+    ...lexeme,
+    firstSeenAt: occurrence.at < lexeme.firstSeenAt ? occurrence.at : lexeme.firstSeenAt,
+    lastSeenAt: occurrence.at > lexeme.lastSeenAt ? occurrence.at : lexeme.lastSeenAt,
+    senses: lexeme.senses.map(sense => (sense.id === senseId ? addTo(sense, occurrence) : sense)),
+  };
+}
+
 /** Puts a sense in the collection, or takes it out (recording when, so earlier observations stop counting). */
 export function setMarked(lexeme: Lexeme, senseId: string, marked: boolean, at: string): Lexeme {
   return {

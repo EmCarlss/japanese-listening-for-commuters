@@ -163,6 +163,53 @@ describe("practice settings and prompts", () => {
   });
 });
 
+describe("levels and review material", () => {
+  test("every lesson type takes a level; it reaches the lesson and the prompt, and ideas and kanji stay", () => {
+    for (const source of ["today", "week", "japan", "science", "topic", "practice"] as const) {
+      const value = settings({ source, ...(source === "topic" ? { topic: "monetary policy" } : {}), ...(source === "practice" ? { practice: { kind: "story", targets: [target()] } } : {}), level: "n4", levelChoice: "adaptive" });
+      const checked = validateSettings(value, new Date());
+      expect(checked).toMatchObject({ ok: true, settings: { level: "n4", levelChoice: "adaptive" } });
+      const instructions = writingInstructions(value);
+      expect(instructions).toMatch(/elementary learner \(about JLPT N4\)/u);
+      expect(instructions).toMatch(/explaining a complex subject through simpler constructions/u);
+      expect(instructions).toMatch(/never simplify by writing such words in hiragana/u);
+      expect(writingInput(value)).toContain("Japanese level: N4 (elementary).");
+    }
+    expect(validateSettings(settings({ level: "n6" as never }), new Date()).ok).toBe(false);
+    // N1 is the former natural register, unchanged; without a level the register decides, as before.
+    expect(writingInstructions(settings({ level: "n1" }))).toMatch(/Slow down the language, not the ideas/u);
+    expect(writingInstructions(settings({ register: "gentler" }))).toMatch(/more common vocabulary/u);
+  });
+
+  test("review material carries a bounded learner profile, a supportive context for repeatedly missed words, and a bounded revision", () => {
+    const practice = {
+      kind: "listening" as const,
+      style: "story" as const,
+      focus: "listening" as const,
+      targets: [target({ support: "high" })],
+      profile: { familiar: ["経済", "会社"], avoid: ["為替"] },
+      revise: { sentences: ["日銀は政策金利を上げた。"], replace: [{ lemma: "為替", reading: "かわせ" }] },
+    };
+    const value = settings({ source: "practice", practice });
+    expect(validateSettings(value, new Date()).ok).toBe(true);
+    const instructions = writingInstructions(value);
+    expect(instructions).toMatch(/Form: one coherent short story/u);
+    expect(instructions).toMatch(/support: high has been missed repeatedly/u);
+    expect(instructions).toMatch(/About 95 of every 100 words/u);
+    expect(instructions).toMatch(/This is a revision/u);
+    const text = writingInput(value);
+    expect(text).toContain("<familiar_words>[\"経済\",\"会社\"]</familiar_words>");
+    expect(text).toContain("<avoid_words>[\"為替\"]</avoid_words>");
+    expect(text).toContain("<previous_sentences>");
+    expect(text).toContain("\"support\":\"high\"");
+    // Bounded: a profile is a sample, never the vocabulary.
+    const huge = { ...practice, profile: { familiar: Array.from({ length: 81 }, (_, index) => `語${index}`), avoid: [] } };
+    expect(validateSettings(settings({ source: "practice", practice: huge }), new Date()).ok).toBe(false);
+    const tooMany = { ...practice, revise: { sentences: ["文。"], replace: Array.from({ length: 13 }, () => ({ lemma: "語", reading: "ご" })) } };
+    expect(validateSettings(settings({ source: "practice", practice: tooMany }), new Date()).ok).toBe(false);
+  });
+});
+
 describe("practice coverage", () => {
   const value = lesson(3);
   const tokens = value.sentences.flatMap(sentence => sentence.phrases.flatMap(phrase => phrase.tokens));

@@ -117,7 +117,9 @@ export function evidenceBySense(lexemes: readonly Lexeme[], events: readonly Wor
   for (const event of events) {
     const lexeme = lexemeById.get(event.lexemeId);
     const id = lexeme ? resolveSense(lexeme, event.senseId) : event.senseId;
-    grouped.set(id, [...(grouped.get(id) ?? []), event]);
+    const list = grouped.get(id);
+    if (list) list.push(event);
+    else grouped.set(id, [event]);
   }
   return grouped;
 }

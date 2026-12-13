@@ -99,6 +99,9 @@ OWNER_PASSWORD_HASH='scrypt$…' npm start     # serves dist/ and the API on POR
 | `npm run perf` | Measures responsiveness and the learning interactions in Chromium and WebKit to `docs/standalone-pwa/measurements` |
 | `npm run type-check` | TypeScript check of client, server, shared code and tests |
 | `npm run hash-password` | Prints a password hash for `OWNER_PASSWORD_HASH` without echoing the password |
+| `npm run kanji-data` | Refreshes the bundled KANJIDIC2/KRADFILE extract (monthly; licence condition) |
+| `npm run frequency-data` | Refreshes the bundled JMdict frequency bands (monthly; licence condition) |
+| `npm run measure-familiarity` | Times the familiarity estimator on synthetic histories to `docs/standalone-pwa/measurements` |
 
 No test calls a paid provider. Providers are exercised through fake `fetch` implementations that return their
 documented response shapes.

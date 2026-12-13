@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { type ArticulationSettings, defaultArticulation, migrateArticulation } from "../../shared/audio/articulation.ts";
 import type { SpeechSpeed, VoiceRef } from "../../shared/audio/speech.ts";
+import type { LevelChoice } from "../../shared/lesson/levels.ts";
 import type { ContentSource, LearnerLevel, ListeningMode, ReadingGuide, Register } from "../../shared/lesson/model.ts";
 import { defaultLearnerLevel, sentenceCounts } from "../../shared/lesson/settings.ts";
 
@@ -38,8 +39,13 @@ export type Prefs = {
   readonly translationVoice: VoiceRef | null;
   readonly supportLanguage: string | null;
   readonly sentenceCount: number;
+  /** Former choice between natural and gentler Japanese, kept for lessons and clients without a level. */
   readonly register: Register;
   readonly lastSource: ContentSource;
+  /** The linguistic level of new lessons: a fixed reference level, or adaptive. */
+  readonly level: LevelChoice;
+  /** Review lessons, remembered between reviews: length, form and focus. auto lets the app decide. */
+  readonly review: { readonly sentences: number; readonly style: "auto" | "story" | "sentences"; readonly focus: "auto" | "listening" | "reading" };
 };
 
 export const defaultPrefs: Prefs = {
@@ -66,6 +72,8 @@ export const defaultPrefs: Prefs = {
   sentenceCount: sentenceCounts.default,
   register: "natural",
   lastSource: "week",
+  level: "adaptive",
+  review: { sentences: 10, style: "auto", focus: "auto" },
 };
 
 /** Playback rates used for slow and very slow speech when slowing by playback rate. */
@@ -96,7 +104,8 @@ export function migratePrefs(stored: Record<string, unknown>): Prefs {
   if (migrated.readingGuide === undefined && readingAid !== undefined) migrated.readingGuide = readingAid === "romaji" ? "romaji" : "furigana";
   if (migrated.highlight === undefined && textDisplay !== undefined) migrated.highlight = textDisplay !== "full";
   const articulation = typeof migrated.articulation === "object" && migrated.articulation ? migrated.articulation as Record<string, unknown> : undefined;
-  return { ...defaultPrefs, ...migrated, articulation: migrateArticulation(articulation) } as Prefs;
+  const review = typeof migrated.review === "object" && migrated.review ? { ...defaultPrefs.review, ...migrated.review as object } : defaultPrefs.review;
+  return { ...defaultPrefs, ...migrated, review, articulation: migrateArticulation(articulation) } as Prefs;
 }
 
 function load(): Prefs {

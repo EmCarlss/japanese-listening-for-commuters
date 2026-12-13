@@ -1,5 +1,7 @@
 import type { SpeechResult } from "../../shared/api.ts";
-import type { Evidence, Lexeme } from "../../shared/learner/model.ts";
+import type { Exposure } from "../../shared/learner/exposure.ts";
+import type { Snapshot } from "../../shared/learner/familiarity.ts";
+import type { Evidence, Lexeme, Rating } from "../../shared/learner/model.ts";
 import { lexemeFromV1, type VocabularyItemV1 } from "../../shared/learner/transfer.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
 import type { VisualAsset } from "../../shared/visual/model.ts";
@@ -12,6 +14,24 @@ import type { VisualAsset } from "../../shared/visual/model.ts";
 
 export type StoredAudio = { readonly meta: SpeechResult; readonly bytes: ArrayBuffer; readonly storedAt: number };
 
+/**
+ * A review outcome as a training and evaluation example: the estimator's inputs as they were just before the outcome,
+ * the outcome, and what each predictor said at that moment. Keyed by the review event's id.
+ */
+export type StoredExample = {
+  readonly id: string;
+  readonly at: string;
+  readonly lexemeId: string;
+  readonly senseId: string;
+  readonly activity: string;
+  readonly snapshot: Snapshot;
+  readonly rating: Rating;
+  readonly assisted: boolean;
+  readonly y: 0 | 1;
+  readonly selectedAs?: string;
+  readonly predictions: { readonly baseline: number; readonly model: number | null; readonly used: "model" | "baseline" };
+};
+
 type Stores = {
   lessons: Lesson & { savedAt: number };
   audio: StoredAudio;
@@ -20,6 +40,8 @@ type Stores = {
   lexemes: Lexeme;
   evidence: Evidence;
   visuals: { readonly asset: VisualAsset; readonly bytes: ArrayBuffer };
+  exposures: Exposure;
+  examples: StoredExample;
 };
 
 export type StoreName = keyof Stores;
@@ -28,9 +50,11 @@ const name = "japanese-listening";
 // 1: lessons, audio, audioIndex, kv. 2: adds vocabulary. 3: replaces vocabulary with lexemes and evidence, converting
 // every version 2 record (shared/learner/transfer.ts lexemeFromV1) inside the upgrade transaction: if the conversion
 // fails, the whole upgrade is rolled back and the old data stays as it was. Other stores are untouched. 4: adds
-// visuals (illustrations kept on the device; the server stores none).
-const version = 4;
-const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "lexemes", "evidence", "visuals"];
+// visuals (illustrations kept on the device; the server stores none). 5: adds exposures (one compact record per
+// lexeme: words heard and read without asking for help) and examples (review outcomes with the estimator's inputs).
+// Both start empty: no encounters are invented for the time before they were tracked.
+const version = 5;
+const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "lexemes", "evidence", "visuals", "exposures", "examples"];
 
 let opening: Promise<IDBDatabase | undefined> | undefined;
 const memory = new Map<string, Map<string, unknown>>();
@@ -48,6 +72,9 @@ function open() {
       const db = request.result;
       for (const store of storeNames) if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
       const upgrade = request.transaction;
+      // Evidence about one word, without reading every event (version 5).
+      const evidence = upgrade?.objectStore("evidence");
+      if (evidence && !evidence.indexNames.contains("lexemeId")) evidence.createIndex("lexemeId", "lexemeId");
       if (upgrade && db.objectStoreNames.contains("vocabulary")) {
         const lexemes = upgrade.objectStore("lexemes");
         const cursor = upgrade.objectStore("vocabulary").openCursor();
@@ -144,8 +171,11 @@ export async function update<S extends StoreName>(store: S, key: string, change:
   }
   return new Promise((resolve, reject) => {
     const writes = new Set<StoreName>([store]);
-    // The stores the extra writes need are not known before the change runs; lexemes go with evidence.
-    if (store === "lexemes") writes.add("evidence");
+    // The stores the extra writes need are not known before the change runs; lexemes go with evidence and examples.
+    if (store === "lexemes") {
+      writes.add("evidence");
+      writes.add("examples");
+    }
     const transaction = db.transaction([...writes], "readwrite");
     const objectStore = transaction.objectStore(store);
     let next: Stores[S];
@@ -161,11 +191,86 @@ export async function update<S extends StoreName>(store: S, key: string, change:
   });
 }
 
+/**
+ * Reads, changes and writes several records of one store in a single transaction: all or none. `change` returns the
+ * same object to leave a record unchanged.
+ */
+export async function updateMany<S extends StoreName>(store: S, keys: readonly string[], change: (key: string, value: Stores[S] | undefined) => Stores[S]) {
+  const unique = [...new Set(keys)];
+  if (unique.length === 0) return;
+  const db = await open();
+  if (!db) {
+    const map = memoryStore(store);
+    for (const key of unique) map.set(key, change(key, map.get(key) as Stores[S] | undefined));
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(store, "readwrite");
+    const objectStore = transaction.objectStore(store);
+    for (const key of unique) {
+      const read = objectStore.get(key);
+      read.onsuccess = () => {
+        const previous = read.result as Stores[S] | undefined;
+        const next = change(key, previous);
+        if (next !== previous) objectStore.put(next, key);
+      };
+    }
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
 export async function all<S extends StoreName>(store: S): Promise<Stores[S][]> {
   try {
     return await run(store, "readonly", objectStore => objectStore.getAll()) as Stores[S][];
   } catch {
     return [...memoryStore(store).values()] as Stores[S][];
+  }
+}
+
+/** Several records of one store by key, in one transaction; missing records are absent from the map. */
+export async function getMany<S extends StoreName>(store: S, keys: readonly string[]): Promise<Map<string, Stores[S]>> {
+  const unique = [...new Set(keys)];
+  const result = new Map<string, Stores[S]>();
+  if (unique.length === 0) return result;
+  try {
+    const db = await open();
+    if (!db) throw new Error("no-indexeddb");
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(store, "readonly");
+      const objectStore = transaction.objectStore(store);
+      for (const key of unique) {
+        const request = objectStore.get(key);
+        request.onsuccess = () => {
+          if (request.result !== undefined) result.set(key, request.result as Stores[S]);
+        };
+      }
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } catch {
+    for (const key of unique) {
+      const value = memoryStore(store).get(key);
+      if (value !== undefined) result.set(key, value as Stores[S]);
+    }
+  }
+  return result;
+}
+
+/** Every evidence event about one lexeme, through the lexemeId index. */
+export async function evidenceFor(lexemeId: string): Promise<Evidence[]> {
+  try {
+    const db = await open();
+    if (!db) throw new Error("no-indexeddb");
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction("evidence", "readonly");
+      const request = transaction.objectStore("evidence").index("lexemeId").getAll(lexemeId);
+      transaction.oncomplete = () => resolve(request.result as Evidence[]);
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } catch {
+    return [...memoryStore("evidence").values()].filter(event => (event as { lexemeId?: string }).lexemeId === lexemeId) as Evidence[];
   }
 }
 

@@ -27,8 +27,9 @@ import { setPrefs, usePrefs } from "../app/prefs.ts";
 import { navigate } from "../app/router.ts";
 import { matchesFilter } from "../../shared/learner/evidence.ts";
 import { useLearner } from "../app/learner.ts";
-import { useReviewCount } from "./review.tsx";
+import { useReviewCount, useReviewWords } from "./review.tsx";
 import { createLesson, dismissCreation, retryCreation, useCreation } from "../lesson/creation.ts";
+import { lessonLevel } from "../learner/level-choice.ts";
 
 type SavedLesson = Lesson & { savedAt: number };
 type Position = { step: number; mode: string; updatedAt: number; total: number };
@@ -55,7 +56,8 @@ export function LibraryScreen() {
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [confirming, setConfirming] = useState<string>();
   const learner = useLearner();
-  const reviews = useReviewCount(learner);
+  const exercises = useReviewCount(learner);
+  const reviewWords = useReviewWords();
   const difficult = useMemo(() => {
     const now = new Date();
     return learner?.senses.filter(view => matchesFilter("difficult", view.sense, view.knowledge, view.lexeme.lastSeenAt, now));
@@ -87,7 +89,7 @@ export function LibraryScreen() {
   function quickCreate(source: ContentSource) {
     const supportLanguage = prefs.supportLanguage ?? defaultSupportLanguage(navigator.language);
     setPrefs({ lastSource: source, supportLanguage });
-    createLesson({ source, sentenceCount: prefs.sentenceCount, supportLanguage, register: prefs.register, learnerLevel: prefs.learnerLevel, date: localDate(new Date()) });
+    void lessonLevel(prefs).then(level => createLesson({ source, sentenceCount: prefs.sentenceCount, supportLanguage, ...level, learnerLevel: prefs.learnerLevel, date: localDate(new Date()) }));
   }
 
   return (
@@ -109,15 +111,15 @@ export function LibraryScreen() {
 
       <CreationCard labels={labels} />
 
-      {reviews > 0 && (
-        <div className="card review-entry">
+      {(reviewWords > 0 || exercises > 0) && (
+        <button type="button" className="card review-entry" onClick={() => navigate({ name: "review" })}>
           <span className="tile-icon"><Repeat aria-hidden /></span>
-          <button type="button" className="review-entry-main" onClick={() => navigate({ name: "review" })}>
-            <strong>{format(labels.reviewWaiting, { count: reviews })}</strong>
-            <span>{labels.reviewWaitingHint}</span>
-          </button>
-          <button type="button" className="button quiet" onClick={() => navigate({ name: "new", practice: true })}>{labels.practiceTitle}</button>
-        </div>
+          <span>
+            <strong>{labels.review}</strong>
+            <span>{reviewWords > 0 ? `${reviewWords} ${reviewWords === 1 ? labels.wordReady : labels.wordsReady}` : `${labels.wordExercises} · ${exercises}`}</span>
+          </span>
+          <ChevronRight aria-hidden style={{ color: "var(--ink-3)", width: 20 }} />
+        </button>
       )}
 
       {difficult && difficult.length > 0 && (

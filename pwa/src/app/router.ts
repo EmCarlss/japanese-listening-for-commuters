@@ -5,24 +5,25 @@ import { useSyncExternalStore } from "react";
 
 export type Route =
   | { readonly name: "library" }
-  | { readonly name: "new"; readonly practice?: boolean }
+  | { readonly name: "new" }
   | { readonly name: "lesson"; readonly id: string }
   | { readonly name: "lab" }
   | { readonly name: "words" }
-  /** quick: a short review between sentences. lesson: checking a practice lesson's review words. */
-  | { readonly name: "review"; readonly mode?: "quick" | "lesson"; readonly lessonId?: string }
+  /** Without a mode: the review screen. words: word exercises. quick: three word exercises between sentences. */
+  | { readonly name: "review"; readonly mode?: "words" | "quick" }
   | { readonly name: "settings" };
 
 export function parseRoute(pathname: string, search = ""): Route {
   const lesson = /^\/lesson\/([\w-]{1,64})$/u.exec(pathname);
   if (lesson) return { name: "lesson", id: lesson[1] };
-  if (pathname === "/new") return new URLSearchParams(search).has("practice") ? { name: "new", practice: true } : { name: "new" };
+  // Practice material is created from Review now; the former address leads there.
+  if (pathname === "/new") return new URLSearchParams(search).has("practice") ? { name: "review" } : { name: "new" };
   if (pathname === "/lab") return { name: "lab" };
   if (pathname === "/words") return { name: "words" };
   if (pathname === "/review") return { name: "review" };
   if (pathname === "/review/quick") return { name: "review", mode: "quick" };
-  const check = /^\/review\/lesson\/([\w-]{1,64})$/u.exec(pathname);
-  if (check) return { name: "review", mode: "lesson", lessonId: check[1] };
+  if (pathname === "/review/words") return { name: "review", mode: "words" };
+  if (pathname.startsWith("/review/")) return { name: "review" };
   if (pathname === "/settings") return { name: "settings" };
   return { name: "library" };
 }
@@ -34,9 +35,9 @@ export function routePath(route: Route) {
     case "library":
       return "/";
     case "new":
-      return route.practice ? "/new?practice" : "/new";
+      return "/new";
     case "review":
-      return route.mode === "lesson" && route.lessonId ? `/review/lesson/${route.lessonId}` : route.mode === "quick" ? "/review/quick" : "/review";
+      return route.mode ? `/review/${route.mode}` : "/review";
     default:
       return `/${route.name}`;
   }

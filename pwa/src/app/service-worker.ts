@@ -9,7 +9,15 @@ export function useServiceWorker() {
   useEffect(() => {
     if (!("serviceWorker" in navigator) || import.meta.env.DEV) return;
     let reloading = false;
+    // The first worker taking control of a page that had none (a first visit) changes nothing the page shows, so it
+    // must not reload: a reload then could discard what the learner just tapped. Only a replaced worker (an update the
+    // learner applied) reloads.
+    let controlled = navigator.serviceWorker.controller !== null;
     const onControllerChange = () => {
+      if (!controlled) {
+        controlled = true;
+        return;
+      }
       if (reloading) return;
       reloading = true;
       location.reload();

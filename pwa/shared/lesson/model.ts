@@ -153,6 +153,14 @@ export type Lesson = {
   readonly provenance: LessonProvenance;
   /** Practice material only: its review words and how they were covered. */
   readonly practice?: PracticeReport;
+  /** The linguistic level the lesson was written at, and whether the learner chose it or the app estimated it. */
+  readonly level?: import("./levels.ts").JlptLevel;
+  readonly levelChoice?: "manual" | "adaptive";
+  /**
+   * Review lessons only, added on the device when the lesson is saved: which learner senses the review words are,
+   * why they were chosen, and the lesson's expected familiarity for this learner. Never sent to the server.
+   */
+  readonly review?: import("../learner/plan.ts").ReviewPlan;
 };
 
 /**

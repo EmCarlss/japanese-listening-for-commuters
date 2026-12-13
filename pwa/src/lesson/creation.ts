@@ -1,8 +1,12 @@
 import { useSyncExternalStore } from "react";
 import type { LessonJob, LessonJobStage } from "../../shared/api.ts";
+import type { ReviewPlan } from "../../shared/learner/plan.ts";
+import type { Lesson } from "../../shared/lesson/model.ts";
 import type { LessonSettings } from "../../shared/lesson/settings.ts";
 import { api, ApiError } from "../app/api.ts";
 import { put } from "../app/db.ts";
+import { getPrefs } from "../app/prefs.ts";
+import { finalizeReview } from "../learner/review-lesson.ts";
 
 // Lesson creation that survives reloads and lost connections. The request key is generated once per lesson and kept
 // until the lesson is saved, so every retry, including after the app restarts, refers to the same server job and can
@@ -14,12 +18,18 @@ export type Creation =
   | { readonly status: "ready"; readonly lessonId: string; readonly title: string; readonly settings: LessonSettings }
   | { readonly status: "failed"; readonly code: string; readonly message: string; readonly settings: LessonSettings; readonly retryable: boolean };
 
-type Pending = { key: string; jobId?: string; settings: LessonSettings };
+/**
+ * review: the device's plan for a review lesson (never sent). original: while a revision runs, the earlier version,
+ * which is kept if the revision fails or is not better.
+ */
+type Pending = { key: string; jobId?: string; settings: LessonSettings; review?: ReviewPlan; original?: Lesson };
 
 const storageKey = "jlc:pending-lesson";
 const listeners = new Set<() => void>();
 let state: Creation = { status: "idle" };
 let polling = false;
+/** The review plan of a failed creation, so that Try again creates the same review lesson. */
+let failedReview: ReviewPlan | undefined;
 
 function set(next: Creation) {
   state = next;
@@ -45,24 +55,56 @@ function loadPending(): Pending | undefined {
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-async function finish(job: LessonJob, pending: Pending) {
+async function save(lesson: Lesson, pending: Pending) {
+  await put("lessons", lesson.id, { ...lesson, savedAt: Date.now() });
+  savePending(undefined);
+  set({ status: "ready", lessonId: lesson.id, title: lesson.title, settings: pending.settings });
+}
+
+/** true: finished. false: still running. A Pending: continue with that job (a revision). */
+async function finish(job: LessonJob, pending: Pending): Promise<boolean | Pending> {
   if (job.stage === "done" && job.lesson) {
-    await put("lessons", job.lesson.id, { ...job.lesson, savedAt: Date.now() });
-    savePending(undefined);
-    set({ status: "ready", lessonId: job.lesson.id, title: job.lesson.title, settings: pending.settings });
+    if (!pending.review) {
+      await save(job.lesson, pending);
+      return true;
+    }
+    let outcome: Awaited<ReturnType<typeof finalizeReview>>;
+    try {
+      outcome = await finalizeReview(job.lesson, pending.review, pending.settings, getPrefs(), pending.original);
+    } catch {
+      // The estimate is a refinement: without it the lesson is still the lesson.
+      outcome = { lesson: pending.original ?? { ...job.lesson, review: pending.review } };
+    }
+    if (outcome.revise && !pending.original) {
+      const next: Pending = { key: crypto.randomUUID(), settings: outcome.revise, review: pending.review, original: outcome.lesson };
+      savePending(next);
+      set({ status: "running", stage: "repairing", settings: pending.settings });
+      return next;
+    }
+    await save(outcome.lesson, pending);
     return true;
   }
   if (job.stage === "done") {
+    if (pending.original) {
+      await save({ ...pending.original, review: pending.original.review ? { ...pending.original.review, revision: "kept" } : pending.original.review }, pending);
+      return true;
+    }
     savePending(undefined);
     set({ status: "failed", code: "EXPIRED", message: "The finished lesson is no longer available on the server.", settings: pending.settings, retryable: false });
     return true;
   }
   if (job.stage === "failed") {
+    if (pending.original) {
+      // A failed revision never costs the learner the lesson already written.
+      await save({ ...pending.original, review: pending.original.review ? { ...pending.original.review, revision: "kept" } : pending.original.review }, pending);
+      return true;
+    }
     savePending(undefined);
+    failedReview = pending.review;
     set({ status: "failed", code: job.error?.code ?? "FAILED", message: job.error?.message ?? "", settings: pending.settings, retryable: true });
     return true;
   }
-  set({ status: "running", stage: job.stage, settings: pending.settings });
+  set({ status: "running", stage: pending.original ? "repairing" : job.stage, settings: pending.settings });
   return false;
 }
 
@@ -79,15 +121,23 @@ async function run(pending: Pending) {
           pending = { ...pending, jobId: job.id };
           savePending(pending);
         }
-        if (await finish(job, pending)) return;
+        const finished = await finish(job, pending);
+        if (finished === true) return;
+        if (finished !== false) pending = finished;
       } catch (error) {
         if (error instanceof ApiError && !error.offline && error.status !== 502 && error.status !== 503) {
+          if (pending.original) {
+            // A refused revision (for example the daily limit) keeps the lesson already written.
+            await save({ ...pending.original, review: pending.original.review ? { ...pending.original.review, revision: "kept" } : pending.original.review }, pending);
+            return;
+          }
           if (error.status === 404 && pending.jobId) {
             savePending(undefined);
             set({ status: "failed", code: "INTERRUPTED", message: "The lesson job is no longer known to the server.", settings: pending.settings, retryable: true });
             return;
           }
           savePending(undefined);
+          failedReview = pending.review;
           set({ status: "failed", code: error.code, message: error.message, settings: pending.settings, retryable: error.status === 409 || error.status === 429 });
           return;
         }
@@ -104,9 +154,9 @@ async function run(pending: Pending) {
   }
 }
 
-export function createLesson(settings: LessonSettings) {
+export function createLesson(settings: LessonSettings, extra: { review?: ReviewPlan } = {}) {
   if (state.status === "running") return;
-  const pending: Pending = { key: crypto.randomUUID(), settings };
+  const pending: Pending = { key: crypto.randomUUID(), settings, ...(extra.review ? { review: extra.review } : {}) };
   savePending(pending);
   set({ status: "running", stage: "queued", settings });
   void run(pending);
@@ -119,7 +169,7 @@ export function retryCreation() {
     set({ status: "running", stage: "queued", settings: pending.settings });
     void run(pending);
   } else if (state.status === "failed") {
-    createLesson(state.settings);
+    createLesson(state.settings, failedReview ? { review: failedReview } : {});
   }
 }
 

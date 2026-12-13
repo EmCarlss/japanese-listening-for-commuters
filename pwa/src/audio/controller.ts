@@ -16,7 +16,8 @@ export type TimingStatus = "exact" | "mapped" | "none" | "unavailable";
 export type BeatTiming = { readonly beat: number; readonly start: number };
 
 export type PlaybackState =
-  | { readonly status: "idle" }
+  /** completed: the last Japanese recording played to its end (not stopped or superseded). */
+  | { readonly status: "idle"; readonly completed?: boolean }
   | { readonly status: "loading"; readonly plan: AudioPlan | ArticulationPlan }
   | {
     readonly status: "articulating";
@@ -168,7 +169,7 @@ export class PlaybackController {
       if (this.latency.length > 100) this.latency.shift();
       this.#set({ status: "playing", plan, handle, tokens, timing, ...(timingReason ? { timingReason } : {}), audio, segment });
       const reason = await handle.done;
-      if (current() && reason === "ended") this.#set({ status: "idle" });
+      if (current() && reason === "ended") this.#set({ status: "idle", completed: true });
     } catch (error) {
       if (error instanceof SupersededError || !current()) return;
       if (error instanceof AudioUnavailableError) {

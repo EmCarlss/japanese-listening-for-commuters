@@ -1,5 +1,7 @@
 import type { PartOfSpeech, Segment } from "../lesson/model.ts";
+import { type Exposure, validExposure } from "./exposure.ts";
 import { glossKey, maxOccurrences, randomId, sameOccurrence } from "./identity.ts";
+import { type LevelState, validLevelState } from "./level.ts";
 import { type Dimension, dimensions, type Evidence, type Lexeme, type Occurrence, type ReviewCard, type Sense } from "./model.ts";
 
 // Moving learner data between versions and devices: the migration from version 1 of the difficult-word collection,
@@ -144,16 +146,32 @@ export function mergeLexemes(a: Lexeme, b: Lexeme): Lexeme {
   };
 }
 
+/**
+ * Version 3 adds encounters (words heard and read), the stored review examples of the familiarity estimator and the
+ * adaptive level. The trained model itself is not exported: it is rebuilt from the examples.
+ */
 export type LearnerExport = {
   readonly format: "japanese-listening-learner";
-  readonly version: 2;
+  readonly version: 3;
   readonly exportedAt: string;
   readonly lexemes: readonly Lexeme[];
   readonly evidence: readonly Evidence[];
+  readonly exposures: readonly Exposure[];
+  readonly examples: readonly unknown[];
+  readonly level?: LevelState;
 };
 
-export function exportLearner(lexemes: readonly Lexeme[], evidence: readonly Evidence[], now: Date): LearnerExport {
-  return { format: "japanese-listening-learner", version: 2, exportedAt: now.toISOString(), lexemes, evidence };
+export function exportLearner(lexemes: readonly Lexeme[], evidence: readonly Evidence[], now: Date, extra: { exposures?: readonly Exposure[]; examples?: readonly unknown[]; level?: LevelState | null } = {}): LearnerExport {
+  return {
+    format: "japanese-listening-learner",
+    version: 3,
+    exportedAt: now.toISOString(),
+    lexemes,
+    evidence,
+    exposures: extra.exposures ?? [],
+    examples: extra.examples ?? [],
+    ...(extra.level ? { level: extra.level } : {}),
+  };
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
@@ -184,18 +202,36 @@ function validEvidence(value: unknown): value is Evidence {
  * Reads an export of this version or a difficult-word export of version 1, keeping only structurally valid records.
  * Version 1 files are converted as the database migration converts them.
  */
-export function parseLearnerExport(value: unknown): { ok: true; lexemes: Lexeme[]; evidence: Evidence[]; from: 1 | 2 } | { ok: false; reason: string } {
-  const data = value as { format?: unknown; version?: unknown; items?: unknown; lexemes?: unknown; evidence?: unknown } | null;
+export type ParsedExport = { ok: true; lexemes: Lexeme[]; evidence: Evidence[]; exposures: Exposure[]; examples: StoredExampleShape[]; level: LevelState | null; from: 1 | 2 | 3 };
+
+/** The structural minimum of a stored example; its inputs are validated again before training. */
+export type StoredExampleShape = { readonly id: string; readonly at: string; readonly y: 0 | 1; readonly snapshot: object };
+
+function validExample(value: unknown): value is StoredExampleShape {
+  const item = value as StoredExampleShape | null;
+  return !!item && isString(item.id) && isString(item.at) && (item.y === 0 || item.y === 1) && !!item.snapshot && typeof item.snapshot === "object";
+}
+
+export function parseLearnerExport(value: unknown): ParsedExport | { ok: false; reason: string } {
+  const data = value as { format?: unknown; version?: unknown; items?: unknown; lexemes?: unknown; evidence?: unknown; exposures?: unknown; examples?: unknown; level?: unknown } | null;
   if (data?.format === "japanese-listening-vocabulary" && data.version === 1 && Array.isArray(data.items)) {
     const items = data.items.filter((item): item is VocabularyItemV1 =>
       !!item && isString(item.id) && /^(lemma|surface):/u.test(item.id) && isString(item.lemma) && isString(item.lemmaReading) &&
       typeof item.difficult === "boolean" && Array.isArray(item.contexts) && typeof item.counts?.translation === "number" &&
       isString(item.firstSeenAt) && isString(item.lastSeenAt)
     );
-    return { ok: true, lexemes: items.map(item => lexemeFromV1(item)), evidence: [], from: 1 };
+    return { ok: true, lexemes: items.map(item => lexemeFromV1(item)), evidence: [], exposures: [], examples: [], level: null, from: 1 };
   }
-  if (data?.format === "japanese-listening-learner" && data.version === 2 && Array.isArray(data.lexemes) && Array.isArray(data.evidence)) {
-    return { ok: true, lexemes: data.lexemes.filter(validLexeme), evidence: data.evidence.filter(validEvidence), from: 2 };
+  if (data?.format === "japanese-listening-learner" && (data.version === 2 || data.version === 3) && Array.isArray(data.lexemes) && Array.isArray(data.evidence)) {
+    return {
+      ok: true,
+      lexemes: data.lexemes.filter(validLexeme),
+      evidence: data.evidence.filter(validEvidence),
+      exposures: Array.isArray(data.exposures) ? data.exposures.filter(validExposure) : [],
+      examples: Array.isArray(data.examples) ? data.examples.filter(validExample) : [],
+      level: validLevelState(data.level),
+      from: data.version,
+    };
   }
   return { ok: false, reason: "This is not a Japanese Listening learner-data or vocabulary export." };
 }

@@ -184,7 +184,10 @@ describe("migration, export and import", () => {
     const file = JSON.parse(JSON.stringify(exportLearner([lexeme], [evidence], now)));
     const parsed = parseLearnerExport(file);
     if (!parsed.ok) throw new Error(parsed.reason);
-    expect(parsed).toMatchObject({ from: 2, lexemes: [lexeme], evidence: [evidence] });
+    expect(parsed).toMatchObject({ from: 3, lexemes: [lexeme], evidence: [evidence], exposures: [], examples: [] });
+    // A version 2 file (before encounters and examples) still imports, with nothing invented for them.
+    const v2 = parseLearnerExport({ format: "japanese-listening-learner", version: 2, exportedAt: "x", lexemes: [lexeme], evidence: [evidence] });
+    expect(v2).toMatchObject({ ok: true, from: 2, lexemes: [lexeme], exposures: [], examples: [], level: null });
     const once = mergeLexemes(lexeme, parsed.lexemes[0]);
     expect(mergeLexemes(once, parsed.lexemes[0])).toEqual(once);
     const legacy = parseLearnerExport({ format: "japanese-listening-vocabulary", version: 1, exportedAt: "x", items: [v1()] });

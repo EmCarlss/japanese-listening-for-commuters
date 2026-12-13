@@ -44,6 +44,13 @@ type Props = {
   wordLabel: (position: number, total: number) => string;
   /** Accessible description of the sentence while any of it is obscured. */
   hiddenLabel: string;
+  /** Review words, marked only once their text is visible: marking a hidden word would reveal which word is tested. */
+  targetIds?: ReadonlySet<string>;
+  /**
+   * A hidden word outlined as the one a question is about ("the marked word"): its position and length only, never
+   * its text.
+   */
+  markedId?: string;
 };
 
 const opening = /^[\p{Ps}\p{Pi}]+$/u;
@@ -87,7 +94,7 @@ function Glyphs({ segments, furigana }: { segments: readonly Segment[]; furigana
   );
 }
 
-function WordView({ word, position, total, visible, peeked, peekReading, inUnit, selected, level, guide, state, articulating, onWord, wordLabel }: {
+function WordView({ word, position, total, visible, peeked, peekReading, inUnit, selected, level, guide, state, articulating, target, marked, onWord, wordLabel }: {
   word: Word;
   position: number;
   total: number;
@@ -100,6 +107,8 @@ function WordView({ word, position, total, visible, peeked, peekReading, inUnit,
   guide: ReadingGuide;
   state: "past" | "current" | undefined;
   articulating: boolean;
+  target: boolean;
+  marked: boolean;
   onWord: Props["onWord"];
   wordLabel: Props["wordLabel"];
 }) {
@@ -120,6 +129,8 @@ function WordView({ word, position, total, visible, peeked, peekReading, inUnit,
       data-spoken={state}
       data-assist={visible ? level : peeked && peekReading ? 1 : undefined}
       data-articulating={articulating || undefined}
+      data-target={(target && readable) || undefined}
+      data-marked={marked || undefined}
       lang={readable ? "ja" : undefined}
       onClick={event => {
         event.stopPropagation();
@@ -142,7 +153,7 @@ function WordView({ word, position, total, visible, peeked, peekReading, inUnit,
 }
 
 export const JapaneseText = memo(function JapaneseText(props: Props) {
-  const { phrases, unitPhraseIds, visiblePhraseIds, assist, selectedId, guide, spoken, articulatingId, peek, veil, onWord, wordLabel, hiddenLabel } = props;
+  const { phrases, unitPhraseIds, visiblePhraseIds, assist, selectedId, guide, spoken, articulatingId, peek, veil, onWord, wordLabel, hiddenLabel, targetIds, markedId } = props;
   const position = new Map(spoken?.order.map((id, index) => [id, index]));
   const words = phrases.flatMap(phrase => phrase.tokens.filter((token): token is Word => token.kind === "word"));
   const order = new Map(words.map((word, index) => [word.id, index + 1]));
@@ -187,6 +198,8 @@ export const JapaneseText = memo(function JapaneseText(props: Props) {
                           guide={guide}
                           state={stateOf(token)}
                           articulating={token.id === articulatingId}
+                          target={targetIds?.has(token.id) ?? false}
+                          marked={token.id === markedId}
                           onWord={onWord}
                           wordLabel={wordLabel}
                         />

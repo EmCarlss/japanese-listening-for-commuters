@@ -16,6 +16,7 @@ import { Segmented } from "../ui/controls.tsx";
 import { JapaneseText } from "../ui/japanese-text.tsx";
 import { ArticulationLab } from "./lab-articulation.tsx";
 import { PunctuationLab } from "./lab-punctuation.tsx";
+import { LearnerModelLab } from "./lab-learner.tsx";
 
 // The speech evaluation lab (Milestone A). It compares providers, models, voices and speeds on identical authored
 // material; contrasts generated slow speech with pitch-preserving playback-rate adjustment; plays phrases cut from
@@ -361,6 +362,7 @@ export function LabScreen() {
       <ArticulationLab sentence={sentence} voice={slots[active?.slot ?? 0]} providers={providers} />
 
       <PunctuationLab sentence={sentence} voice={slots[active?.slot ?? 0]} providers={providers} />
+      <LearnerModelLab />
 
       <LatencyPanel />
 

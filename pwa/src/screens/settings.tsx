@@ -2,6 +2,7 @@ import { AudioLines, ChevronLeft, ChevronRight, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { UsageSummary } from "../../shared/api.ts";
 import type { SpellTechnique } from "../../shared/audio/articulation.ts";
+import { frequencyDataVersion } from "../learner/frequency-source.ts";
 import { kanjiDataVersion } from "../kanji/source.ts";
 import { api } from "../app/api.ts";
 import { useApp, useVoice } from "../app/context.tsx";
@@ -221,6 +222,11 @@ export function SettingsScreen({ onSignedOut }: { onSignedOut: () => void }) {
           <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noreferrer">KANJIDIC</a>{" · "}
           <a href="https://www.edrdg.org/edrdg/licence.html" target="_blank" rel="noreferrer">{labels.licence}</a>
           {" · "}{format(labels.dataVersion, { version: kanjiDataVersion })}
+        </p>
+        <p className="row-hint">
+          {labels.dataSourcesFrequency}{" "}
+          <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project" target="_blank" rel="noreferrer">JMdict</a>
+          {" · "}{format(labels.dataVersion, { version: frequencyDataVersion })}
         </p>
         <p className="row-hint">{labels.dataSourcesAi}</p>
       </div>

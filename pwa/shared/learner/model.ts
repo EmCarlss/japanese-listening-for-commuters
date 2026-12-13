@@ -144,6 +144,10 @@ export type WordEvidence = {
   /** For reviews: the activity and whether the sentence was new to the learner (transfer). */
   readonly activity?: string;
   readonly novelContext?: boolean;
+  /** For reviews: why the word was being checked (review, or calibration:<stratum> for a word not marked difficult). */
+  readonly selectedAs?: string;
+  /** For a check in a review lesson that also counts for other cards of the sense: the cards it updated. */
+  readonly implied?: readonly Dimension[];
   /** observed: behaviour during lessons. self-assessed: the learner's rating after a retrieval attempt. */
   readonly source: "observed" | "self-assessed";
   readonly lessonId?: string;
