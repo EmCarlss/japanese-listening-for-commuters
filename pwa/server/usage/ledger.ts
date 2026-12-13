@@ -17,7 +17,7 @@ export type Limits = {
   readonly concurrentSpeech: number;
 };
 
-export type ReservationKind = "lesson" | "speech" | "transcription" | "semantic" | "image";
+export type ReservationKind = "lesson" | "news" | "speech" | "transcription" | "semantic" | "image";
 
 export type Reservation =
   | { readonly ok: true; readonly id: string }
@@ -75,7 +75,8 @@ export class UsageLedger {
       const now = this.#clock();
       const inFlight = (this.#db.prepare("SELECT COUNT(*) AS count FROM usage_events WHERE owner = ? AND kind = ? AND status = 'reserved'")
         .get(request.owner, request.kind) as { count: number }).count;
-      const concurrency = request.kind === "lesson" ? this.#limits.concurrentLessons : this.#limits.concurrentSpeech;
+      // News refreshes run one at a time, like lessons: each can search the web several times.
+      const concurrency = request.kind === "lesson" || request.kind === "news" ? this.#limits.concurrentLessons : this.#limits.concurrentSpeech;
       if (inFlight >= concurrency) {
         return { ok: false as const, code: "BUSY" as const, message: "Another request of this kind is still running. Try again shortly." };
       }

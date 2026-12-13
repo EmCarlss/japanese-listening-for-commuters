@@ -39,6 +39,11 @@ import { SpeechService } from "./speech/service.ts";
 import { SpeechStore } from "./speech/store.ts";
 import { UsageLedger } from "./usage/ledger.ts";
 import { Pricing } from "./usage/pricing.ts";
+import { Jobs } from "./jobs.ts";
+import type { NewsJob, NewsRefreshRequest, NewsRefreshResult, TitleResult } from "../shared/news/model.ts";
+import { MockNewsResearcher, type NewsResearcher, OpenAiNewsResearcher } from "./news/research.ts";
+import { ReportSigner } from "./news/signing.ts";
+import { parseRefresh, parseTitleRequest } from "./news/validate.ts";
 
 export type AppDependencies = {
   /** Replaces fetch for every provider, for tests. */
@@ -52,6 +57,7 @@ export type App = {
   readonly db: Database;
   readonly ledger: UsageLedger;
   readonly jobs: LessonJobs;
+  readonly news: Jobs<NewsRefreshRequest, NewsRefreshResult>;
   readonly speech: SpeechService;
   close(): Promise<void>;
 };
@@ -107,8 +113,46 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
 
   const speech = new SpeechService({ providers, store: new SpeechStore(config.dataDir, { maxBytes: config.audioCacheMaxBytes, clock }), ledger, aiEnabled: aiStatus, clock });
   const catalogVersion = await speech.catalogVersion();
-  const jobs = new LessonJobs(db, ledger, generator ?? new MockLessonGenerator(0), clock);
+
+  // News catalogue: the reports a refresh verified are signed, so a lesson request can only use what was retrieved.
+  const signer = new ReportSigner(db);
+  let researcher: NewsResearcher | undefined;
+  if (openai && config.openai) {
+    researcher = new OpenAiNewsResearcher({
+      client: openai,
+      pricing,
+      signer,
+      researchModel: config.openai.researchModel,
+      researchEffort: config.openai.researchEffort,
+      researchFormat: config.openai.researchFormat,
+      maxSearchCalls: config.openai.maxSearchCalls,
+      titleModel: config.openai.semanticModel,
+      titleEffort: config.openai.semanticEffort,
+    });
+  } else if (config.mockProviders) {
+    researcher = new MockNewsResearcher(signer, config.mockDelayMs);
+  }
+  const verifyReports = (settings: { news?: { reports: readonly Parameters<ReportSigner["verify"]>[0][] } }) =>
+    settings.news && !settings.news.reports.every(report => signer.verify(report))
+      ? ["news.reports: a report could not be verified as one this server retrieved. Refresh the news and try again."]
+      : [];
+  const jobs = new LessonJobs(db, ledger, generator ?? new MockLessonGenerator(0), clock, verifyReports);
   jobs.recover();
+  const activeResearcher = researcher ?? new MockNewsResearcher(signer);
+  const news = new Jobs<NewsRefreshRequest, NewsRefreshResult>(db, ledger, {
+    kind: "news",
+    provider: activeResearcher.id,
+    parse(body, now) {
+      const parsed = parseRefresh(body, now);
+      return parsed.ok ? { ok: true, request: parsed.request } : { ok: false, code: "INVALID_REQUEST", message: "The news request is invalid.", issues: parsed.issues };
+    },
+    estimate: request => activeResearcher.estimate(request),
+    model: request => `refresh:${request.scope.kind}`,
+    detail: request => `news refresh, ${request.scope.kind}`,
+    run: (request, context) => activeResearcher.refresh(request, context),
+    interruptedMessage: "The server restarted during the news refresh. Refresh again.",
+  }, clock);
+  news.recover();
 
   function defaultVoice() {
     if (config.defaultVoice) return config.defaultVoice;
@@ -169,6 +213,7 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
       defaultVoice: defaultVoice(),
       ai: aiStatus(),
       lessonGenerator: generator ? { id: generator.id, mock: generator.mock } : null,
+      news: researcher ? { id: researcher.id, mock: researcher.mock } : null,
       visuals: imageProvider ? { provider: imageProvider.id, mock: imageProvider.mock } : null,
     };
     sendJson(res, 200, catalog);
@@ -223,8 +268,9 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
       sendError(res, 503, "NOT_CONFIGURED", "No lesson generator is configured. Set OPENAI_API_KEY.");
       return;
     }
-    // Practice material carries up to 20 review words with short contexts.
-    const created = await jobs.create(owner as string, await readJson(req, 48 * 1024));
+    // Practice material carries up to 20 review words with short contexts; a catalogue news lesson up to three signed
+    // reports with their sources.
+    const created = await jobs.create(owner as string, await readJson(req, 128 * 1024));
     if (created.ok) sendJson(res, created.status, created.job);
     else sendError(res, created.status, created.code, created.message, created.issues ? { issues: created.issues } : {});
   });
@@ -233,6 +279,44 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
     const job = jobs.get(owner as string, params.id);
     if (job) sendJson(res, 200, job);
     else sendError(res, 404, "NOT_FOUND", "No such lesson job.");
+  });
+
+  // News catalogue refresh: explicit, one area at a time, as an idempotent job under a budget reservation.
+  route("POST", "/api/news/refresh", async ({ req, res, owner }) => {
+    const ai = aiStatus();
+    if (!ai.enabled) {
+      sendError(res, 403, "AI_DISABLED", ai.reason ?? "AI generation is disabled.");
+      return;
+    }
+    if (!researcher) {
+      sendError(res, 503, "NOT_CONFIGURED", "News needs OPENAI_API_KEY.");
+      return;
+    }
+    const created = await news.create(owner as string, await readJson(req, 64 * 1024));
+    if (created.ok) sendJson(res, created.status, created.job satisfies NewsJob);
+    else sendError(res, created.status, created.code, created.message, created.issues ? { issues: created.issues } : {});
+  });
+
+  route("GET", "/api/news/jobs/:id", ({ res, params, owner }) => {
+    const job = news.get(owner as string, params.id);
+    if (job) sendJson(res, 200, job satisfies NewsJob);
+    else sendError(res, 404, "NOT_FOUND", "No such news job.");
+  });
+
+  // Titles in another support language for entries the device already has: explicit and budgeted.
+  route("POST", "/api/news/titles", async ({ req, res, owner }) => {
+    if (!researcher) {
+      sendError(res, 503, "NOT_CONFIGURED", "News needs OPENAI_API_KEY.");
+      return;
+    }
+    const parsed = parseTitleRequest(await readJson(req, 160 * 1024), report => signer.verify(report));
+    if (!parsed.ok) {
+      sendError(res, 400, "BAD_REQUEST", parsed.message);
+      return;
+    }
+    const { language, items } = parsed.request;
+    const result = await reserved(res, owner as string, "semantic", researcher.mock ? "mock" : "openai", researcher.mock ? "mock" : config.openai?.semanticModel ?? "", researcher.titlesEstimate(items.length), `news titles, ${items.length}, ${language}`, () => researcher.titles(language, items));
+    if (result) sendJson(res, 200, { language, titles: result.titles, costUsd: result.costUsd, mock: researcher.mock } satisfies TitleResult);
   });
 
   route("POST", "/api/transcribe", async ({ req, res, owner }) => {
@@ -439,10 +523,12 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
     db,
     ledger,
     jobs,
+    news,
     speech,
     async close() {
       await new Promise<void>(resolve => server.close(() => resolve()));
       await jobs.drain();
+      await news.drain();
       db.close();
     },
   };

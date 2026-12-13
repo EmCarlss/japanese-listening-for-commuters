@@ -68,7 +68,10 @@ export type Source = {
   readonly title: string;
   readonly publisher: string;
   readonly url: string;
-  /** Publication date of the report, YYYY-MM-DD. */
+  /**
+   * Publication date of the report, YYYY-MM-DD. In lessons written from the news catalogue it is empty when no
+   * publication date could be established for that source: it is never filled in with another date.
+   */
   readonly published: string;
   /** Date of the reported event when it differs from the publication date, YYYY-MM-DD. */
   readonly eventDate?: string;
@@ -77,12 +80,14 @@ export type Source = {
 /**
  * What the lesson is about. today and week are general news; japan and science are news from the last seven days
  * with that focus; topic is the learner's own subject, written without a web search; practice is invented material
- * written around the learner's review words, never presented as news.
+ * written around the learner's review words, never presented as news; news is one event the learner chose in the
+ * news catalogue, written from the reports verified when the catalogue was refreshed (no new search).
  */
-export type ContentSource = "today" | "week" | "japan" | "science" | "topic" | "practice";
+export type ContentSource = "today" | "week" | "japan" | "science" | "topic" | "practice" | "news";
 /** The sources offered as lesson types; practice material is offered separately, with its review words. */
 export const contentSources = ["week", "today", "japan", "science", "topic"] as const satisfies readonly ContentSource[];
-export const allContentSources = [...contentSources, "practice"] as const satisfies readonly ContentSource[];
+export const allContentSources = [...contentSources, "practice", "news"] as const satisfies readonly ContentSource[];
+/** News researched when the lesson is requested. */
 export const newsSources = ["today", "week", "japan", "science"] as const satisfies readonly ContentSource[];
 
 /**
@@ -161,6 +166,11 @@ export type Lesson = {
    * why they were chosen, and the lesson's expected familiarity for this learner. Never sent to the server.
    */
   readonly review?: import("../learner/plan.ts").ReviewPlan;
+  /**
+   * Lessons made from a catalogue entry (news; mini-stories later), added on the device when the lesson is saved: the
+   * entry it belongs to. The only link between catalogue and lesson; see shared/catalog/state.ts.
+   */
+  readonly origin?: import("../catalog/state.ts").LessonOrigin;
 };
 
 /**
@@ -168,7 +178,7 @@ export type Lesson = {
  * own topic, or practice material written for review (fiction or exercises, never presented as fact).
  */
 export function lessonKind(lesson: Pick<Lesson, "source">): "news" | "topic" | "practice" {
-  if ((newsSources as readonly string[]).includes(lesson.source)) return "news";
+  if ((newsSources as readonly string[]).includes(lesson.source) || lesson.source === "news") return "news";
   return lesson.source === "topic" ? "topic" : "practice";
 }
 

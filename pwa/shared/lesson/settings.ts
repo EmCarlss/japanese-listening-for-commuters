@@ -1,3 +1,4 @@
+import type { NewsLessonInput } from "../news/model.ts";
 import type { JlptLevel } from "./levels.ts";
 import type { ContentSource, LearnerLevel, PartOfSpeech, Register } from "./model.ts";
 
@@ -86,6 +87,8 @@ export type LessonSettings = {
   readonly level?: JlptLevel;
   /** Whether the level was set by the learner or estimated by the app (adaptive). Recorded for traceability. */
   readonly levelChoice?: "manual" | "adaptive";
+  /** Required when the source is "news": the catalogue event, with the signed reports the lesson is written from. */
+  readonly news?: NewsLessonInput;
 };
 
 export const sentenceCounts = { min: 1, max: 20, default: 10 } as const;
@@ -124,6 +127,7 @@ export function daysBetween(from: string, to: string) {
  */
 export function newsWindow(source: ContentSource, date: string) {
   if (source === "today") return { from: date, to: date };
-  if (source === "topic" || source === "practice") return undefined;
+  // Catalogue news was verified when the catalogue was refreshed; its own search window applied then.
+  if (source === "topic" || source === "practice" || source === "news") return undefined;
   return { from: addDays(date, -6), to: date };
 }

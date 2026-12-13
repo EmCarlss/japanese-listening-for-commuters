@@ -26,6 +26,8 @@ import {
   type Word,
 } from "../../shared/lesson/model.ts";
 import { jlptLevels } from "../../shared/lesson/levels.ts";
+import { newsLimits } from "../../shared/news/model.ts";
+import { reportSchema } from "../news/validate.ts";
 import {
   addDays,
   daysBetween,
@@ -92,6 +94,11 @@ export const settingsSchema = z.object({
   practice: practiceSettings.optional(),
   level: z.enum(jlptLevels).optional(),
   levelChoice: z.enum(["manual", "adaptive"]).optional(),
+  news: z.object({
+    entryId: z.string().min(1).max(80),
+    title: z.string().trim().min(1).max(newsLimits.title).optional(),
+    reports: z.array(reportSchema).min(1).max(newsLimits.reportsPerLesson),
+  }).strict().optional(),
 }).strict();
 
 const token = z.object({
@@ -295,6 +302,8 @@ export function checkSettings(input: unknown, now: Date):
   if (settings.source === "practice" && !settings.practice) issues.push("practice: is required when the source is practice");
   if (settings.source !== "practice" && settings.practice) issues.push("practice: review words are used only in practice material, never in news or topic lessons");
   if (settings.practice && new Set(settings.practice.targets.map(target => target.id)).size !== settings.practice.targets.length) issues.push("practice.targets: ids must be unique");
+  if (settings.source === "news" && !settings.news) issues.push("news: is required when the source is news");
+  if (settings.source !== "news" && settings.news) issues.push("news: catalogue reports are used only in news lessons");
   const serverDate = now.toISOString().slice(0, 10);
   if (!isDate(settings.date)) issues.push("date: must be a date written as YYYY-MM-DD");
   else if (Math.abs(daysBetween(serverDate, settings.date)) > 1) issues.push(`date: must be the learner's current date (server UTC date ${serverDate})`);
@@ -312,6 +321,7 @@ export function checkSettings(input: unknown, now: Date):
       ...(settings.practice ? { practice: settings.practice } : {}),
       ...(settings.level ? { level: settings.level } : {}),
       ...(settings.level && settings.levelChoice ? { levelChoice: settings.levelChoice } : {}),
+      ...(settings.news ? { news: settings.news } : {}),
     },
   };
 }
@@ -323,13 +333,15 @@ export function checkSources(settings: LessonSettings, sources: readonly Source[
   sources.forEach((item, index) => {
     const path = `sources[${index}]`;
     if (!isWebAddress(item.url)) issues.push(`${path}.url: must be a web address starting with https:// or http://`);
+    // Catalogue news may have sources whose date could not be established: empty, never another date.
+    if (settings.source === "news" && item.published === "") return;
     if (!isDate(item.published)) issues.push(`${path}.published: must be a date written as YYYY-MM-DD`);
     else if (window && (item.published < addDays(window.from, -1) || item.published > addDays(window.to, 1))) {
       issues.push(`${path}.published: ${item.published} is outside the requested window, ${window.from} to ${window.to}`);
     }
     if (item.eventDate !== undefined && !isDate(item.eventDate)) issues.push(`${path}.eventDate: must be a date written as YYYY-MM-DD`);
   });
-  if (window && sources.length === 0) issues.push("sources: a news lesson must rest on at least one verified report");
+  if ((window || settings.source === "news") && sources.length === 0) issues.push("sources: a news lesson must rest on at least one verified report");
   return issues;
 }
 
@@ -456,7 +468,8 @@ export function validateLesson(request: {
     lesson: {
       id: request.id,
       schemaVersion: lessonSchemaVersion,
-      title: lesson.title,
+      // A catalogue news lesson keeps the spoiler-free title the learner chose it by.
+      title: settings.news?.title ?? lesson.title,
       topic: lesson.topic,
       supportLanguage: settings.supportLanguage,
       source: settings.source,

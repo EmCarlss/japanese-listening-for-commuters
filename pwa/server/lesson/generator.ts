@@ -20,6 +20,8 @@ import {
 } from "./prompts.ts";
 import { lessonSchema, researchSchema } from "./schemas.ts";
 import { checkSources, validateLesson } from "./validate.ts";
+import { normalizeUrl } from "../../shared/news/url.ts";
+import type { NewsReport } from "../../shared/news/model.ts";
 
 export type GenerationInput = {
   readonly id: string;
@@ -43,19 +45,7 @@ export interface LessonGenerator {
 
 // --- Source grounding -------------------------------------------------------------------------------------------
 
-/** A comparable form of a URL: lowercase host without www, no fragment, no tracking parameters, no trailing slash. */
-export function normalizeUrl(value: string) {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
-    const host = url.hostname.toLowerCase().replace(/^www\./u, "");
-    const params = [...url.searchParams].filter(([key]) => !/^(utm_|fbclid|gclid)/iu.test(key)).sort(([a], [b]) => a.localeCompare(b));
-    const query = params.length > 0 ? `?${new URLSearchParams(params).toString()}` : "";
-    return `${host}${url.pathname.replace(/\/+$/u, "")}${query}`;
-  } catch {
-    return undefined;
-  }
-}
+export { normalizeUrl };
 
 const researchOutput = z.object({
   suitable: z.boolean(),
@@ -126,8 +116,41 @@ export type OpenAiGeneratorOptions = {
 const maxUsesPerTarget = 3;
 const senseCheckTokens = (candidates: number) => ({ input: 1_200 + candidates * 70, output: 120 + candidates * 30 });
 
-/** Whether a source is researched on the web: news only. */
-const researched = (settings: LessonSettings) => settings.source !== "topic" && settings.source !== "practice";
+/** Whether a source is researched on the web when the lesson is requested: news by period only. */
+const researched = (settings: LessonSettings) => settings.source !== "topic" && settings.source !== "practice" && settings.source !== "news";
+
+/** A catalogue report's sources as lesson sources. An unknown publication date stays empty. */
+export function reportSources(reports: readonly NewsReport[]): Source[] {
+  const sources: Source[] = [];
+  for (const report of reports) {
+    for (const source of report.sources) {
+      if (sources.some(item => normalizeUrl(item.url) === normalizeUrl(source.url))) continue;
+      const published = source.published?.slice(0, 10) ?? "";
+      sources.push({
+        title: source.title,
+        publisher: source.publisher,
+        url: source.url,
+        published,
+        ...(report.eventDate && report.eventDate !== published ? { eventDate: report.eventDate } : {}),
+      });
+    }
+  }
+  return sources;
+}
+
+/** What the writer receives for a catalogue news lesson: the facts of each report, never the signatures. */
+export function catalogBrief(settings: LessonSettings) {
+  const reports = settings.news?.reports ?? [];
+  return {
+    stories: reports.map(report => ({
+      summary: report.summary,
+      confirmed: report.facts,
+      unconfirmed: report.claims,
+      event_date: report.eventDate ?? null,
+      sources: report.sources.map(source => ({ title: source.title, publisher: source.publisher, published: source.published ?? null })),
+    })),
+  };
+}
 
 const researchOutputTokens = 6_000;
 const promptTokens = 4_000;
@@ -238,6 +261,10 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         }
       }
 
+      if (settings.source === "news") {
+        brief = catalogBrief(settings) as unknown as ResearchBrief;
+        sources = reportSources(settings.news?.reports ?? []);
+      }
       input.onStage("writing");
       const instructions = writingInstructions(settings);
       const writeRequest = (text: string) => ({
@@ -275,7 +302,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
       for (let attempt = 0; ; attempt++) {
         input.onStage("validating");
         const output = parseJson(response.text);
-        if (brief) {
+        if (brief && settings.source !== "news") {
           const used = lessonOutput.safeParse(output);
           const indexes = used.success ? used.data.stories_used.filter(index => index >= 0 && index < brief.stories.length) : [];
           const stories = indexes.length > 0 ? [...new Set(indexes)].map(index => brief.stories[index]) : brief.stories;
@@ -284,7 +311,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         const provenance: LessonProvenance = {
           generator: this.id,
           promptVersion,
-          ...(brief ? { researchModel: options.researchModel } : {}),
+          ...(settings.source === "news" ? { researchModel: settings.news?.reports[0]?.model ?? "catalogue" } : brief ? { researchModel: options.researchModel } : {}),
           lessonModel: response.model,
           repaired: attempt > 0,
         };
@@ -367,7 +394,7 @@ export class MockLessonGenerator implements LessonGenerator {
 
   async generate(input: GenerationInput): Promise<GenerationOutcome> {
     const { settings } = input;
-    const sources: Source[] = [];
+    const sources: Source[] = settings.source === "news" ? reportSources(settings.news?.reports ?? []) : [];
     if (researched(settings)) {
       input.onStage("researching");
       await this.#wait(input.signal);

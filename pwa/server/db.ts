@@ -3,7 +3,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 // The server's only durable state: sessions, sign-in attempts, the usage ledger, idempotency records for lesson
-// generation and owner settings. Lessons themselves live on the learner's device. SQLite is built into Node, so this
+// generation and news refreshes (with their results for a day) and owner settings, including the key that signs
+// verified news reports. Lessons themselves live on the learner's device. SQLite is built into Node, so this
 // adds no dependency and no separate service; the file lives on the durable data volume.
 
 const migrations: readonly string[] = [
@@ -54,6 +55,10 @@ const migrations: readonly string[] = [
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+  `,
+  // 2: jobs of more than one kind share the job table (lesson generation, news refresh). Existing rows are lessons.
+  `
+  ALTER TABLE lesson_jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'lesson';
   `,
 ];
 

@@ -41,6 +41,7 @@ export const sourceIcons: Record<ContentSource, ReactNode> = {
   science: <FlaskConical aria-hidden />,
   topic: <PenLine aria-hidden />,
   practice: <Repeat aria-hidden />,
+  news: <Newspaper aria-hidden />,
 };
 
 export function sourceLabel(labels: Labels, source: ContentSource) {

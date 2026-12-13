@@ -12,7 +12,15 @@ export type ResponseRequest = {
   effort?: string;
   maxOutputTokens: number;
   schema?: { name: string; schema: object };
-  webSearch?: { maxCalls: number; contextSize?: "low" | "medium" | "high" };
+  webSearch?: {
+    maxCalls: number;
+    contextSize?: "low" | "medium" | "high";
+    /**
+     * Approximate location for the search, from the area the learner chose: a country code, region and town names and
+     * a time zone. OpenAI documents that it refines results by geography; it does not guarantee local results.
+     */
+    location?: { country?: string; region?: string; city?: string; timezone?: string };
+  };
 };
 
 export type Citation = { url: string; title: string };
@@ -102,7 +110,11 @@ export class OpenAiClient {
     if (request.effort) body.reasoning = { effort: request.effort };
     if (request.schema) body.text = { format: { type: "json_schema", name: request.schema.name, schema: request.schema.schema, strict: true } };
     if (request.webSearch) {
-      body.tools = [{ type: "web_search", search_context_size: request.webSearch.contextSize ?? "medium" }];
+      const location = request.webSearch.location;
+      const userLocation = location && Object.values(location).some(Boolean)
+        ? { type: "approximate", ...Object.fromEntries(Object.entries(location).filter(([, value]) => !!value)) }
+        : undefined;
+      body.tools = [{ type: "web_search", search_context_size: request.webSearch.contextSize ?? "medium", ...(userLocation ? { user_location: userLocation } : {}) }];
       body.tool_choice = "required";
       body.max_tool_calls = request.webSearch.maxCalls;
       body.include = ["web_search_call.action.sources"];
