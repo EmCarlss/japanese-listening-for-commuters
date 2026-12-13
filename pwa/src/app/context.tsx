@@ -78,6 +78,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const down = () => setOnline(false);
     window.addEventListener("online", up);
     window.addEventListener("offline", down);
+    // The connection can change between the first render and these listeners; read it again so that event is not lost.
+    setOnline(navigator.onLine);
     return () => {
       window.removeEventListener("online", up);
       window.removeEventListener("offline", down);

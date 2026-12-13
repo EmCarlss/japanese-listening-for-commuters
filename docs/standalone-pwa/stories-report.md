@@ -66,6 +66,10 @@ two-stage generation (§4), profile, budget and instructions (§5), measurement 
   premises are now built from each specification (16 of 16 over 40 seeds). The check itself was right.
 - Story metadata wrapped its state onto a separate line on 360 px screens (CSS).
 - Lessons generated before key sentences and speakers existed keep working (both are optional).
+- The connection state could miss going offline: it was read at the first render, but the listeners were attached
+  afterwards, so an `offline` event in between was lost and Review showed the catalogue's "Offline" instead of
+  "Review lessons need a connection". Found by an intermittent WebKit failure of the offline review test in the full
+  run (3 of 17 repetitions under load); the state is now read again once the listeners are attached (0 of 37 after).
 
 Phase 1 fixes stand: preference loading (module order), the page widening on phones, the update notice placement,
 backup of lessons.
@@ -76,8 +80,11 @@ backup of lessons.
 | --- | --- |
 | Type check (`tsc --noEmit`) | Clean, at each code commit |
 | Unit and server (Vitest) | 337 passed (19 files), also at the server commit alone |
-| Browser, Chromium and WebKit (`npm run test:e2e`) | Full run: 108 passed, 4 skipped (offline tests run in Chromium only), 2 failed: the export test still expected backup version 4. After updating it to version 5, that spec passed in both browsers (10 passed). No other failure |
+| Browser, Chromium and WebKit (`npm run test:e2e`) | Full rerun after the last fixes: 112 passed, 0 failed, 4 skipped (the WebKit copies of the four offline service-worker tests; Playwright controls offline service workers only in Chromium, where they passed). The previous full run had one intermittent WebKit failure, the missed `offline` event (§4) |
+| Empty local database (`test/e2e/smoke.spec.ts`, both browsers) | Passed: sign-in, every destination and secondary screen, an unknown lesson; no page or console errors, no paid request; IndexedDB created at version 7 with every store |
+| Production mode from a fresh clone (no keys, empty data directory) | Passed: health, shell, `sw.js`, manifest and both data files 200; API 401 without a session; wrong password 401; cross-origin sign-in 403; session cookie `__Host-` with HttpOnly, SameSite=Strict and Secure; every paid endpoint 503 "not configured"; usage zero; restart on existing data; sign-out clears the session; no errors logged |
 | Screenshots (`discover-screens`, `stories-screens`) | 16 passed, 144 images |
+| Performance and all screenshot projects (`performance-chromium`, `performance-webkit`, `screenshots`, `screenshots-chromium`), rerun after the last fixes | 74 passed; the committed images and measurements were not replaced |
 | Diversity measurement (`npm run measure-stories`) | written to measurements/story-diversity.json |
 | Clean checkout build | Passed at the last code commit (`git clone`, `npm ci`, `npm run build`, start): health `{"ok":true}`; shell and `sw.js` 200; both data files in `sw.js` served (681,096 and 461,152 bytes); the catalogue reports news and stories; a news refresh accepted; an empty story request refused with 400 |
 
@@ -132,7 +139,11 @@ evidence, history, estimates or targets beyond one number. Nothing new is logged
   plus speech) and the physical-iPhone items in [acceptance.md](acceptance.md).
 - **Rollback**: deploying the previous commit is safe for server data (the job table's extra column is ignored); the
   device's IndexedDB 7 cannot be opened by an older client (browsers do not downgrade), so a rollback would show
-  lessons only after the learner exports and reimports, or a forward fix. Export a backup before deploying.
+  lessons only after the learner exports and reimports, or a forward fix. While the app is an early prototype with one
+  learner, keeping local learner data across a deployment or rollback is not a release requirement (owner's decision,
+  2026-12-13); clearing the site's data gives a working, empty app. Exporting a backup first is still advisable.
+- **Release priorities** (same decision): authentication, startup, core functions and an empty local database. These
+  are covered by the production-mode check and the empty-database smoke test in §5.
 
 ## 9. Known limitations
 
