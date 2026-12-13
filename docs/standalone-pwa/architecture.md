@@ -416,6 +416,40 @@ Reading every evidence event takes hundreds of milliseconds after years of use. 
 only the words that changed are reread through the `lexemeId` index. A full reread happens only on import or a change
 not tied to known words.
 
+### 32. Discover is the home screen; four destinations (2026-12-13)
+
+Content is the home screen: news by area and category, chosen in seconds without a form. Review, Lessons and Words are
+the other destinations, in a bottom tab bar on phones and the rail on wide screens; Settings stays one tap away.
+Custom topics and news by period remain under Lessons → New lesson. See [`discover.md`](discover.md).
+
+### 33. A news catalogue refreshed only on request, one area at a time (2026-12-13)
+
+A catalogue entry is an event, not a lesson. A refresh is an idempotent server job under a ledger reservation: one
+bounded web search for one area, deterministic grounding (retrieved addresses, dates, geographic relevance),
+deduplication, then titles for new events only. The catalogue lives in IndexedDB; the server keeps job records for a
+day and no catalogue. Nothing refreshes automatically. Web search was chosen over RSS because it covers any area the
+learner types without per-place configuration; RSS remains an option for poorly dated areas.
+
+### 34. Signed reports instead of a server-side catalogue (2026-12-13)
+
+The server signs each verified report (HMAC-SHA256, key in its own SQLite settings). A lesson request carries the
+reports back and is refused unless every one verifies, so provenance cannot be invented by the client and the server
+needs no copy of the catalogue. A replaced database invalidates older reports; the learner then refreshes.
+
+### 35. Lesson origin as the only catalogue link; state derived, never stored (2026-12-13)
+
+A lesson made from an entry records `origin` (kind, entry, area, the title shown). Entry states (not prepared,
+preparing, failed, unavailable, ready, in progress, completed) are derived from the lessons that exist and the saved
+position, which now keeps `startedAt` and `completedAt`. Mini-stories (Phase 2) use the same `origin`, states, rows and
+navigation with kind `story`.
+
+### 36. One job store for paid background work (2026-12-13)
+
+Lesson generation and news refreshes share [`server/jobs.ts`](../../pwa/server/jobs.ts): idempotency key and request
+hash, reservation before work, settlement or conservative failure, restart recovery and a day's result retention. The
+existing table gained a `kind` column (migration 2); lesson request hashes are unchanged, so a lesson request retried
+across the update is still the same job.
+
 ## Reused and new
 
 | Area | Source |

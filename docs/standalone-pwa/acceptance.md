@@ -106,6 +106,21 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
       only" or "shadow mode" (it should not be active before hundreds of outcomes).
 - [ ] After the update installs, your existing words, reviews and lessons are all still there (IndexedDB version 5).
 
+## Discover and news (from 2026-12-13, physical iPhone)
+
+- [ ] The app opens on Discover. The tab bar sits above the home indicator and every tab is reachable with one thumb.
+- [ ] Nothing is fetched on opening, switching areas, returning from a lesson or reconnecting: Settings → Usage shows
+      no new news or lesson entry until Refresh or a title is pressed.
+- [ ] Settings → News: home country, region, municipality and town; one extra country. The areas appear in order and
+      scroll sideways; the chosen one stays in view.
+- [ ] Refresh one area: titles name the subject and do not give the outcome away; dates and local relevance are right
+      (check against Show sources after making a lesson). Note every title that spoils or misleads.
+- [ ] Tap a title: one lesson is prepared; tapping twice does not prepare two. Ready, in progress (sentence) and
+      completed appear as expected; replay keeps Completed.
+- [ ] Back from a lesson returns to the same area, the same expanded categories and the same row.
+- [ ] Japanese titles: readable, wrapped sensibly (iOS Safari may break between characters).
+- [ ] Flight mode: the cached news is browsable, titles without a lesson say Unavailable, ready lessons open.
+
 ## Images (only after an image provider is authorized)
 
 - [ ] With the mock (development only): images appear on the first listening of planned sentences, captioned, and

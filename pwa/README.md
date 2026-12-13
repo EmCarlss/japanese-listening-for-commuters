@@ -18,6 +18,14 @@ ideally by a native speaker, before they are considered settled. See [the archit
 
 ## What is here
 
+- **Discover.** The home screen is content: recent news by area (global, the learner's country, region and town, and
+  any other places followed) and by category, newest first, with spoiler-free titles in the support language (or
+  Japanese) that name the subject and leave the outcome for listening. Refreshing is manual, one area at a time,
+  bounded and budgeted; nothing is searched on its own. Tapping a title writes a ten-sentence lesson from the verified
+  reports, or opens the one already made; each title shows whether it is ready, in progress or completed. See
+  [docs/standalone-pwa/discover.md](../docs/standalone-pwa/discover.md).
+- **Four destinations.** Discover, Review, Lessons and Words in a bottom tab bar on phones and a rail on wide screens;
+  Settings from the header.
 - **Listening-first lessons.** The touch-friendly progress indicator is the stage navigation: Listen → Read and understand → Listen again → Next. New sentences start obscured as
   word shapes with the spoken word highlighted; *Read* reveals them without moving a word. Phrase and sentence modes
   share one position and one stable layout. Their persistent choice is in Settings; play, replay, very slow, whole sentence, natural speed, previous and next remain in the player.
@@ -49,7 +57,8 @@ ideally by a native speaker, before they are considered settled. See [the archit
 - **Kanji analysis.** Optional, per word: meanings, readings, the reading in this word, radical and visible components
   from the bundled KANJIDIC2 and KRADFILE (© EDRDG, CC BY-SA 4.0), and kanji shared by several difficult words offered
   as possible sources.
-- **Lesson creation.** Today's news, this week, Japan, science and technology, or a custom topic; 1–20 sentences; any
+- **Lesson creation.** From a Discover title, or under Lessons → New lesson: today's news, this week, Japan, science
+  and technology, or a custom topic; 1–20 sentences; any
   support language; natural or gentler Japanese; simple Japanese definitions at three levels. News is researched with
   OpenAI web search and grounded in the pages it actually retrieved; the lesson, including every word's lemma,
   pronunciation and definition, is written in a separate strict-schema call and validated deterministically.
@@ -168,10 +177,18 @@ review state) are stored in the browser's IndexedDB on the device. The server re
 - the text to be spoken (sentences, translations, and the kana of words heard slowly or spelled), which it passes to
   the speech provider and caches as audio;
 - when the learner asks to compare a word's meanings, those meanings with one example sentence each, which it passes to
-  the language model.
+  the language model;
+- with a news refresh: the area refreshed (country code and the names of region, municipality or town as typed), the
+  support language, the date and time zone, the categories shown, and short summaries and addresses of up to 40 news
+  events already on the device; with a news lesson or a title request: the reports of the events concerned, which the
+  server itself produced and signed.
+
+The home location is never detected and never sent except as the name of an area being refreshed.
 
 Learner data otherwise never leaves the device unless the learner exports it. Browser storage can be cleared by the
-system or the learner, and nothing synchronizes between devices. The Words screen exports everything as a file.
+system or the learner, and nothing synchronizes between devices. The Words screen exports everything as a file
+(version 4: words, evidence, the familiarity model's examples, lessons with their progress, the news entries lessons
+were made from, and the news preferences).
 
 ## Layout
 
@@ -179,8 +196,9 @@ system or the learner, and nothing synchronizes between devices. The Words scree
 pwa/
   shared/   Isomorphic, deterministic code: lesson model and navigation, settings and dates, speech keys,
             alignment-to-token timing, API types, authored lab material.
-  server/   node:http server: config, SQLite, auth, usage ledger and pricing, OpenAI client, lesson generation
-            and validation, speech providers, audio store and routes.
+  server/   node:http server: config, SQLite, auth, usage ledger and pricing, paid jobs, OpenAI client, lesson
+            generation and validation, news refresh (research, grounding, titles, signed reports), speech
+            providers, audio store and routes.
   src/      React client: screens, audio library and engines, playback controller and plans, session state,
             IndexedDB storage, preferences, i18n, service worker template, styles.
   test/     unit/ (Vitest) and e2e/ (Playwright).

@@ -293,3 +293,22 @@ Product-owner decisions of 2026-12-13 (adaptive learning engine and minimal-fric
   `npm run frequency-data`).
 - Railway production autodeploys `standalone-pwa`. Develop on another branch and never push to `standalone-pwa`
   without the owner's explicit authorization for the resulting deployment. Do not change Railway settings.
+
+Product-owner decisions of 2026-12-13 (Discover, Phase 1 of 2):
+
+- Discover is the home screen and the content is the screen: no dashboards, welcome panels, slogans, decorative
+  statistics, oversized cards, streaks or scores. Four destinations: Discover, Review, Lessons, Words. Inspect rendered
+  screenshots before claiming a design works (`npm run screenshots -- discover-screens`, `screenshots/phase6-*`).
+- Never search, generate or translate automatically: not on launch, navigation, area or filter changes, reconnecting,
+  time passing, service-worker updates or lesson completion. Refresh is explicit, one area at a time, under a ledger
+  reservation. No cron, crawler, worker or push.
+- News titles name the specific subject and withhold the outcome, without invented mysteries or clickbait; source
+  headlines only behind a deliberate action. The lesson resolves the question early, as news does.
+- Geography is the learner's typed choice: never detect location or infer it from the network; send only the name of
+  the area refreshed. Place identity is the canonical key of its fields, not its label.
+- Catalogue provenance is the server's signed report; never trust client-supplied sources or dates. Retrieval time is
+  never a publication time; unknown dates stay unknown.
+- A lesson's `origin` is the only catalogue link; entry states are derived from lessons and positions, never stored.
+  Completion is never undone by replay. Selecting or completing content creates no vocabulary evidence.
+- Mini-stories (Phase 2) extend this catalogue (kind `story`, same rows, states, navigation and job store); do not fork
+  it. See `docs/standalone-pwa/discover.md` and `docs/standalone-pwa/discover-report.md`.
