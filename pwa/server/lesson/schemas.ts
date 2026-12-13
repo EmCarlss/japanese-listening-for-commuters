@@ -69,3 +69,18 @@ export const lessonSchema = object({
   stories_used: { type: "array", items: { type: "integer" }, description: "Indexes of the research stories used. Empty for topic lessons." },
   sentences: { type: "array", items: sentence },
 });
+
+/** Mini-stories: the same lesson, with the speaker of each sentence and the sentences essential to the plot. */
+export const storyLessonSchema = object({
+  title: string("Short lesson title in the support language."),
+  topic: string("One line naming the situation, without the resolution, in the support language."),
+  stories_used: { type: "array", items: { type: "integer" }, description: "Empty." },
+  key_sentences: { type: "array", items: { type: "integer" }, description: "Indexes (from 0) of at most three sentences essential to the plot, besides the first and last." },
+  sentences: {
+    type: "array",
+    items: object({
+      ...sentence.properties,
+      speaker: nullableString("Who speaks this sentence, a short name or role in Japanese as in the story; null for narration. Never part of the text."),
+    }),
+  },
+});

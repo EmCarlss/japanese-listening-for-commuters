@@ -18,7 +18,7 @@ import {
   writingInput,
   writingInstructions,
 } from "./prompts.ts";
-import { lessonSchema, researchSchema } from "./schemas.ts";
+import { lessonSchema, researchSchema, storyLessonSchema } from "./schemas.ts";
 import { checkSources, validateLesson } from "./validate.ts";
 import { normalizeUrl } from "../../shared/news/url.ts";
 import type { NewsReport } from "../../shared/news/model.ts";
@@ -117,7 +117,14 @@ const maxUsesPerTarget = 3;
 const senseCheckTokens = (candidates: number) => ({ input: 1_200 + candidates * 70, output: 120 + candidates * 30 });
 
 /** Whether a source is researched on the web when the lesson is requested: news by period only. */
-const researched = (settings: LessonSettings) => settings.source !== "topic" && settings.source !== "practice" && settings.source !== "news";
+const researched = (settings: LessonSettings) => settings.source !== "topic" && settings.source !== "practice" && settings.source !== "news" && settings.source !== "story";
+
+/** The plot-essential sentences a story's writer marked: valid, distinct indexes, at most three. */
+export function keySentencesOf(output: unknown, sentenceCount: number): number[] {
+  const marked = (output as { key_sentences?: unknown } | undefined)?.key_sentences;
+  if (!Array.isArray(marked)) return [];
+  return [...new Set(marked.filter((item): item is number => Number.isInteger(item) && item >= 0 && item < sentenceCount))].slice(0, 3);
+}
 
 /** A catalogue report's sources as lesson sources. An unknown publication date stays empty. */
 export function reportSources(reports: readonly NewsReport[]): Source[] {
@@ -273,7 +280,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         input: text,
         effort: options.lessonEffort,
         maxOutputTokens: lessonOutputTokens(settings.sentenceCount),
-        schema: { name: "listening_lesson", schema: lessonSchema },
+        schema: settings.source === "story" ? { name: "mini_story", schema: storyLessonSchema } : { name: "listening_lesson", schema: lessonSchema },
       });
       let response = await call(writeRequest(writingInput(settings, brief)), this.#writeCost(settings.sentenceCount, false));
       // Practice material: the best valid version so far and its coverage report.
@@ -324,6 +331,10 @@ export class OpenAiLessonGenerator implements LessonGenerator {
           provenance,
           acceptAidIssues: attempt >= options.maxRepairs,
         });
+        if (result.ok && settings.source === "story") {
+          const keySentences = keySentencesOf(output, result.lesson.sentences.length);
+          return { ok: true, lesson: { ...result.lesson, ...(keySentences.length ? { keySentences } : {}) }, costUsd: cost };
+        }
         if (result.ok && !settings.practice) return { ok: true, lesson: result.lesson, costUsd: cost };
         if (result.ok && settings.practice) {
           const report = await checkCoverage(result.lesson);
@@ -404,7 +415,7 @@ export class MockLessonGenerator implements LessonGenerator {
     await this.#wait(input.signal);
     const sentences = Array.from({ length: settings.sentenceCount }, (_, index) => materialAsOutput(labMaterial[index % labMaterial.length]));
     const output = {
-      title: settings.source === "practice" ? `Mock practice (${settings.practice?.kind ?? ""}): sample sentences` : settings.source === "topic" ? `Mock lesson: ${settings.topic ?? ""}`.slice(0, 120) : "Mock lesson: sample sentences",
+      title: settings.source === "practice" ? `Mock practice (${settings.practice?.kind ?? ""}): sample sentences` : settings.source === "topic" ? `Mock lesson: ${settings.topic ?? ""}`.slice(0, 120) : settings.source === "story" ? "Mock story: sample sentences" : "Mock lesson: sample sentences",
       topic: "Authored sample sentences from the speech evaluation set. No language model was used.",
       sentences,
     };
@@ -424,6 +435,10 @@ export class MockLessonGenerator implements LessonGenerator {
         // The mock cannot judge senses: it matches dictionary forms only and says so.
         const candidates = practiceCandidates(result.lesson, settings.practice.targets);
         return { ok: true, lesson: { ...result.lesson, practice: practiceReport(result.lesson, settings.practice, candidates, null) }, costUsd: 0 };
+      }
+      if (result.ok && settings.source === "story") {
+        // The mock marks the middle sentence as essential, so the story diagnostics have a key sentence to check.
+        return { ok: true, lesson: { ...result.lesson, keySentences: [Math.floor(result.lesson.sentences.length / 2)] }, costUsd: 0 };
       }
       if (result.ok) return { ok: true, lesson: result.lesson, costUsd: 0 };
       if (attempt === 1) return { ok: false, code: "LESSON_INVALID", message: result.issues.join("; "), costUsd: 0 };

@@ -297,10 +297,10 @@ const comparable = (value: string) => value.normalize("NFKC").toLowerCase().repl
  * Structural checks of a generated title. Whether it reveals the outcome is a semantic judgment made by the title
  * model; deterministically, a title must at least not repeat a source's own headline, which states the outcome.
  */
-export function checkTitle(title: string | null | undefined, language: "support" | "ja", sourceTitles: readonly string[]): string | undefined {
+export function checkTitle(title: string | null | undefined, language: "support" | "ja", sourceTitles: readonly string[], minimum: number = language === "ja" ? 6 : 12): string | undefined {
   const value = (title ?? "").trim().replace(/\s+/gu, " ").replace(/[.。]$/u, "");
   const length = Array.from(value).length;
-  if (length < (language === "ja" ? 6 : 12) || length > newsLimits.title) return undefined;
+  if (length < minimum || length > newsLimits.title) return undefined;
   if (/https?:|www\./iu.test(value) || /[\n<>]/u.test(value)) return undefined;
   if (language === "ja" ? !japaneseScript.test(value) : kana.test(value)) return undefined;
   const own = comparable(value);

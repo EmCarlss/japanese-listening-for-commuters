@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  BookOpen,
   CalendarDays,
   Check,
   FlaskConical,
@@ -33,6 +34,7 @@ export const sourceIcons: Record<ContentSource, ReactNode> = {
   topic: <PenLine aria-hidden />,
   practice: <Repeat aria-hidden />,
   news: <Newspaper aria-hidden />,
+  story: <BookOpen aria-hidden />,
 };
 
 export function sourceLabel(labels: Labels, source: ContentSource) {

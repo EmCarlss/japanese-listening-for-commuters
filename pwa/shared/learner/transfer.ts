@@ -1,6 +1,9 @@
 import { type LessonPosition, validOrigin } from "../catalog/state.ts";
 import { isLesson, type Lesson, type PartOfSpeech, type Segment } from "../lesson/model.ts";
 import { newsCategories, type NewsEntry } from "../news/model.ts";
+import type { StoryProposal } from "../stories/model.ts";
+import { type StoryHistory, validHistory } from "../stories/sampler.ts";
+import { type ChallengeState, validChallenge } from "./challenge.ts";
 import { type Exposure, validExposure } from "./exposure.ts";
 import { glossKey, maxOccurrences, randomId, sameOccurrence } from "./identity.ts";
 import { type LevelState, validLevelState } from "./level.ts";
@@ -154,11 +157,12 @@ export function mergeLexemes(a: Lexeme, b: Lexeme): Lexeme {
  * lessons with their positions (including when each was started and completed), the news catalogue entries that
  * lessons were made from (with their signed reports, so the link and the provenance survive) and the news
  * preferences. Catalogue entries without a lesson are transient and not exported; nor is audio, which is generated
- * again on demand.
+ * again on demand. Version 5 adds the mini-story proposals lessons were made from, the variation history (values
+ * offered and chosen) and the lexical challenge state. Proposals without a lesson are transient and not exported.
  */
 export type LearnerExport = {
   readonly format: "japanese-listening-learner";
-  readonly version: 4;
+  readonly version: 5;
   readonly exportedAt: string;
   readonly lexemes: readonly Lexeme[];
   readonly evidence: readonly Evidence[];
@@ -168,6 +172,7 @@ export type LearnerExport = {
   readonly lessons: readonly Lesson[];
   readonly positions: Readonly<Record<string, LessonPosition>>;
   readonly news: { readonly entries: readonly NewsEntry[]; readonly prefs?: unknown };
+  readonly stories: { readonly proposals: readonly StoryProposal[]; readonly history?: StoryHistory; readonly challenge?: ChallengeState };
 };
 
 export type ExportExtra = {
@@ -178,6 +183,9 @@ export type ExportExtra = {
   positions?: Readonly<Record<string, LessonPosition>>;
   newsEntries?: readonly NewsEntry[];
   newsPrefs?: unknown;
+  proposals?: readonly StoryProposal[];
+  storyHistory?: StoryHistory | null;
+  challenge?: ChallengeState | null;
 };
 
 export function exportLearner(lexemes: readonly Lexeme[], evidence: readonly Evidence[], now: Date, extra: ExportExtra = {}): LearnerExport {
@@ -188,7 +196,7 @@ export function exportLearner(lexemes: readonly Lexeme[], evidence: readonly Evi
   const linked = new Set(lessons.flatMap(lesson => (lesson.origin ? [lesson.origin.entryId] : [])));
   return {
     format: "japanese-listening-learner",
-    version: 4,
+    version: 5,
     exportedAt: now.toISOString(),
     lexemes,
     evidence,
@@ -198,7 +206,19 @@ export function exportLearner(lexemes: readonly Lexeme[], evidence: readonly Evi
     lessons,
     positions: Object.fromEntries(Object.entries(extra.positions ?? {}).filter(([id]) => lessons.some(lesson => lesson.id === id))),
     news: { entries: (extra.newsEntries ?? []).filter(entry => linked.has(entry.id)), ...(extra.newsPrefs !== undefined ? { prefs: extra.newsPrefs } : {}) },
+    stories: {
+      proposals: (extra.proposals ?? []).filter(item => linked.has(item.id)),
+      ...(extra.storyHistory ? { history: extra.storyHistory } : {}),
+      ...(extra.challenge ? { challenge: extra.challenge } : {}),
+    },
   };
+}
+
+function validProposal(value: unknown): value is StoryProposal {
+  const item = value as StoryProposal | null;
+  return !!item && typeof item.id === "string" && item.kind === "story" && !!item.spec && typeof item.spec === "object" && typeof item.spec.version === "string" &&
+    !!item.titles && typeof item.titles === "object" && Object.values(item.titles).every(title => typeof title === "string") &&
+    typeof item.premise === "string" && Array.isArray(item.plan) && typeof item.createdAt === "string";
 }
 
 function validPosition(value: unknown): value is LessonPosition {
@@ -280,7 +300,10 @@ export type ParsedExport = {
   positions: Record<string, LessonPosition>;
   newsEntries: NewsEntry[];
   newsPrefs: unknown;
-  from: 1 | 2 | 3 | 4;
+  proposals: StoryProposal[];
+  storyHistory: StoryHistory | null;
+  challenge: ChallengeState | null;
+  from: 1 | 2 | 3 | 4 | 5;
 };
 
 /** The structural minimum of a stored example; its inputs are validated again before training. */
@@ -292,8 +315,8 @@ function validExample(value: unknown): value is StoredExampleShape {
 }
 
 export function parseLearnerExport(value: unknown): ParsedExport | { ok: false; reason: string } {
-  const data = value as { format?: unknown; version?: unknown; items?: unknown; lexemes?: unknown; evidence?: unknown; exposures?: unknown; examples?: unknown; level?: unknown; lessons?: unknown; positions?: unknown; news?: { entries?: unknown; prefs?: unknown } } | null;
-  const empty = { lessons: [], positions: {}, newsEntries: [], newsPrefs: undefined };
+  const data = value as { format?: unknown; version?: unknown; items?: unknown; lexemes?: unknown; evidence?: unknown; exposures?: unknown; examples?: unknown; level?: unknown; lessons?: unknown; positions?: unknown; news?: { entries?: unknown; prefs?: unknown }; stories?: { proposals?: unknown; history?: unknown; challenge?: unknown } } | null;
+  const empty = { lessons: [], positions: {}, newsEntries: [], newsPrefs: undefined, proposals: [], storyHistory: null, challenge: null };
   if (data?.format === "japanese-listening-vocabulary" && data.version === 1 && Array.isArray(data.items)) {
     const items = data.items.filter((item): item is VocabularyItemV1 =>
       !!item && isString(item.id) && /^(lemma|surface):/u.test(item.id) && isString(item.lemma) && isString(item.lemmaReading) &&
@@ -302,9 +325,10 @@ export function parseLearnerExport(value: unknown): ParsedExport | { ok: false; 
     );
     return { ok: true, lexemes: items.map(item => lexemeFromV1(item)), evidence: [], exposures: [], examples: [], level: null, ...empty, from: 1 };
   }
-  if (data?.format === "japanese-listening-learner" && (data.version === 2 || data.version === 3 || data.version === 4) && Array.isArray(data.lexemes) && Array.isArray(data.evidence)) {
-    const lessons = data.version === 4 && Array.isArray(data.lessons) ? data.lessons.map(importedLesson).filter((lesson): lesson is Lesson => !!lesson) : [];
-    const positions = data.version === 4 && data.positions && typeof data.positions === "object"
+  if (data?.format === "japanese-listening-learner" && (data.version === 2 || data.version === 3 || data.version === 4 || data.version === 5) && Array.isArray(data.lexemes) && Array.isArray(data.evidence)) {
+    const withLessons = data.version === 4 || data.version === 5;
+    const lessons = withLessons && Array.isArray(data.lessons) ? data.lessons.map(importedLesson).filter((lesson): lesson is Lesson => !!lesson) : [];
+    const positions = withLessons && data.positions && typeof data.positions === "object"
       ? Object.fromEntries(Object.entries(data.positions as Record<string, unknown>).filter((entry): entry is [string, LessonPosition] => lessons.some(lesson => lesson.id === entry[0]) && validPosition(entry[1])))
       : {};
     return {
@@ -316,8 +340,11 @@ export function parseLearnerExport(value: unknown): ParsedExport | { ok: false; 
       level: validLevelState(data.level),
       lessons,
       positions,
-      newsEntries: data.version === 4 && Array.isArray(data.news?.entries) ? data.news.entries.filter(validNewsEntry) : [],
-      newsPrefs: data.version === 4 ? data.news?.prefs : undefined,
+      newsEntries: withLessons && Array.isArray(data.news?.entries) ? data.news.entries.filter(validNewsEntry) : [],
+      newsPrefs: withLessons ? data.news?.prefs : undefined,
+      proposals: data.version === 5 && Array.isArray(data.stories?.proposals) ? data.stories.proposals.filter(validProposal) : [],
+      storyHistory: data.version === 5 ? validHistory(data.stories?.history) : null,
+      challenge: data.version === 5 ? validChallenge(data.stories?.challenge) : null,
       from: data.version,
     };
   }

@@ -187,4 +187,9 @@ export type NewsLessonInput = {
    */
   readonly title?: string;
   readonly reports: readonly NewsReport[];
+  /**
+   * Words this learner very probably knows by ear, to prefer for the surrounding language where natural. Facts and
+   * established terminology always come first; there is no coverage target for news.
+   */
+  readonly profile?: { readonly familiar: readonly string[] };
 };

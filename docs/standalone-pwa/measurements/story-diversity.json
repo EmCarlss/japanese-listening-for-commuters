@@ -1,0 +1,399 @@
+{
+  "generatedAt": "2026-12-13T15:25:22.106Z",
+  "taxonomyVersion": "stories-1",
+  "context": {
+    "sentences": 10,
+    "level": "n3"
+  },
+  "note": "Synthetic plans only: these metrics describe the variety of specifications, not the quality of stories written from them.",
+  "engineMsFor30Batches": 308,
+  "engine": {
+    "name": "engine (history, batch and pair penalties)",
+    "batches": 30,
+    "batchSize": 16,
+    "withinBatch": {
+      "meanPairwiseDistance": 0.934,
+      "meanMinimumDistance": 0.714,
+      "meanRepeatedTriples": 0,
+      "repeatedPairs": {
+        "genre-region": 0,
+        "genre-era": 0.021,
+        "region-era": 0.013,
+        "genre-form": 0.038,
+        "genre-tone": 0.054,
+        "structure-ending": 0.152
+      },
+      "violations": 0,
+      "dimensions": {
+        "genre": {
+          "meanDistinct": 12.467,
+          "meanMaxShare": 0.138,
+          "worstMaxShare": 0.188,
+          "meanEntropy": 0.975
+        },
+        "region": {
+          "meanDistinct": 14.167,
+          "meanMaxShare": 0.117,
+          "worstMaxShare": 0.188,
+          "meanEntropy": 0.987
+        },
+        "era": {
+          "meanDistinct": 9.933,
+          "meanMaxShare": 0.186,
+          "worstMaxShare": 0.25,
+          "meanEntropy": 0.961
+        },
+        "environment": {
+          "meanDistinct": 9.767,
+          "meanMaxShare": 0.186,
+          "worstMaxShare": 0.25,
+          "meanEntropy": 0.96
+        },
+        "institution": {
+          "meanDistinct": 13.3,
+          "meanMaxShare": 0.138,
+          "worstMaxShare": 0.188,
+          "meanEntropy": 0.979
+        },
+        "role": {
+          "meanDistinct": 14.967,
+          "meanMaxShare": 0.098,
+          "worstMaxShare": 0.125,
+          "meanEntropy": 0.993
+        },
+        "form": {
+          "meanDistinct": 10.867,
+          "meanMaxShare": 0.148,
+          "worstMaxShare": 0.188,
+          "meanEntropy": 0.971
+        },
+        "perspective": {
+          "meanDistinct": 5,
+          "meanMaxShare": 0.309,
+          "worstMaxShare": 0.375,
+          "meanEntropy": 0.949
+        },
+        "conflict": {
+          "meanDistinct": 12,
+          "meanMaxShare": 0.138,
+          "worstMaxShare": 0.188,
+          "meanEntropy": 0.975
+        },
+        "structure": {
+          "meanDistinct": 11.3,
+          "meanMaxShare": 0.154,
+          "worstMaxShare": 0.25,
+          "meanEntropy": 0.969
+        },
+        "ending": {
+          "meanDistinct": 9.333,
+          "meanMaxShare": 0.2,
+          "worstMaxShare": 0.313,
+          "meanEntropy": 0.958
+        },
+        "tone": {
+          "meanDistinct": 10.567,
+          "meanMaxShare": 0.154,
+          "worstMaxShare": 0.25,
+          "meanEntropy": 0.97
+        },
+        "opening": {
+          "meanDistinct": 9.033,
+          "meanMaxShare": 0.196,
+          "worstMaxShare": 0.25,
+          "meanEntropy": 0.958
+        },
+        "pace": {
+          "meanDistinct": 4,
+          "meanMaxShare": 0.315,
+          "worstMaxShare": 0.375,
+          "meanEntropy": 0.983
+        }
+      }
+    },
+    "longRun": {
+      "genre": {
+        "coverage": 1,
+        "entropy": 0.998,
+        "maxShare": 0.081
+      },
+      "region": {
+        "coverage": 1,
+        "entropy": 0.986,
+        "maxShare": 0.048
+      },
+      "era": {
+        "coverage": 1,
+        "entropy": 0.985,
+        "maxShare": 0.133
+      },
+      "environment": {
+        "coverage": 1,
+        "entropy": 0.984,
+        "maxShare": 0.108
+      },
+      "institution": {
+        "coverage": 1,
+        "entropy": 0.994,
+        "maxShare": 0.042
+      },
+      "role": {
+        "coverage": 1,
+        "entropy": 0.992,
+        "maxShare": 0.035
+      },
+      "form": {
+        "coverage": 1,
+        "entropy": 0.986,
+        "maxShare": 0.11
+      },
+      "perspective": {
+        "coverage": 0.714,
+        "entropy": 0.983,
+        "maxShare": 0.271
+      },
+      "conflict": {
+        "coverage": 1,
+        "entropy": 0.999,
+        "maxShare": 0.083
+      },
+      "structure": {
+        "coverage": 1,
+        "entropy": 0.998,
+        "maxShare": 0.104
+      },
+      "ending": {
+        "coverage": 1,
+        "entropy": 0.988,
+        "maxShare": 0.133
+      },
+      "tone": {
+        "coverage": 1,
+        "entropy": 0.991,
+        "maxShare": 0.106
+      },
+      "opening": {
+        "coverage": 1,
+        "entropy": 0.999,
+        "maxShare": 0.108
+      },
+      "pace": {
+        "coverage": 1,
+        "entropy": 1,
+        "maxShare": 0.254
+      }
+    }
+  },
+  "baseline": {
+    "name": "naive (independent uniform, rejection of incompatible combinations)",
+    "batches": 30,
+    "batchSize": 16,
+    "withinBatch": {
+      "meanPairwiseDistance": 0.901,
+      "meanMinimumDistance": 0.659,
+      "meanRepeatedTriples": 0.067,
+      "repeatedPairs": {
+        "genre-region": 0.054,
+        "genre-era": 0.154,
+        "region-era": 0.069,
+        "genre-form": 0.108,
+        "genre-tone": 0.225,
+        "structure-ending": 0.258
+      },
+      "violations": 0,
+      "dimensions": {
+        "genre": {
+          "meanDistinct": 9.333,
+          "meanMaxShare": 0.223,
+          "worstMaxShare": 0.375,
+          "meanEntropy": 0.944
+        },
+        "region": {
+          "meanDistinct": 11.9,
+          "meanMaxShare": 0.165,
+          "worstMaxShare": 0.25,
+          "meanEntropy": 0.967
+        },
+        "era": {
+          "meanDistinct": 7.733,
+          "meanMaxShare": 0.269,
+          "worstMaxShare": 0.625,
+          "meanEntropy": 0.928
+        },
+        "environment": {
+          "meanDistinct": 8.933,
+          "meanMaxShare": 0.221,
+          "worstMaxShare": 0.313,
+          "meanEntropy": 0.945
+        },
+        "institution": {
+          "meanDistinct": 12.667,
+          "meanMaxShare": 0.159,
+          "worstMaxShare": 0.25,
+          "meanEntropy": 0.972
+        },
+        "role": {
+          "meanDistinct": 13.867,
+          "meanMaxShare": 0.121,
+          "worstMaxShare": 0.188,
+          "meanEntropy": 0.984
+        },
+        "form": {
+          "meanDistinct": 8.4,
+          "meanMaxShare": 0.252,
+          "worstMaxShare": 0.375,
+          "meanEntropy": 0.934
+        },
+        "perspective": {
+          "meanDistinct": 4.767,
+          "meanMaxShare": 0.359,
+          "worstMaxShare": 0.688,
+          "meanEntropy": 0.922
+        },
+        "conflict": {
+          "meanDistinct": 9.867,
+          "meanMaxShare": 0.209,
+          "worstMaxShare": 0.313,
+          "meanEntropy": 0.951
+        },
+        "structure": {
+          "meanDistinct": 9.467,
+          "meanMaxShare": 0.209,
+          "worstMaxShare": 0.313,
+          "meanEntropy": 0.951
+        },
+        "ending": {
+          "meanDistinct": 8.267,
+          "meanMaxShare": 0.254,
+          "worstMaxShare": 0.375,
+          "meanEntropy": 0.935
+        },
+        "tone": {
+          "meanDistinct": 8.633,
+          "meanMaxShare": 0.215,
+          "worstMaxShare": 0.313,
+          "meanEntropy": 0.952
+        },
+        "opening": {
+          "meanDistinct": 8.067,
+          "meanMaxShare": 0.231,
+          "worstMaxShare": 0.375,
+          "meanEntropy": 0.944
+        },
+        "pace": {
+          "meanDistinct": 3.933,
+          "meanMaxShare": 0.373,
+          "worstMaxShare": 0.625,
+          "meanEntropy": 0.938
+        }
+      }
+    },
+    "longRun": {
+      "genre": {
+        "coverage": 1,
+        "entropy": 0.96,
+        "maxShare": 0.14
+      },
+      "region": {
+        "coverage": 0.964,
+        "entropy": 0.961,
+        "maxShare": 0.063
+      },
+      "era": {
+        "coverage": 1,
+        "entropy": 0.925,
+        "maxShare": 0.165
+      },
+      "environment": {
+        "coverage": 1,
+        "entropy": 0.975,
+        "maxShare": 0.113
+      },
+      "institution": {
+        "coverage": 1,
+        "entropy": 0.979,
+        "maxShare": 0.06
+      },
+      "role": {
+        "coverage": 1,
+        "entropy": 0.981,
+        "maxShare": 0.04
+      },
+      "form": {
+        "coverage": 1,
+        "entropy": 0.928,
+        "maxShare": 0.208
+      },
+      "perspective": {
+        "coverage": 0.714,
+        "entropy": 0.968,
+        "maxShare": 0.325
+      },
+      "conflict": {
+        "coverage": 1,
+        "entropy": 0.994,
+        "maxShare": 0.1
+      },
+      "structure": {
+        "coverage": 1,
+        "entropy": 0.988,
+        "maxShare": 0.113
+      },
+      "ending": {
+        "coverage": 1,
+        "entropy": 0.945,
+        "maxShare": 0.198
+      },
+      "tone": {
+        "coverage": 1,
+        "entropy": 0.983,
+        "maxShare": 0.127
+      },
+      "opening": {
+        "coverage": 1,
+        "entropy": 0.996,
+        "maxShare": 0.123
+      },
+      "pace": {
+        "coverage": 1,
+        "entropy": 0.998,
+        "maxShare": 0.279
+      }
+    }
+  },
+  "example": {
+    "genre": "fantasy",
+    "realism": "fantasy",
+    "era": "present",
+    "region": "antarctica",
+    "environment": "coast",
+    "institution": "farm",
+    "form": "dialogue",
+    "cast": 2,
+    "relationship": "teacher and student",
+    "perspective": "third-observer",
+    "conflict": "a personal loss",
+    "motivation": "curiosity",
+    "structure": "reversal",
+    "ending": "bittersweet",
+    "tone": "unsettling",
+    "opening": "a conversation already in progress",
+    "techniques": [
+      "dramatic-irony"
+    ],
+    "themes": [
+      "humans and nature"
+    ],
+    "pace": "quiet-observation",
+    "season": "autumn",
+    "time": "morning",
+    "role": "programmer",
+    "age": "young-adult",
+    "competence": "skilled",
+    "temperament": "ironic",
+    "goal": "find someone or something",
+    "moral": "principled",
+    "agency": "acts and decides",
+    "transformation": "learns something about themselves"
+  }
+}

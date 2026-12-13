@@ -13,7 +13,7 @@ import type { ReservationKind, UsageLedger } from "./usage/ledger.ts";
 export const resultRetentionMs = 24 * 60 * 60 * 1000;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
-export type JobKind = "lesson" | "news";
+export type JobKind = "lesson" | "news" | "story";
 export type JobStage = "queued" | "researching" | "writing" | "validating" | "repairing" | "done" | "failed";
 
 export type JobOutcome<R> =

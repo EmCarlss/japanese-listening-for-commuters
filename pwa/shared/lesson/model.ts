@@ -62,6 +62,8 @@ export type Sentence = {
   readonly text: string;
   readonly translation: string;
   readonly phrases: readonly Phrase[];
+  /** Mini-stories: who speaks this sentence (in Japanese, as in the story); absent for narration. Shown, never spoken. */
+  readonly speaker?: string;
 };
 
 export type Source = {
@@ -81,12 +83,13 @@ export type Source = {
  * What the lesson is about. today and week are general news; japan and science are news from the last seven days
  * with that focus; topic is the learner's own subject, written without a web search; practice is invented material
  * written around the learner's review words, never presented as news; news is one event the learner chose in the
- * news catalogue, written from the reports verified when the catalogue was refreshed (no new search).
+ * news catalogue, written from the reports verified when the catalogue was refreshed (no new search); story is a
+ * mini-story the learner chose among proposals, written for their level and vocabulary: fiction, never news.
  */
-export type ContentSource = "today" | "week" | "japan" | "science" | "topic" | "practice" | "news";
+export type ContentSource = "today" | "week" | "japan" | "science" | "topic" | "practice" | "news" | "story";
 /** The sources offered as lesson types; practice material is offered separately, with its review words. */
 export const contentSources = ["week", "today", "japan", "science", "topic"] as const satisfies readonly ContentSource[];
-export const allContentSources = [...contentSources, "practice", "news"] as const satisfies readonly ContentSource[];
+export const allContentSources = [...contentSources, "practice", "news", "story"] as const satisfies readonly ContentSource[];
 /** News researched when the lesson is requested. */
 export const newsSources = ["today", "week", "japan", "science"] as const satisfies readonly ContentSource[];
 
@@ -171,6 +174,10 @@ export type Lesson = {
    * entry it belongs to. The only link between catalogue and lesson; see shared/catalog/state.ts.
    */
   readonly origin?: import("../catalog/state.ts").LessonOrigin;
+  /** Mini-stories: the indexes of the sentences the writer marked as essential to the plot (besides first and last). */
+  readonly keySentences?: readonly number[];
+  /** Mini-stories, added on the device: the specification, the target, the profile summary and the diagnostics. */
+  readonly story?: import("../stories/plan.ts").StoryPlan;
 };
 
 /**
@@ -179,6 +186,7 @@ export type Lesson = {
  */
 export function lessonKind(lesson: Pick<Lesson, "source">): "news" | "topic" | "practice" {
   if ((newsSources as readonly string[]).includes(lesson.source) || lesson.source === "news") return "news";
+  // A mini-story is invented material like practice: never news.
   return lesson.source === "topic" ? "topic" : "practice";
 }
 

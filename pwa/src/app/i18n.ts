@@ -391,6 +391,7 @@ const en = {
   // Discover and the news catalogue.
   discover: "Discover",
   news: "News",
+  story: "Mini-story",
   miniStories: "Mini-stories",
   scopeGlobal: "Global",
   newsAreas: "News areas",
@@ -847,6 +848,7 @@ const sv: Labels = {
   // Upptäck och nyhetskatalogen.
   discover: "Upptäck",
   news: "Nyheter",
+  story: "Minihistoria",
   miniStories: "Minihistorier",
   scopeGlobal: "Världen",
   newsAreas: "Nyhetsområden",

@@ -45,6 +45,8 @@ export type Catalog = {
   readonly lessonGenerator: { readonly id: string; readonly mock: boolean } | null;
   /** The news catalogue's researcher: null when none is configured. Absent from servers before the catalogue. */
   readonly news?: { readonly id: string; readonly mock: boolean } | null;
+  /** The mini-story writer: null when none is configured. Absent from servers before mini-stories. */
+  readonly stories?: { readonly id: string; readonly mock: boolean } | null;
   /** Image support: null when no image provider is configured (images then cannot be prepared). Absent from older servers. */
   readonly visuals?: { readonly provider: string; readonly mock: boolean } | null;
 };

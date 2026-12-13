@@ -28,6 +28,7 @@ import {
 import { jlptLevels } from "../../shared/lesson/levels.ts";
 import { newsLimits } from "../../shared/news/model.ts";
 import { reportSchema } from "../news/validate.ts";
+import { specProblems, storyLessonSchema } from "../stories/validate.ts";
 import {
   addDays,
   daysBetween,
@@ -98,7 +99,9 @@ export const settingsSchema = z.object({
     entryId: z.string().min(1).max(80),
     title: z.string().trim().min(1).max(newsLimits.title).optional(),
     reports: z.array(reportSchema).min(1).max(newsLimits.reportsPerLesson),
+    profile: z.object({ familiar: z.array(z.string().trim().min(1).max(40)).max(60) }).strict().optional(),
   }).strict().optional(),
+  story: storyLessonSchema.optional(),
 }).strict();
 
 const token = z.object({
@@ -124,6 +127,7 @@ const sentence = z.object({
   text: filled(200),
   translation: filled(600),
   phrases: z.array(phrase).min(1).max(12),
+  speaker: optional(z.string().max(40)),
 });
 
 export const lessonOutputSchema = z.object({
@@ -304,6 +308,14 @@ export function checkSettings(input: unknown, now: Date):
   if (settings.practice && new Set(settings.practice.targets.map(target => target.id)).size !== settings.practice.targets.length) issues.push("practice.targets: ids must be unique");
   if (settings.source === "news" && !settings.news) issues.push("news: is required when the source is news");
   if (settings.source !== "news" && settings.news) issues.push("news: catalogue reports are used only in news lessons");
+  if (settings.source === "story" && !settings.story) issues.push("story: is required when the source is story");
+  if (settings.source !== "story" && settings.story) issues.push("story: a story plan is used only in mini-stories");
+  if (settings.story && settings.story.spec) {
+    // Rules that do not depend on length or level: a proposal sampled for other settings stays valid if the learner's
+    // length or level changed before choosing it.
+    const problems = specProblems(settings.story.spec, sentenceCounts.max, "n1");
+    if (problems.length > 0) issues.push(`story.spec: incompatible (${problems.join(", ")})`);
+  }
   const serverDate = now.toISOString().slice(0, 10);
   if (!isDate(settings.date)) issues.push("date: must be a date written as YYYY-MM-DD");
   else if (Math.abs(daysBetween(serverDate, settings.date)) > 1) issues.push(`date: must be the learner's current date (server UTC date ${serverDate})`);
@@ -322,6 +334,7 @@ export function checkSettings(input: unknown, now: Date):
       ...(settings.level ? { level: settings.level } : {}),
       ...(settings.level && settings.levelChoice ? { levelChoice: settings.levelChoice } : {}),
       ...(settings.news ? { news: settings.news } : {}),
+      ...(settings.story ? { story: settings.story } : {}),
     },
   };
 }
@@ -386,10 +399,16 @@ export function validateLesson(request: {
     if (joined !== sentence.text) {
       add(`${sentencePath}.phrases`, `join to ${JSON.stringify(joined)} instead of the sentence text ${JSON.stringify(sentence.text)}`);
     }
+    const speaker = settings.source === "story" ? sentence.speaker?.trim() : undefined;
+    // A speaker label is metadata for the written view: it must never be spoken as part of the sentence.
+    if (speaker && sentence.text.startsWith(speaker) && /^[：:「]/u.test(sentence.text.slice(speaker.length))) {
+      add(`${sentencePath}.text`, "must not start with the speaker label; speaker is metadata");
+    }
     return {
       id: `s${s + 1}`,
       text: sentence.text,
       translation: sentence.translation,
+      ...(speaker && japanese.test(speaker) ? { speaker } : {}),
       phrases: sentence.phrases.map((phrase, p) => {
         const phrasePath = `${sentencePath}.phrases[${p}]`;
         const joinedTokens = phrase.tokens.map(token => token.text).join("");
@@ -468,8 +487,8 @@ export function validateLesson(request: {
     lesson: {
       id: request.id,
       schemaVersion: lessonSchemaVersion,
-      // A catalogue news lesson keeps the spoiler-free title the learner chose it by.
-      title: settings.news?.title ?? lesson.title,
+      // A catalogue lesson keeps the spoiler-free title the learner chose it by.
+      title: settings.news?.title ?? settings.story?.title ?? lesson.title,
       topic: lesson.topic,
       supportLanguage: settings.supportLanguage,
       source: settings.source,

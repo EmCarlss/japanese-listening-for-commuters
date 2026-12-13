@@ -44,6 +44,10 @@ import type { NewsJob, NewsRefreshRequest, NewsRefreshResult, TitleResult } from
 import { MockNewsResearcher, type NewsResearcher, OpenAiNewsResearcher } from "./news/research.ts";
 import { ReportSigner } from "./news/signing.ts";
 import { parseRefresh, parseTitleRequest } from "./news/validate.ts";
+import type { ProposalRequest, ProposalResult, StoryJob } from "../shared/stories/model.ts";
+import { MockStoryWriter, OpenAiStoryWriter, type StoryWriter } from "./stories/writer.ts";
+import { parseProposalRequest } from "./stories/validate.ts";
+import * as z from "zod";
 
 export type AppDependencies = {
   /** Replaces fetch for every provider, for tests. */
@@ -58,6 +62,7 @@ export type App = {
   readonly ledger: UsageLedger;
   readonly jobs: LessonJobs;
   readonly news: Jobs<NewsRefreshRequest, NewsRefreshResult>;
+  readonly stories: Jobs<ProposalRequest, ProposalResult>;
   readonly speech: SpeechService;
   close(): Promise<void>;
 };
@@ -154,6 +159,26 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
   }, clock);
   news.recover();
 
+  // Mini-stories: proposals for specifications sampled on the device, as idempotent jobs under a reservation.
+  let storyWriter: StoryWriter | undefined;
+  if (openai && config.openai) storyWriter = new OpenAiStoryWriter({ client: openai, pricing, model: config.openai.lessonModel, effort: config.openai.lessonEffort });
+  else if (config.mockProviders) storyWriter = new MockStoryWriter(config.mockDelayMs);
+  const activeWriter = storyWriter ?? new MockStoryWriter();
+  const stories = new Jobs<ProposalRequest, ProposalResult>(db, ledger, {
+    kind: "story",
+    provider: activeWriter.id,
+    parse(body) {
+      const parsed = parseProposalRequest(body);
+      return parsed.ok ? { ok: true, request: parsed.request } : { ok: false, code: "INVALID_REQUEST", message: "The story request is invalid.", issues: parsed.issues };
+    },
+    estimate: request => activeWriter.estimate(request),
+    model: request => `proposals:${request.specs.length}`,
+    detail: request => `story proposals, ${request.specs.length}`,
+    run: (request, context) => activeWriter.proposals(request, context),
+    interruptedMessage: "The server restarted while suggestions were being written. Ask for new suggestions again.",
+  }, clock);
+  stories.recover();
+
   function defaultVoice() {
     if (config.defaultVoice) return config.defaultVoice;
     for (const provider of providers) {
@@ -214,6 +239,7 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
       ai: aiStatus(),
       lessonGenerator: generator ? { id: generator.id, mock: generator.mock } : null,
       news: researcher ? { id: researcher.id, mock: researcher.mock } : null,
+      stories: storyWriter ? { id: storyWriter.id, mock: storyWriter.mock } : null,
       visuals: imageProvider ? { provider: imageProvider.id, mock: imageProvider.mock } : null,
     };
     sendJson(res, 200, catalog);
@@ -317,6 +343,49 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
     const { language, items } = parsed.request;
     const result = await reserved(res, owner as string, "semantic", researcher.mock ? "mock" : "openai", researcher.mock ? "mock" : config.openai?.semanticModel ?? "", researcher.titlesEstimate(items.length), `news titles, ${items.length}, ${language}`, () => researcher.titles(language, items));
     if (result) sendJson(res, 200, { language, titles: result.titles, costUsd: result.costUsd, mock: researcher.mock } satisfies TitleResult);
+  });
+
+  // Story suggestions: explicit, bounded, one batch at a time.
+  route("POST", "/api/stories/proposals", async ({ req, res, owner }) => {
+    const ai = aiStatus();
+    if (!ai.enabled) {
+      sendError(res, 403, "AI_DISABLED", ai.reason ?? "AI generation is disabled.");
+      return;
+    }
+    if (!storyWriter) {
+      sendError(res, 503, "NOT_CONFIGURED", "Stories need OPENAI_API_KEY.");
+      return;
+    }
+    const created = await stories.create(owner as string, await readJson(req, 96 * 1024));
+    if (created.ok) sendJson(res, created.status, created.job satisfies StoryJob);
+    else sendError(res, created.status, created.code, created.message, created.issues ? { issues: created.issues } : {});
+  });
+
+  route("GET", "/api/stories/jobs/:id", ({ res, params, owner }) => {
+    const job = stories.get(owner as string, params.id);
+    if (job) sendJson(res, 200, job satisfies StoryJob);
+    else sendError(res, 404, "NOT_FOUND", "No such story job.");
+  });
+
+  // Story titles in another support language: explicit and budgeted, like news titles.
+  const storyTitleRequest = z.object({
+    language: z.string().min(2).max(35),
+    items: z.array(z.object({ id: z.string().min(1).max(80), title: z.string().trim().min(1).max(120), premise: z.string().trim().min(1).max(600) }).strict()).min(1).max(30),
+  }).strict();
+  route("POST", "/api/stories/titles", async ({ req, res, owner }) => {
+    if (!storyWriter) {
+      sendError(res, 503, "NOT_CONFIGURED", "Stories need OPENAI_API_KEY.");
+      return;
+    }
+    const parsed = storyTitleRequest.safeParse(await readJson(req, 64 * 1024));
+    const language = parsed.success ? Intl.getCanonicalLocales(parsed.data.language)[0] : undefined;
+    if (!parsed.success || !language || new Intl.Locale(language).language === "ja") {
+      sendError(res, 400, "BAD_REQUEST", "language (not Japanese) and up to 30 items with id, title and premise are required.");
+      return;
+    }
+    const writer = storyWriter;
+    const result = await reserved(res, owner as string, "semantic", writer.mock ? "mock" : "openai", writer.mock ? "mock" : config.openai?.lessonModel ?? "", writer.titlesEstimate(parsed.data.items.length), `story titles, ${parsed.data.items.length}, ${language}`, () => writer.titles(language, parsed.data.items));
+    if (result) sendJson(res, 200, { language, titles: result.titles, costUsd: result.costUsd, mock: writer.mock } satisfies TitleResult);
   });
 
   route("POST", "/api/transcribe", async ({ req, res, owner }) => {
@@ -524,11 +593,13 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
     ledger,
     jobs,
     news,
+    stories,
     speech,
     async close() {
       await new Promise<void>(resolve => server.close(() => resolve()));
       await jobs.drain();
       await news.drain();
+      await stories.drain();
       db.close();
     },
   };

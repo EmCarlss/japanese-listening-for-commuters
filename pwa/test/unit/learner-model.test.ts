@@ -184,7 +184,9 @@ describe("migration, export and import", () => {
     const file = JSON.parse(JSON.stringify(exportLearner([lexeme], [evidence], now)));
     const parsed = parseLearnerExport(file);
     if (!parsed.ok) throw new Error(parsed.reason);
-    expect(parsed).toMatchObject({ from: 4, lexemes: [lexeme], evidence: [evidence], exposures: [], examples: [], lessons: [], newsEntries: [] });
+    expect(parsed).toMatchObject({ from: 5, lexemes: [lexeme], evidence: [evidence], exposures: [], examples: [], lessons: [], newsEntries: [], proposals: [], storyHistory: null, challenge: null });
+    // A version 4 file (before mini-stories) still imports, with no story data.
+    expect(parseLearnerExport({ ...file, version: 4, stories: undefined })).toMatchObject({ ok: true, from: 4, proposals: [], challenge: null });
     // A version 3 file (before lessons were exported) still imports, with no lessons.
     const v3 = parseLearnerExport({ ...file, version: 3, lessons: undefined, positions: undefined, news: undefined });
     expect(v3).toMatchObject({ ok: true, from: 3, lexemes: [lexeme], lessons: [], positions: {}, newsEntries: [] });
