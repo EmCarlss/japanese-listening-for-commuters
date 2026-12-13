@@ -5,6 +5,7 @@ import type { Evidence, Lexeme, Rating } from "../../shared/learner/model.ts";
 import { lexemeFromV1, type VocabularyItemV1 } from "../../shared/learner/transfer.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
 import type { NewsEntry } from "../../shared/news/model.ts";
+import type { StoryProposal } from "../../shared/stories/model.ts";
 import type { VisualAsset } from "../../shared/visual/model.ts";
 
 // Local persistence in IndexedDB: lessons, generated audio with its metadata, the request-to-audio index, the
@@ -44,6 +45,7 @@ type Stores = {
   exposures: Exposure;
   examples: StoredExample;
   news: NewsEntry;
+  stories: StoryProposal;
 };
 
 export type StoreName = keyof Stores;
@@ -57,8 +59,9 @@ const name = "japanese-listening";
 // Both start empty: no encounters are invented for the time before they were tracked. 6: adds news (the news
 // catalogue: one record per event, with its spoiler-free titles and signed reports) and an index of lessons by the
 // catalogue entry they were made from. Existing lessons have no origin and are not indexed; nothing else changes.
-const version = 6;
-const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "lexemes", "evidence", "visuals", "exposures", "examples", "news"];
+// 7: adds stories (mini-story proposals: specification, titles, internal premise and plan). Nothing else changes.
+const version = 7;
+const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "lexemes", "evidence", "visuals", "exposures", "examples", "news", "stories"];
 
 let opening: Promise<IDBDatabase | undefined> | undefined;
 const memory = new Map<string, Map<string, unknown>>();

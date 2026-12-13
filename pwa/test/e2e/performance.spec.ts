@@ -28,7 +28,7 @@ test("responsiveness", async ({ page }, info) => {
   });
   await signIn(page);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "News", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "News", exact: true })).toBeVisible();
   const load = await page.evaluate(() => {
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
     const paint = performance.getEntriesByName("first-contentful-paint")[0];

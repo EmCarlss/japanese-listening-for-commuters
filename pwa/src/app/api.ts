@@ -12,6 +12,7 @@ import type { SenseAssessmentRequest, SenseAssessmentResult } from "../../shared
 import type { VisualAsset, VisualPlan, VisualStyle } from "../../shared/visual/model.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
 import type { NewsJob, NewsRefreshRequest, TitleRequest, TitleResult } from "../../shared/news/model.ts";
+import type { ProposalRequest, StoryJob } from "../../shared/stories/model.ts";
 
 // The client side of the API contract. Requests are same-origin with the session cookie; nothing secret lives in
 // client code. A rejected session raises an event so the app can return to the sign-in screen.
@@ -82,6 +83,9 @@ export const api = {
   newsRefresh: (body: NewsRefreshRequest) => post<NewsJob>("/api/news/refresh", body),
   newsJob: (id: string) => request<NewsJob>(`/api/news/jobs/${encodeURIComponent(id)}`),
   newsTitles: (body: TitleRequest) => post<TitleResult>("/api/news/titles", body),
+  storyProposals: (body: ProposalRequest) => post<StoryJob>("/api/stories/proposals", body),
+  storyJob: (id: string) => request<StoryJob>(`/api/stories/jobs/${encodeURIComponent(id)}`),
+  storyTitles: (body: { language: string; items: { id: string; title: string; premise: string }[] }) => post<TitleResult>("/api/stories/titles", body),
   usage: () => request<UsageSummary>("/api/admin/usage"),
   setAi: (enabled: boolean) => post<UsageSummary["ai"]>("/api/admin/ai", { enabled }),
 };

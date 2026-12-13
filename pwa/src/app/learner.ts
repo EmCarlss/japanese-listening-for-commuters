@@ -11,6 +11,8 @@ import { applyAssessment, assessmentRequest } from "../../shared/learner/senses.
 import { exportLearner, mergeLexemes, mergeNewsEntries, mergePositions, parseLearnerExport } from "../../shared/learner/transfer.ts";
 import type { LessonPosition } from "../../shared/catalog/state.ts";
 import { defaultNewsPrefs } from "../../shared/news/geography.ts";
+import { validHistory } from "../../shared/stories/sampler.ts";
+import { validChallenge } from "../../shared/learner/challenge.ts";
 import { getPrefs, setPrefs, validNewsPrefs } from "./prefs.ts";
 import type { Lesson, Sentence, Word } from "../../shared/lesson/model.ts";
 import { api } from "./api.ts";
@@ -206,12 +208,16 @@ export async function forgetLexeme(id: string) {
 }
 
 export async function exportFile(now = new Date()) {
-  const [lexemes, evidence, exposures, examples, level, lessons, newsEntries] = await Promise.all([
-    all("lexemes"), all("evidence"), all("exposures"), all("examples"), get("kv", "level-state"), all("lessons"), all("news"),
+  const [lexemes, evidence, exposures, examples, level, lessons, newsEntries, proposals, storyHistory, challenge] = await Promise.all([
+    all("lexemes"), all("evidence"), all("exposures"), all("examples"), get("kv", "level-state"), all("lessons"), all("news"), all("stories"),
+    get("kv", "story-history"), get("kv", "challenge-state"),
   ]);
   const positions = await getMany("kv", lessons.map(lesson => `position:${lesson.id}`));
   const byLesson = Object.fromEntries([...positions].map(([key, value]) => [key.slice("position:".length), value as LessonPosition]));
-  const data = exportLearner(lexemes, evidence, now, { exposures, examples, level: validLevelState(level), lessons, positions: byLesson, newsEntries, newsPrefs: getPrefs().news });
+  const data = exportLearner(lexemes, evidence, now, {
+    exposures, examples, level: validLevelState(level), lessons, positions: byLesson, newsEntries, newsPrefs: getPrefs().news,
+    proposals, storyHistory: validHistory(storyHistory), challenge: validChallenge(challenge),
+  });
   return new Blob([JSON.stringify(data)], { type: "application/json" });
 }
 
@@ -245,15 +251,23 @@ export async function importFile(text: string) {
   // Lessons are never changed after they are written: one already here is kept. Positions merge so that no start or
   // completion is lost; catalogue entries merge their reports, titles and views.
   const lessonIds = result.lessons.map(lesson => lesson.id);
-  const [localLessons, localPositions, localEntries] = await Promise.all([
+  const [localLessons, localPositions, localEntries, localProposals, localHistory, localChallenge] = await Promise.all([
     getMany("lessons", lessonIds),
     getMany("kv", lessonIds.map(id => `position:${id}`)),
     getMany("news", result.newsEntries.map(entry => entry.id)),
+    getMany("stories", result.proposals.map(item => item.id)),
+    get("kv", "story-history"),
+    get("kv", "challenge-state"),
   ]);
   await putAll([
     ...result.lessons.filter(lesson => !localLessons.has(lesson.id)).map(lesson => ({ store: "lessons" as const, key: lesson.id, value: { ...lesson, savedAt: Date.now() } })),
     ...Object.entries(result.positions).map(([id, position]) => ({ store: "kv" as const, key: `position:${id}`, value: mergePositions(localPositions.get(`position:${id}`) as LessonPosition | undefined, position) })),
     ...result.newsEntries.map(entry => ({ store: "news" as const, key: entry.id, value: mergeNewsEntries(localEntries.get(entry.id), entry) })),
+    // Proposals are never changed once written: one already here is kept. The history and the challenge state on this
+    // device are kept; imported ones are used only where none exist yet.
+    ...result.proposals.filter(item => !localProposals.has(item.id)).map(item => ({ store: "stories" as const, key: item.id, value: item })),
+    ...(result.storyHistory && !validHistory(localHistory) ? [{ store: "kv" as const, key: "story-history", value: result.storyHistory }] : []),
+    ...(result.challenge && !validChallenge(localChallenge) ? [{ store: "kv" as const, key: "challenge-state", value: result.challenge }] : []),
   ]);
   // News preferences apply only to a device where none were set, so an import never overrides choices made here.
   if (result.newsPrefs !== undefined && JSON.stringify(getPrefs().news) === JSON.stringify(defaultNewsPrefs)) setPrefs({ news: validNewsPrefs(result.newsPrefs) });

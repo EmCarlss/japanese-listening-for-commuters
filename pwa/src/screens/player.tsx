@@ -36,7 +36,8 @@ import type { VisualPlan } from "../../shared/visual/model.ts";
 import { observeUnit, observeWord, recordEncounters, recordLessonCheck } from "../app/learner.ts";
 import type { Answer } from "../../shared/learner/review.ts";
 import type { PlannedTarget } from "../../shared/learner/plan.ts";
-import { applyLesson, type LessonSignals } from "../../shared/learner/level.ts";
+import { applyLesson, levelChange, type LessonSignals } from "../../shared/learner/level.ts";
+import { recordStoryOutcome } from "../learner/story-lesson.ts";
 import { type Estimator, loadEstimator, saveLevelState, startingLevel, trainAfterReview } from "../learner/estimator.ts";
 import { targetTokens } from "../learner/review-lesson.ts";
 import type { AudioPlan } from "../lesson/plan.ts";
@@ -430,9 +431,10 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   // The adaptive level learns from lessons written at it: once per lesson, at the end, with the learner's rating if given.
   const reachedEnd = useRef(false);
   const levelApplied = useRef(false);
+  // A mini-story also informs the lexical challenge target, once, with the same signals; it is held when the level
+  // moved after the same story, so level and vocabulary never both change at once (shared/learner/challenge.ts).
+  const storyRecorded = useRef(false);
   const applyLevel = useCallback((rating?: LessonSignals["rating"]) => {
-    if (levelApplied.current || lesson.levelChoice !== "adaptive") return;
-    levelApplied.current = true;
     const answers = Object.values(checkedRef.current);
     const signals: LessonSignals = {
       lessonId: lesson.id,
@@ -443,14 +445,30 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
       checks: answers.length,
       knownChecks: answers.filter(answer => answer === "knew").length,
     };
+    const adaptive = lesson.levelChoice === "adaptive" && !levelApplied.current;
+    if (lesson.source === "story" && !storyRecorded.current) {
+      storyRecorded.current = true;
+      void recordStoryOutcome(lesson, {
+        wordsHeard: signals.wordsHeard,
+        wordsHelped: signals.wordsHelped,
+        sentencesHeard: signals.sentencesHeard,
+        completed: reachedEnd.current,
+        ...(rating ? { rating } : {}),
+        levelChanged: adaptive && levelChange(signals).delta !== 0,
+      });
+      if (rating) void put("kv", `level-feedback:${lesson.id}`, rating);
+    }
+    if (!adaptive) return;
+    levelApplied.current = true;
     void getEstimator().then(async value => {
       await saveLevelState(applyLesson(value.levelState, signals, new Date()));
       await put("kv", `level-feedback:${lesson.id}`, rating ?? "auto");
     });
   }, [lesson, getEstimator]);
   useEffect(() => () => {
-    if (reachedEnd.current) applyLevel();
-  }, [applyLevel]);
+    // A story heard for at least five sentences gives evidence even unfinished; other lessons only when finished.
+    if (reachedEnd.current || (lesson.source === "story" && heardSentences.current.size >= 5)) applyLevel();
+  }, [applyLevel, lesson.source]);
 
   const setStage = useCallback((next: Stage) => dispatch({ type: "stage", stage: next }), [dispatch]);
   const chooseCycleStage = useCallback((next: "first" | "read" | "again") => dispatch({ type: "stage", stage: next === "read" ? "read" : "listen", resetListen: next === "first" }), [dispatch]);
@@ -591,7 +609,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
         <button type="button" className="icon-button" aria-label={labels.back} onClick={goBack}><ChevronLeft aria-hidden /></button>
         <div className="topbar-title">
           <h1 lang={lesson.supportLanguage} dir="auto">{lesson.title}</h1>
-          <p>{lesson.practice ? `${labels.practice} · ${labels.fiction} · ` : ""}{subtitle}</p>
+          <p>{lesson.practice ? `${labels.practice} · ${labels.fiction} · ` : lesson.source === "story" ? `${labels.fiction} · ` : ""}{subtitle}</p>
         </div>
         <button type="button" className="icon-button" aria-label={labels.display} onClick={() => setSheetOpen(true)}><SlidersHorizontal aria-hidden /></button>
       </header>
@@ -620,6 +638,8 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
               }}><EyeOff aria-hidden /></button>
             </figure>
           )}
+          {/* Who speaks, for the written view only: hidden while listening, never spoken. */}
+          {sentence.speaker && stage === "read" && <p className="speaker" lang="ja">{sentence.speaker}</p>}
           <JapaneseText
             phrases={sentence.phrases}
             unitPhraseIds={unitIds}
@@ -702,17 +722,21 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
             }}
           />
         )}
-        {lesson.origin?.kind === "news" && finished && (
+        {lesson.origin && finished && (
           <div className="lesson-end">
             <button type="button" className="chip" onClick={() => {
               controller.stop();
-              // Back through history restores Discover exactly as it was; from elsewhere, Discover replaces the lesson.
+              // Back through history restores Discover exactly as it was; from elsewhere, Discover replaces the lesson
+              // on the tab the lesson came from.
               if (wasOpenedFromDiscover(lesson.id)) goBackOr({ name: "discover" });
-              else navigate({ name: "discover" }, { replace: true });
-            }}><ChevronLeft aria-hidden />{labels.backToNews}</button>
+              else {
+                setPrefs({ discoverTab: lesson.origin?.kind === "story" ? "stories" : "news" });
+                navigate({ name: "discover" }, { replace: true });
+              }
+            }}><ChevronLeft aria-hidden />{lesson.origin.kind === "story" ? labels.backToStories : labels.backToNews}</button>
           </div>
         )}
-        {!isReview && atEnd && completed && lesson.levelChoice === "adaptive" && !levelDone && (
+        {!isReview && atEnd && completed && (lesson.levelChoice === "adaptive" || lesson.source === "story") && !levelDone && (
           <LevelFeedback labels={labels} onRate={rating => {
             setLevelDone(true);
             applyLevel(rating);

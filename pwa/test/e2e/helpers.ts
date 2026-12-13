@@ -5,7 +5,7 @@ export async function signIn(page: Page) {
   await page.goto("/");
   await page.getByPlaceholder(/password|lösenord/i).fill(testPassword);
   await page.getByRole("button", { name: /sign in|logga in/i }).click();
-  await expect(page.getByRole("heading", { name: /^(News|Nyheter)$/u })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^(News|Nyheter)$/u })).toBeVisible();
 }
 
 /** Goes to one of the four destinations with the tab bar (phones) or the rail (wide screens), whichever is shown. */

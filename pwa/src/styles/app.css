@@ -4071,13 +4071,27 @@ table.results th {
   word-break: auto-phrase;
 }
 
+/* One compact line: long metadata is shortened, the state is never pushed to a line of its own. */
 .catalog-meta {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
   gap: 0;
   font-size: 13px;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+
+.catalog-meta > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-state-text {
+  flex: none;
+  white-space: nowrap;
 }
 
 .catalog-state-text::before {
@@ -4319,4 +4333,22 @@ table.results th {
 
 .group > .add-place:first-child {
   border-top: 0;
+}
+
+/* ---------- Mini-stories ---------- */
+
+.speaker {
+  font: 500 13px/1.3 var(--font-ja);
+  color: var(--ink-3);
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.scope-chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.stories-list {
+  margin-top: 8px;
 }

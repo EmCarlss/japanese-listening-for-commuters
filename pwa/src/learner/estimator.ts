@@ -118,11 +118,14 @@ async function factsForLesson(lesson: Pick<Lesson, "sentences" | "supportLanguag
   return { words, lexemes, exposures, events: new Map(events) };
 }
 
-/** The expected lexical familiarity of a lesson for this learner, in one modality. */
-export async function lessonFamiliarity(lesson: Pick<Lesson, "sentences" | "supportLanguage">, targetTokenIds: ReadonlySet<string>, modality: Modality, estimator: Estimator): Promise<FamiliarityReport> {
+/**
+ * The estimate for each word of a lesson in one modality, from one bulk read: the same predictions the lesson's
+ * familiarity report is computed from, for diagnostics that need them word by word.
+ */
+export async function lessonEstimates(lesson: Pick<Lesson, "sentences" | "supportLanguage">, modality: Modality, estimator: Estimator): Promise<(word: Word) => { p: number; evidence: boolean; source: "model" | "baseline" }> {
   const facts = await factsForLesson(lesson);
   const cache = new Map<string, Prediction>();
-  return lexicalFamiliarity(lesson, word => {
+  return word => {
     const identity = lexemeIdentity(word);
     const lexeme = facts.lexemes.get(identity.id);
     const sense = senseForWord(lexeme, word, lesson.supportLanguage);
@@ -142,7 +145,12 @@ export async function lessonFamiliarity(lesson: Pick<Lesson, "sentences" | "supp
       cache.set(key, prediction);
     }
     return { p: prediction.p, evidence: prediction.evidence, source: prediction.source };
-  }, targetTokenIds, modality);
+  };
+}
+
+/** The expected lexical familiarity of a lesson for this learner, in one modality. */
+export async function lessonFamiliarity(lesson: Pick<Lesson, "sentences" | "supportLanguage">, targetTokenIds: ReadonlySet<string>, modality: Modality, estimator: Estimator): Promise<FamiliarityReport> {
+  return lexicalFamiliarity(lesson, await lessonEstimates(lesson, modality, estimator), targetTokenIds, modality);
 }
 
 // --- Training --------------------------------------------------------------------------------------------------

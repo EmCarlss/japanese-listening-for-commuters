@@ -25,7 +25,7 @@ test("the API refuses unauthenticated requests and the app requires the password
   await expect(page.getByRole("alert")).toHaveText("That password is not correct.");
   await page.getByPlaceholder("Password").fill(testPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "News", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "News", exact: true })).toBeVisible();
 });
 
 test("a lesson is created, opened and navigated phrase by phrase with audio", async ({ page }) => {

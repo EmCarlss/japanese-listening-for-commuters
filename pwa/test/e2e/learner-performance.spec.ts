@@ -19,7 +19,7 @@ test("the learner model at long-term scale: storage, opening Review, preparing a
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(1500);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "News", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "News", exact: true })).toBeVisible();
   // The same navigation with an empty learner model, for comparison.
   let emptyStarted = Date.now();
   await page.goto("/review");
@@ -86,7 +86,7 @@ test("the learner model at long-term scale: storage, opening Review, preparing a
 
   // Opening Review again within the session, through the app: the model is read from memory, not from storage.
   await goTo(page, "Discover");
-  await expect(page.getByRole("heading", { name: "News", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "News", exact: true })).toBeVisible();
   started = Date.now();
   await goTo(page, "Review");
   await expect(page.locator(".review-home-count strong")).toBeVisible();

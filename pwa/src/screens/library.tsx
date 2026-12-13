@@ -102,6 +102,7 @@ export function LibraryScreen() {
                 <span className="meta">
                   <span className="badge accent">{labels[lesson.source]}</span>
                   {lesson.practice && <span className="badge">{labels.fiction} · {format(labels.practiceCoverage, { included: lesson.practice.included.length, total: lesson.practice.targets.length })}</span>}
+                  {lesson.source === "story" && <span className="badge">{labels.fiction}</span>}
                   {lesson.provenance.generator === "mock" && <span className="badge mock">{labels.mock}</span>}
                   <span>{format(labels.sentences, { count: lesson.sentences.length })}</span>
                   <span>·</span>
@@ -172,9 +173,9 @@ export function CreationCard({ labels }: { labels: Labels & { lang: string } }) 
   const creation = useCreation();
   if (creation.status === "idle") return null;
   // Only news by period is researched when requested; catalogue news was verified when the catalogue was refreshed.
-  const news = creation.settings.source !== "topic" && creation.settings.source !== "practice" && creation.settings.source !== "news";
+  const news = creation.settings.source !== "topic" && creation.settings.source !== "practice" && creation.settings.source !== "news" && creation.settings.source !== "story";
   const visible: readonly (typeof stages)[number][] = news ? stages : stages.filter(stage => stage !== "researching");
-  const title = creation.settings.source === "topic" ? creation.settings.topic ?? labels.topic : creation.settings.source === "news" ? creation.settings.news?.title ?? labels.news : labels[creation.settings.source];
+  const title = creation.settings.source === "topic" ? creation.settings.topic ?? labels.topic : creation.settings.source === "news" ? creation.settings.news?.title ?? labels.news : creation.settings.source === "story" ? creation.settings.story?.title ?? labels.story : labels[creation.settings.source];
   return (
     <section className="card generation-card" aria-live="polite" style={{ marginTop: 18 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

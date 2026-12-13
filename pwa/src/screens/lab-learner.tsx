@@ -6,6 +6,9 @@ import { syntheticHistory } from "../../shared/learner/synthetic.ts";
 import { all, count, storageEstimate } from "../app/db.ts";
 import { getPrefs } from "../app/prefs.ts";
 import { type Estimator, loadEstimator, maybeTrain, resetModel, startingLevel, trainingTimings } from "../learner/estimator.ts";
+import type { ChallengeState } from "../../shared/learner/challenge.ts";
+import type { Lesson } from "../../shared/lesson/model.ts";
+import { loadChallenge } from "../learner/story-lesson.ts";
 
 // Developer diagnostics of the familiarity estimator, in the lab rather than in the learning interface: how many
 // records there are, whether the learned model is in use and why, its chronological evaluation against the baseline
@@ -85,6 +88,8 @@ function StateView({ state }: { state: ModelState | null }) {
 }
 
 export function LearnerModelLab() {
+  const [challenge, setChallenge] = useState<ChallengeState | null>(null);
+  const [stories, setStories] = useState<Lesson[]>([]);
   const [estimator, setEstimator] = useState<Estimator | null>(null);
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [storage, setStorage] = useState<number | undefined>();
@@ -100,6 +105,8 @@ export function LearnerModelLab() {
     setCounts(Object.fromEntries(await Promise.all(names.map(async name => [name, await count(name)] as const))));
     setStorage((await storageEstimate()).usage);
     setRetention(retentionByContact((await all("examples")).filter(item => !item.assisted)));
+    setChallenge(await loadChallenge());
+    setStories((await all("lessons")).filter(lesson => lesson.story).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 8));
   }
 
   useEffect(() => {
@@ -155,6 +162,38 @@ export function LearnerModelLab() {
           <p className="hint">A simulated learner whose truth this app invented. It checks that training and evaluation work; it says nothing about how well the model predicts you.</p>
           {synthetic.state.evaluations.auditory && <EvaluationView evaluation={synthetic.state.evaluations.auditory} />}
         </details>
+      )}
+      {challenge && (
+        <table className="lab-table">
+          <caption>Mini-story lexical target: {percent(challenge.target)} expected familiar words by ear, strain {challenge.strain.toFixed(2)}, {challenge.stories} stories with evidence</caption>
+          <tbody>
+            {challenge.history.slice(0, 8).map(item => <tr key={item.lessonId}><th scope="row">{item.at.slice(0, 16).replace("T", " ")}</th><td>{percent(item.target)}</td><td>{item.signal}</td><td>{item.reason}</td></tr>)}
+          </tbody>
+        </table>
+      )}
+      {stories.length > 0 && (
+        <table className="lab-table">
+          <caption>Mini-stories: predictions before listening</caption>
+          <thead><tr><th scope="col">Story</th><th scope="col">Target</th><th scope="col">By ear</th><th scope="col">Reading</th><th scope="col">Content words</th><th scope="col">Prior only</th><th scope="col">Clusters</th><th scope="col">Revision</th></tr></thead>
+          <tbody>
+            {stories.map(lesson => {
+              const plan = lesson.story;
+              const ear = plan?.auditory;
+              return (
+                <tr key={lesson.id}>
+                  <th scope="row">{lesson.title}</th>
+                  <td>{plan ? percent(plan.target) : "–"}</td>
+                  <td>{ear ? `${percent(ear.expected)} ± ${percent(ear.spread)}` : "–"}</td>
+                  <td>{plan?.orthographic ? percent(plan.orthographic.expected) : "–"}</td>
+                  <td>{plan?.diagnostics ? percent(plan.diagnostics.contentExpected) : "–"}</td>
+                  <td>{ear && ear.counted ? percent(ear.priorOnly / ear.counted) : "–"}</td>
+                  <td>{plan?.diagnostics?.clusters.length ?? "–"}</td>
+                  <td>{plan?.revision ?? "–"}{plan?.revisionReason && plan.revisionReason !== "none" ? ` (${plan.revisionReason})` : ""}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
       {retention && (
         <table className="lab-table">

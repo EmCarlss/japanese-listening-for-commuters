@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { LessonJob, LessonJobStage } from "../../shared/api.ts";
 import type { CreationView, LessonOrigin } from "../../shared/catalog/state.ts";
 import type { ReviewPlan } from "../../shared/learner/plan.ts";
+import type { StoryPlan } from "../../shared/stories/plan.ts";
+import { finalizeStory } from "../learner/story-lesson.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
 import type { LessonSettings } from "../../shared/lesson/settings.ts";
 import { api, ApiError } from "../app/api.ts";
@@ -24,7 +26,7 @@ export type Creation =
  * which is kept if the revision fails or is not better. origin: the catalogue entry the lesson is made from (never
  * sent; recorded on the saved lesson).
  */
-type Pending = { key: string; jobId?: string; settings: LessonSettings; review?: ReviewPlan; original?: Lesson; origin?: LessonOrigin };
+type Pending = { key: string; jobId?: string; settings: LessonSettings; review?: ReviewPlan; story?: StoryPlan; original?: Lesson; origin?: LessonOrigin };
 
 const storageKey = "jlc:pending-lesson";
 const listeners = new Set<() => void>();
@@ -32,6 +34,7 @@ let state: Creation = { status: "idle" };
 let polling = false;
 /** The review plan and origin of a failed creation, so that Try again creates the same lesson. */
 let failedReview: ReviewPlan | undefined;
+let failedStory: StoryPlan | undefined;
 let failedOrigin: LessonOrigin | undefined;
 /** The origin of the creation in progress or just finished in this tab. */
 let currentOrigin: LessonOrigin | undefined;
@@ -60,6 +63,13 @@ function loadPending(): Pending | undefined {
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/** The earlier version kept when its revision failed, was refused or was not better. */
+function keptOriginal(original: Lesson): Lesson {
+  if (original.review) return { ...original, review: { ...original.review, revision: "kept" } };
+  if (original.story) return { ...original, story: { ...original.story, revision: "kept" } };
+  return original;
+}
+
 async function save(lesson: Lesson, pending: Pending) {
   await put("lessons", lesson.id, { ...lesson, ...(pending.origin ? { origin: pending.origin } : {}), savedAt: Date.now() });
   savePending(undefined);
@@ -68,6 +78,23 @@ async function save(lesson: Lesson, pending: Pending) {
 
 /** true: finished. false: still running. A Pending: continue with that job (a revision). */
 async function finish(job: LessonJob, pending: Pending): Promise<boolean | Pending> {
+  if (job.stage === "done" && job.lesson && pending.story) {
+    let outcome: Awaited<ReturnType<typeof finalizeStory>>;
+    try {
+      outcome = await finalizeStory(job.lesson, pending.story, pending.settings, getPrefs(), pending.original);
+    } catch {
+      // The diagnostics are a refinement: without them the story is still the story.
+      outcome = { lesson: pending.original ?? { ...job.lesson, story: pending.story } };
+    }
+    if (outcome.revise && !pending.original) {
+      const next: Pending = { key: crypto.randomUUID(), settings: outcome.revise, story: pending.story, original: outcome.lesson, ...(pending.origin ? { origin: pending.origin } : {}) };
+      savePending(next);
+      set({ status: "running", stage: "repairing", settings: pending.settings });
+      return next;
+    }
+    await save(outcome.lesson, pending);
+    return true;
+  }
   if (job.stage === "done" && job.lesson) {
     if (!pending.review) {
       await save(job.lesson, pending);
@@ -91,7 +118,7 @@ async function finish(job: LessonJob, pending: Pending): Promise<boolean | Pendi
   }
   if (job.stage === "done") {
     if (pending.original) {
-      await save({ ...pending.original, review: pending.original.review ? { ...pending.original.review, revision: "kept" } : pending.original.review }, pending);
+      await save(keptOriginal(pending.original), pending);
       return true;
     }
     savePending(undefined);
@@ -101,11 +128,12 @@ async function finish(job: LessonJob, pending: Pending): Promise<boolean | Pendi
   if (job.stage === "failed") {
     if (pending.original) {
       // A failed revision never costs the learner the lesson already written.
-      await save({ ...pending.original, review: pending.original.review ? { ...pending.original.review, revision: "kept" } : pending.original.review }, pending);
+      await save(keptOriginal(pending.original), pending);
       return true;
     }
     savePending(undefined);
     failedReview = pending.review;
+    failedStory = pending.story;
     failedOrigin = pending.origin;
     set({ status: "failed", code: job.error?.code ?? "FAILED", message: job.error?.message ?? "", settings: pending.settings, retryable: true });
     return true;
@@ -134,7 +162,7 @@ async function run(pending: Pending) {
         if (error instanceof ApiError && !error.offline && error.status !== 502 && error.status !== 503) {
           if (pending.original) {
             // A refused revision (for example the daily limit) keeps the lesson already written.
-            await save({ ...pending.original, review: pending.original.review ? { ...pending.original.review, revision: "kept" } : pending.original.review }, pending);
+            await save(keptOriginal(pending.original), pending);
             return;
           }
           if (error.status === 404 && pending.jobId) {
@@ -144,6 +172,7 @@ async function run(pending: Pending) {
           }
           savePending(undefined);
           failedReview = pending.review;
+          failedStory = pending.story;
           failedOrigin = pending.origin;
           set({ status: "failed", code: error.code, message: error.message, settings: pending.settings, retryable: error.status === 409 || error.status === 429 });
           return;
@@ -161,12 +190,13 @@ async function run(pending: Pending) {
   }
 }
 
-export function createLesson(settings: LessonSettings, extra: { review?: ReviewPlan; origin?: LessonOrigin } = {}) {
+export function createLesson(settings: LessonSettings, extra: { review?: ReviewPlan; story?: StoryPlan; origin?: LessonOrigin } = {}) {
   if (state.status === "running") return;
   currentOrigin = extra.origin;
   failedOrigin = undefined;
   failedReview = undefined;
-  const pending: Pending = { key: crypto.randomUUID(), settings, ...(extra.review ? { review: extra.review } : {}), ...(extra.origin ? { origin: extra.origin } : {}) };
+  failedStory = undefined;
+  const pending: Pending = { key: crypto.randomUUID(), settings, ...(extra.review ? { review: extra.review } : {}), ...(extra.story ? { story: extra.story } : {}), ...(extra.origin ? { origin: extra.origin } : {}) };
   savePending(pending);
   set({ status: "running", stage: "queued", settings });
   void run(pending);
@@ -180,7 +210,7 @@ export function retryCreation() {
     set({ status: "running", stage: "queued", settings: pending.settings });
     void run(pending);
   } else if (state.status === "failed") {
-    createLesson(state.settings, { ...(failedReview ? { review: failedReview } : {}), ...(failedOrigin ? { origin: failedOrigin } : {}) });
+    createLesson(state.settings, { ...(failedReview ? { review: failedReview } : {}), ...(failedStory ? { story: failedStory } : {}), ...(failedOrigin ? { origin: failedOrigin } : {}) });
   }
 }
 

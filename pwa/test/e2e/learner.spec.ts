@@ -183,7 +183,9 @@ test("the export contains the lexemes, the evidence, the encounters and the less
   await page.getByRole("button", { name: "Export" }).click();
   const file = await (await download).path();
   const data = JSON.parse(readFileSync(file, "utf8"));
-  expect(data).toMatchObject({ format: "japanese-listening-learner", version: 4 });
+  expect(data).toMatchObject({ format: "japanese-listening-learner", version: 5 });
+  // Version 5: mini-story proposals with lessons, the variation history and the challenge state (none yet here).
+  expect(data.stories).toMatchObject({ proposals: [] });
   // Version 4: the saved lesson and its position travel with the learner data.
   expect(data.lessons).toHaveLength(1);
   expect(Object.values(data.positions)).toEqual([expect.objectContaining({ step: 0 })]);

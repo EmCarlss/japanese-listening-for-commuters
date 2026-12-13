@@ -5,6 +5,7 @@ import { DiscoverScreen } from "../screens/discover.tsx";
 import { LabScreen } from "../screens/lab.tsx";
 import { NewsSettingsScreen } from "../screens/news-settings.tsx";
 import { resumeRefresh } from "../news/catalog.ts";
+import { resumeSuggestions } from "../stories/catalog.ts";
 import { LibraryScreen } from "../screens/library.tsx";
 import { LoginScreen } from "../screens/login.tsx";
 import { NewLessonScreen } from "../screens/new-lesson.tsx";
@@ -45,6 +46,7 @@ export function App() {
       resumeCreation();
       // Collects a news refresh that was running when the app closed: a status request, never a new search.
       resumeRefresh();
+      resumeSuggestions();
     }
     if (auth === "out") localStorage.removeItem(signedInKey);
   }, [auth]);

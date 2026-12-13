@@ -11,9 +11,11 @@ import { dateLocale, format, type Labels, useLabels } from "../app/i18n.ts";
 import { setPrefs, usePrefs } from "../app/prefs.ts";
 import { navigate } from "../app/router.ts";
 import { lessonLevel } from "../learner/level-choice.ts";
+import { familiarWords } from "../learner/story-lesson.ts";
 import { createLesson, creationBusy, creationView, dismissCreation, retryCreation, useCreation } from "../lesson/creation.ts";
 import { dismissRefresh, housekeeping, lessonSummaries, openedFromDiscover, prepareReplay, prepareTitles, refreshScope, useNewsEntries, useRefreshState, useScopeMeta } from "../news/catalog.ts";
 import { CatalogRow } from "../ui/catalog.tsx";
+import { StoriesCatalog } from "./stories.tsx";
 
 // Discover: the home screen, where the content itself is the screen. News now; mini-stories join as a second tab in
 // the next phase, sharing these rows, states and navigation. Nothing here searches or generates on its own: a refresh
@@ -50,8 +52,8 @@ function saveView(view: ViewState) {
   }
 }
 
-/** The tabs of Discover. Mini-stories become available in the next phase. */
-const tabs = [{ id: "news", available: true }, { id: "stories", available: false }] as const;
+/** The tabs of Discover: news about real events, and fiction written for this learner. */
+const tabs = [{ id: "news", available: true }, { id: "stories", available: true }] as const;
 
 export function DiscoverScreen() {
   const labels = useLabels();
@@ -63,13 +65,36 @@ export function DiscoverScreen() {
       <header className="discover-header">
         {available.length > 1
           ? (
-            <div className="discover-tabs" role="tablist" aria-label={labels.discover}>
-              {available.map(item => (
-                <button key={item.id} type="button" role="tab" aria-selected={item.id === tab.id} onClick={() => setPrefs({ discoverTab: item.id })}>
-                  {item.id === "news" ? labels.news : labels.miniStories}
-                </button>
-              ))}
-            </div>
+            <>
+              <h1 className="sr-only">{labels.discover}</h1>
+              <div className="discover-tabs" role="tablist" aria-label={labels.discover} onKeyDown={event => {
+                // Arrow keys move between the tabs, as in any tab list.
+                if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+                event.preventDefault();
+                const index = available.findIndex(item => item.id === tab.id);
+                const next = available[(index + (event.key === "ArrowRight" ? 1 : -1) + available.length) % available.length];
+                setPrefs({ discoverTab: next.id });
+                requestAnimationFrame(() => document.getElementById(`discover-tab-${next.id}`)?.focus());
+              }}>
+                {available.map(item => (
+                  <button
+                    key={item.id}
+                    id={`discover-tab-${item.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={item.id === tab.id}
+                    aria-controls="discover-panel"
+                    tabIndex={item.id === tab.id ? 0 : -1}
+                    onClick={() => {
+                      if (item.id !== tab.id) window.scrollTo(0, 0);
+                      setPrefs({ discoverTab: item.id });
+                    }}
+                  >
+                    {item.id === "news" ? labels.news : labels.miniStories}
+                  </button>
+                ))}
+              </div>
+            </>
           )
           : <h1 className="discover-title">{labels.news}</h1>}
         <div className="discover-actions">
@@ -84,7 +109,9 @@ export function DiscoverScreen() {
           <button type="button" className="icon-button" aria-label={labels.settings} onClick={() => navigate({ name: "settings" })}><Settings aria-hidden /></button>
         </div>
       </header>
-      <NewsCatalog labels={labels} />
+      <div id="discover-panel" role="tabpanel" aria-labelledby={`discover-tab-${tab.id}`}>
+        {tab.id === "news" ? <NewsCatalog labels={labels} /> : <StoriesCatalog />}
+      </div>
     </div>
   );
 }
@@ -178,7 +205,7 @@ function NewsCatalog({ labels }: { labels: Labels & { lang: string } }) {
       setNotice(labels.anotherLesson);
       return;
     }
-    const level = await lessonLevel(prefs);
+    const [level, familiar] = await Promise.all([lessonLevel(prefs), familiarWords(prefs).catch(() => [] as string[])]);
     const title = entry.titles[support];
     const shown = japanese ? entry.titles.ja : title ?? entry.titles.ja;
     createLesson({
@@ -188,7 +215,7 @@ function NewsCatalog({ labels }: { labels: Labels & { lang: string } }) {
       ...level,
       learnerLevel: prefs.learnerLevel,
       date: localDate(new Date()),
-      news: { entryId: entry.id, ...(title ? { title } : {}), reports: lessonReports(entry) },
+      news: { entryId: entry.id, ...(title ? { title } : {}), reports: lessonReports(entry), ...(familiar.length > 0 ? { profile: { familiar } } : {}) },
     }, { origin: { kind: "news", entryId: entry.id, scopeId: scope.id, ...(shown ? { headline: { language: japanese || !title ? "ja" : support, text: shown } } : {}) } });
   }
 

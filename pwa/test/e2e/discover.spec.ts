@@ -18,7 +18,7 @@ function paidRequests(page: Page) {
   const seen: { method: string; path: string }[] = [];
   page.on("request", (request: Request) => {
     const path = new URL(request.url()).pathname;
-    if (request.method() === "POST" && /^\/api\/(news\/refresh|news\/titles|lessons)$/u.test(path)) seen.push({ method: request.method(), path });
+    if (request.method() === "POST" && /^\/api\/(news\/refresh|news\/titles|stories\/proposals|stories\/titles|lessons)$/u.test(path)) seen.push({ method: request.method(), path });
   });
   return seen;
 }
@@ -46,11 +46,11 @@ test("Discover is home; nothing is searched on launch, reload, area switching, r
   const paid = paidRequests(page);
   await page.clock.install();
   await signIn(page);
-  await expect(page.locator(".discover-tabs")).toHaveCount(0);
-  await expect(page.getByText(/Mini-stories/u)).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Mini-stories", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "News", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("No news for Global yet. Refresh to look for recent stories.")).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "News", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "News", exact: true })).toBeVisible();
   await context.setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event("offline")));
   await expect(page.getByText("Offline: saved news and lessons still work.")).toBeVisible();
@@ -105,7 +105,7 @@ test("places and categories are the learner's: home views, sparse local news, hi
   await add.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.locator(".place-row")).toHaveCount(1);
   await page.goto("/");
-  await expect(page.getByRole("tab")).toHaveText(["Global", "Sweden", "Uppsala län", "Bålsta", "Japan"]);
+  await expect(page.locator(".scope-tabs").getByRole("tab")).toHaveText(["Global", "Sweden", "Uppsala län", "Bålsta", "Japan"]);
   await page.getByRole("tab", { name: "Bålsta", exact: true }).click();
   await expect(page.getByText("No news for Bålsta yet. Refresh to look for recent stories.")).toBeVisible();
   await refresh(page, /^1 new$/u);
@@ -137,7 +137,7 @@ test("places and categories are the learner's: home views, sparse local news, hi
   await page.locator(".group").first().locator("label", { hasText: "Municipality" }).locator("input").fill("");
   await page.locator(".group").first().locator("label", { hasText: "Municipality" }).locator("input").press("Enter");
   await page.goto("/");
-  await expect(page.getByRole("tab")).toHaveText(["Global", "Sweden", "Uppsala län", "Japan"]);
+  await expect(page.locator(".scope-tabs").getByRole("tab")).toHaveText(["Global", "Sweden", "Uppsala län", "Japan"]);
 });
 
 test("a title becomes a lesson once; states follow real progress; back returns to the same place", async ({ page }) => {
@@ -296,8 +296,8 @@ test("a version 5 database with a lesson and its position is upgraded in place, 
     db.close();
     return result;
   });
-  expect(upgraded).toMatchObject({ version: 6, indexes: ["entryId"] });
-  expect(upgraded.stores).toContain("news");
+  expect(upgraded).toMatchObject({ version: 7, indexes: ["entryId"] });
+  expect(upgraded.stores).toEqual(expect.arrayContaining(["news", "stories"]));
 
   // Areas by keyboard: arrows move between them; only the chosen one is in the tab order.
   await page.goto("/settings/news");
@@ -308,5 +308,5 @@ test("a version 5 database with a lesson and its position is upgraded in place, 
   await expect(page.getByRole("tab", { name: "Japan", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "Japan", exact: true })).toBeFocused();
   await expect(page.getByRole("tab", { name: "Global", exact: true })).toHaveAttribute("tabindex", "-1");
-  await expect(page.getByRole("tabpanel")).toBeVisible();
+  await expect(page.locator("#news-panel")).toBeVisible();
 });
