@@ -1,4 +1,4 @@
-import { AudioLines, ChevronLeft, ChevronRight, LogOut } from "lucide-react";
+import { AudioLines, ChevronLeft, ChevronRight, LogOut, Newspaper } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { UsageSummary } from "../../shared/api.ts";
 import type { SpellTechnique } from "../../shared/audio/articulation.ts";
@@ -63,6 +63,14 @@ export function SettingsScreen({ onSignedOut }: { onSignedOut: () => void }) {
         <button type="button" className="icon-button" aria-label={labels.back} onClick={goBack}><ChevronLeft aria-hidden /></button>
         <div className="topbar-title"><h1>{labels.settings}</h1></div>
         <span />
+      </div>
+
+      <div className="group" style={{ marginTop: 12 }}>
+        <button type="button" className="row" onClick={() => navigate({ name: "settings", section: "news" })}>
+          <Newspaper aria-hidden style={{ width: 20, color: "var(--accent)" }} />
+          <span className="row-label">{labels.news}<p className="row-hint">{labels.newsSettingsHint}</p></span>
+          <ChevronRight aria-hidden style={{ width: 18, color: "var(--ink-3)" }} />
+        </button>
       </div>
 
       <h2 className="section-label">{labels.voice}</h2>

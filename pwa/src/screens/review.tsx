@@ -120,11 +120,12 @@ export function ReviewHome() {
 
   return (
     <div className="screen review-home">
-      <div className="topbar">
-        <button type="button" className="icon-button" aria-label={labels.back} onClick={goBack}><ChevronLeft aria-hidden /></button>
-        <div className="topbar-title"><h1>{labels.review}</h1></div>
-        <button type="button" className="icon-button" aria-label={labels.reviewOptions} onClick={() => setOptions(true)}><SlidersHorizontal aria-hidden /></button>
-      </div>
+      <header className="page-header">
+        <h1 className="page-title">{labels.review}</h1>
+        <div className="page-actions">
+          <button type="button" className="icon-button" aria-label={labels.reviewOptions} onClick={() => setOptions(true)}><SlidersHorizontal aria-hidden /></button>
+        </div>
+      </header>
 
       <div className="review-home-body">
         {summary && !open && words > 0 && !(running && ownCreation) && (

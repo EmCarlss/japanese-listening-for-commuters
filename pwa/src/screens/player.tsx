@@ -24,10 +24,12 @@ import { adjacentStep, type Lesson, locate, stepCount, type Word } from "../../s
 import type { PlaybackState } from "../audio/controller.ts";
 import { useActiveBeats, usePlayback, useSpokenIndex } from "../audio/hooks.ts";
 import { useApp, useVoice } from "../app/context.tsx";
-import { get, put } from "../app/db.ts";
-import { format, type Labels, useLabels } from "../app/i18n.ts";
+import { get, put, update } from "../app/db.ts";
+import { wasOpenedFromDiscover } from "../news/catalog.ts";
+import type { LessonPosition } from "../../shared/catalog/state.ts";
+import { dateLocale, format, type Labels, useLabels } from "../app/i18n.ts";
 import { getPrefs, restoreLegacyListeningMode, type Prefs, setPrefs, usePrefs } from "../app/prefs.ts";
-import { goBack, navigate } from "../app/router.ts";
+import { goBack, goBackOr, navigate } from "../app/router.ts";
 import { useReviewCount } from "./review.tsx";
 import { loadPlan, preparePlan, sentenceRequest, useSentenceImage, withheld } from "../app/visuals.ts";
 import type { VisualPlan } from "../../shared/visual/model.ts";
@@ -202,15 +204,17 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
   // Stop audio when leaving the player.
   useEffect(() => () => controller.stop(), [controller]);
 
-  // Remember the position for this lesson and for the library's Continue card.
+  // Remember the position for this lesson and for the library's Continue card, keeping when the learner started and
+  // first completed it.
+  const positionKey = `position:${lesson.id}`;
   useEffect(() => {
-    void put("kv", `position:${lesson.id}`, { step, mode, updatedAt: Date.now(), total: stepCount(lesson) });
+    void update("kv", positionKey, previous => ({ ...(previous as LessonPosition | undefined), step, mode, updatedAt: Date.now(), total: stepCount(lesson) }));
     try {
       localStorage.setItem("jlc:last-lesson", lesson.id);
     } catch {
       // Not essential.
     }
-  }, [lesson, step, mode]);
+  }, [lesson, positionKey, step, mode]);
 
   // Load the current and upcoming recordings ahead of time.
   useEffect(() => {
@@ -557,6 +561,30 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
     : undefined;
   const practised = Object.keys(checked).length;
 
+  // The lesson counts as started once the learner plays, reads or moves in it (opening it is not starting it), and as
+  // completed when its last unit has been heard to its end. Both are kept when it is replayed.
+  const initialStep = useRef(step);
+  const startMarked = useRef(false);
+  const activity = playback.status === "playing" || playback.status === "articulating" || step !== initialStep.current || stage === "read";
+  useEffect(() => {
+    if (!activity || startMarked.current) return;
+    startMarked.current = true;
+    void update("kv", positionKey, previous => {
+      const value = previous as LessonPosition | undefined;
+      return value?.startedAt ? value : { step, mode, total: stepCount(lesson), ...value, startedAt: new Date().toISOString() };
+    });
+  }, [activity, positionKey, lesson, step, mode]);
+  const finished = atEnd && completed;
+  useEffect(() => {
+    if (!finished) return;
+    void update("kv", positionKey, previous => {
+      const value = previous as LessonPosition | undefined;
+      if (value?.completedAt) return value;
+      const at = new Date().toISOString();
+      return { step, mode, total: stepCount(lesson), ...value, startedAt: value?.startedAt ?? at, completedAt: at };
+    });
+  }, [finished, positionKey, lesson, step, mode]);
+
   return (
     <div className="player" data-stage={stage} data-panel={panelOpen ? (listenPanel && (session.peek?.definition || session.peek?.meaning) ? "tall" : true) : undefined}>
       <header className="topbar player-top">
@@ -674,6 +702,16 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
             }}
           />
         )}
+        {lesson.origin?.kind === "news" && finished && (
+          <div className="lesson-end">
+            <button type="button" className="chip" onClick={() => {
+              controller.stop();
+              // Back through history restores Discover exactly as it was; from elsewhere, Discover replaces the lesson.
+              if (wasOpenedFromDiscover(lesson.id)) goBackOr({ name: "discover" });
+              else navigate({ name: "discover" }, { replace: true });
+            }}><ChevronLeft aria-hidden />{labels.backToNews}</button>
+          </div>
+        )}
         {!isReview && atEnd && completed && lesson.levelChoice === "adaptive" && !levelDone && (
           <LevelFeedback labels={labels} onRate={rating => {
             setLevelDone(true);
@@ -748,6 +786,7 @@ function Player({ lesson, saved }: { lesson: Lesson; saved?: { step?: number; mo
       {sheetOpen && (
         <DisplaySheet labels={labels} prefs={prefs} onClose={() => setSheetOpen(false)}>
           <ImageSettings labels={labels} prefs={prefs} lesson={lesson} plan={plan} available={!!catalog?.visuals} online={online} onPlan={setPlan} />
+          {lesson.sources.length > 0 && <SourceList lesson={lesson} labels={labels} />}
         </DisplaySheet>
       )}
       {kanjiWord && (
@@ -907,6 +946,38 @@ function DisplaySheet({ labels, prefs, onClose, children }: { labels: Labels; pr
       </div>
       {children}
     </Sheet>
+  );
+}
+
+/**
+ * The reports a news lesson rests on, behind a deliberate disclosure: a publisher's headline often states the outcome
+ * the lesson's own title leaves open. Links open outside the app; only web addresses are shown as links.
+ */
+function SourceList({ lesson, labels }: { lesson: Lesson; labels: Labels & { lang: string } }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="sheet-section sources">
+      <span className="field-label">{labels.sources}</span>
+      {!open
+        ? (
+          <>
+            <p className="hint">{labels.sourcesSpoiler}</p>
+            <button type="button" className="button quiet" onClick={() => setOpen(true)}>{labels.showSources}</button>
+          </>
+        )
+        : (
+          <ul className="source-list">
+            {lesson.sources.map(source => (
+              <li key={source.url}>
+                {/^https?:\/\//u.test(source.url)
+                  ? <a href={source.url} target="_blank" rel="noopener noreferrer nofollow">{source.title}</a>
+                  : <span>{source.title}</span>}
+                <span className="hint">{[source.publisher, source.published ? new Intl.DateTimeFormat(dateLocale(labels.lang), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${source.published}T00:00:00Z`)) : labels.dateUnknown].join(" · ")}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+    </div>
   );
 }
 

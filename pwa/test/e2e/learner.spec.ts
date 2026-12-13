@@ -169,7 +169,7 @@ test("meanings not yet compared can be compared on request; the mock says it is 
   expect(lexeme.senses.map(sense => [sense.status, sense.assessedBy])).toEqual([["assessed", "mock"], ["assessed", "mock"]]);
 });
 
-test("the export contains the lexemes, the evidence and the encounters, in the documented format", async ({ page }) => {
+test("the export contains the lexemes, the evidence, the encounters and the lessons, in the documented format", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
   await setPlaybackMode(page, "sentence");
@@ -183,7 +183,11 @@ test("the export contains the lexemes, the evidence and the encounters, in the d
   await page.getByRole("button", { name: "Export" }).click();
   const file = await (await download).path();
   const data = JSON.parse(readFileSync(file, "utf8"));
-  expect(data).toMatchObject({ format: "japanese-listening-learner", version: 3 });
+  expect(data).toMatchObject({ format: "japanese-listening-learner", version: 4 });
+  // Version 4: the saved lesson and its position travel with the learner data.
+  expect(data.lessons).toHaveLength(1);
+  expect(Object.values(data.positions)).toEqual([expect.objectContaining({ step: 0 })]);
+  expect(data.news).toMatchObject({ entries: [] });
   expect(data.lexemes.map((item: { lemma: string }) => item.lemma)).toContain("方針");
   expect(data.evidence.some((item: { kind: string; stage: string }) => item.kind === "translation" && item.stage === "read")).toBe(true);
   // Words shown for reading are orthographic encounters; nothing was played, so nothing was heard.

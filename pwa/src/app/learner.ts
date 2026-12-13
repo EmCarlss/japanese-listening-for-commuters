@@ -8,10 +8,13 @@ import type { PlannedTarget } from "../../shared/learner/plan.ts";
 import { type Evidence, type EvidenceKind, type EvidenceStage, type KanjiEvidence, type Lexeme, type Rating, resolveSense, type ReviewCard, type Sense, type UnitEvidence, type WordEvidence } from "../../shared/learner/model.ts";
 import { type Answer, answerRating, lessonCheckCards, postponeCard, rateCard, type ReviewItem } from "../../shared/learner/review.ts";
 import { applyAssessment, assessmentRequest } from "../../shared/learner/senses.ts";
-import { exportLearner, mergeLexemes, parseLearnerExport } from "../../shared/learner/transfer.ts";
+import { exportLearner, mergeLexemes, mergeNewsEntries, mergePositions, parseLearnerExport } from "../../shared/learner/transfer.ts";
+import type { LessonPosition } from "../../shared/catalog/state.ts";
+import { defaultNewsPrefs } from "../../shared/news/geography.ts";
+import { getPrefs, setPrefs, validNewsPrefs } from "./prefs.ts";
 import type { Lesson, Sentence, Word } from "../../shared/lesson/model.ts";
 import { api } from "./api.ts";
-import { all, evidenceFor, get, putAll, removeAll, type StoredExample, update, updateMany } from "./db.ts";
+import { all, evidenceFor, get, getMany, putAll, removeAll, type StoredExample, update, updateMany } from "./db.ts";
 import { estimate, type Estimator } from "../learner/estimator.ts";
 
 // The learner model on this device (IndexedDB), the authoritative store. Every observation is appended as an evidence
@@ -203,8 +206,13 @@ export async function forgetLexeme(id: string) {
 }
 
 export async function exportFile(now = new Date()) {
-  const [lexemes, evidence, exposures, examples, level] = await Promise.all([all("lexemes"), all("evidence"), all("exposures"), all("examples"), get("kv", "level-state")]);
-  return new Blob([JSON.stringify(exportLearner(lexemes, evidence, now, { exposures, examples, level: validLevelState(level) }))], { type: "application/json" });
+  const [lexemes, evidence, exposures, examples, level, lessons, newsEntries] = await Promise.all([
+    all("lexemes"), all("evidence"), all("exposures"), all("examples"), get("kv", "level-state"), all("lessons"), all("news"),
+  ]);
+  const positions = await getMany("kv", lessons.map(lesson => `position:${lesson.id}`));
+  const byLesson = Object.fromEntries([...positions].map(([key, value]) => [key.slice("position:".length), value as LessonPosition]));
+  const data = exportLearner(lexemes, evidence, now, { exposures, examples, level: validLevelState(level), lessons, positions: byLesson, newsEntries, newsPrefs: getPrefs().news });
+  return new Blob([JSON.stringify(data)], { type: "application/json" });
 }
 
 /** Imports an export (this version or a version 1 difficult-word export), merging with what is here. */
@@ -234,8 +242,23 @@ export async function importFile(text: string) {
   ]);
   // The adaptive level on this device is kept; an imported one is used only where none exists yet.
   if (result.level && !validLevelState(await get("kv", "level-state"))) await putAll([{ store: "kv", key: "level-state", value: result.level }]);
+  // Lessons are never changed after they are written: one already here is kept. Positions merge so that no start or
+  // completion is lost; catalogue entries merge their reports, titles and views.
+  const lessonIds = result.lessons.map(lesson => lesson.id);
+  const [localLessons, localPositions, localEntries] = await Promise.all([
+    getMany("lessons", lessonIds),
+    getMany("kv", lessonIds.map(id => `position:${id}`)),
+    getMany("news", result.newsEntries.map(entry => entry.id)),
+  ]);
+  await putAll([
+    ...result.lessons.filter(lesson => !localLessons.has(lesson.id)).map(lesson => ({ store: "lessons" as const, key: lesson.id, value: { ...lesson, savedAt: Date.now() } })),
+    ...Object.entries(result.positions).map(([id, position]) => ({ store: "kv" as const, key: `position:${id}`, value: mergePositions(localPositions.get(`position:${id}`) as LessonPosition | undefined, position) })),
+    ...result.newsEntries.map(entry => ({ store: "news" as const, key: entry.id, value: mergeNewsEntries(localEntries.get(entry.id), entry) })),
+  ]);
+  // News preferences apply only to a device where none were set, so an import never overrides choices made here.
+  if (result.newsPrefs !== undefined && JSON.stringify(getPrefs().news) === JSON.stringify(defaultNewsPrefs)) setPrefs({ news: validNewsPrefs(result.newsPrefs) });
   notify();
-  return { ok: true as const, count: result.lexemes.length, events: result.evidence.length, from: result.from };
+  return { ok: true as const, count: result.lexemes.length, events: result.evidence.length, lessons: result.lessons.filter(lesson => !localLessons.has(lesson.id)).length, from: result.from };
 }
 
 /** How many words have senses that a semantic assessment could sort, and the request it would send. */

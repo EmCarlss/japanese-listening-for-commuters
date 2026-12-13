@@ -57,8 +57,8 @@ for (const theme of ["light", "dark"] as const) {
       await struggle(page);
       // A cold start at the root reopens the last lesson; forget it to show the library.
       await page.evaluate(() => localStorage.removeItem("jlc:last-route"));
-      await page.goto("/");
-      await expect(page.getByRole("heading", { name: "Listening", exact: true })).toBeVisible();
+      await page.goto("/library");
+      await expect(page.getByRole("heading", { name: "Lessons", exact: true })).toBeVisible();
       await shot(page, `${prefix}-01-library`);
       await page.goto("/review");
       await page.waitForTimeout(600);

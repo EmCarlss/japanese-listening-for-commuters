@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { testPassword } from "../../playwright.config.ts";
-import { createAndOpenLesson, setPlaybackMode, signIn } from "./helpers.ts";
+import { createAndOpenLesson, goTo, setPlaybackMode, signIn } from "./helpers.ts";
 
 // Functional tests of the installed-app experience against the real server with mock providers. They verify
 // behaviour and layout in Chromium and WebKit. They cannot hear audio or verify iOS-specific audio behaviour.
@@ -25,7 +25,7 @@ test("the API refuses unauthenticated requests and the app requires the password
   await expect(page.getByRole("alert")).toHaveText("That password is not correct.");
   await page.getByPlaceholder("Password").fill(testPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Listening", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "News", exact: true })).toBeVisible();
 });
 
 test("a lesson is created, opened and navigated phrase by phrase with audio", async ({ page }) => {
@@ -116,7 +116,8 @@ test("pausing AI generation keeps saved lessons available and blocks new ones", 
     await expect(page.getByRole("switch", { name: "AI generation" })).toHaveAttribute("aria-checked", "false");
     await page.goto("/");
     await expect(page.getByText("AI generation is paused in Settings.")).toBeVisible();
-    await expect(page.locator(".quick-tile", { hasText: "This week" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeDisabled();
+    await goTo(page, "Lessons");
     await page.getByRole("button", { name: /Continue/ }).click();
     await expect(page.locator(".japanese")).toBeVisible();
   } finally {

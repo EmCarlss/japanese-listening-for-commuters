@@ -4,6 +4,7 @@ import type { Snapshot } from "../../shared/learner/familiarity.ts";
 import type { Evidence, Lexeme, Rating } from "../../shared/learner/model.ts";
 import { lexemeFromV1, type VocabularyItemV1 } from "../../shared/learner/transfer.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
+import type { NewsEntry } from "../../shared/news/model.ts";
 import type { VisualAsset } from "../../shared/visual/model.ts";
 
 // Local persistence in IndexedDB: lessons, generated audio with its metadata, the request-to-audio index, the
@@ -42,6 +43,7 @@ type Stores = {
   visuals: { readonly asset: VisualAsset; readonly bytes: ArrayBuffer };
   exposures: Exposure;
   examples: StoredExample;
+  news: NewsEntry;
 };
 
 export type StoreName = keyof Stores;
@@ -52,9 +54,11 @@ const name = "japanese-listening";
 // fails, the whole upgrade is rolled back and the old data stays as it was. Other stores are untouched. 4: adds
 // visuals (illustrations kept on the device; the server stores none). 5: adds exposures (one compact record per
 // lexeme: words heard and read without asking for help) and examples (review outcomes with the estimator's inputs).
-// Both start empty: no encounters are invented for the time before they were tracked.
-const version = 5;
-const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "lexemes", "evidence", "visuals", "exposures", "examples"];
+// Both start empty: no encounters are invented for the time before they were tracked. 6: adds news (the news
+// catalogue: one record per event, with its spoiler-free titles and signed reports) and an index of lessons by the
+// catalogue entry they were made from. Existing lessons have no origin and are not indexed; nothing else changes.
+const version = 6;
+const storeNames: readonly StoreName[] = ["lessons", "audio", "audioIndex", "kv", "lexemes", "evidence", "visuals", "exposures", "examples", "news"];
 
 let opening: Promise<IDBDatabase | undefined> | undefined;
 const memory = new Map<string, Map<string, unknown>>();
@@ -75,6 +79,9 @@ function open() {
       // Evidence about one word, without reading every event (version 5).
       const evidence = upgrade?.objectStore("evidence");
       if (evidence && !evidence.indexNames.contains("lexemeId")) evidence.createIndex("lexemeId", "lexemeId");
+      // Lessons made from a catalogue entry, without reading every lesson (version 6).
+      const lessons = upgrade?.objectStore("lessons");
+      if (lessons && !lessons.indexNames.contains("entryId")) lessons.createIndex("entryId", "origin.entryId");
       if (upgrade && db.objectStoreNames.contains("vocabulary")) {
         const lexemes = upgrade.objectStore("lexemes");
         const cursor = upgrade.objectStore("vocabulary").openCursor();
@@ -271,6 +278,22 @@ export async function evidenceFor(lexemeId: string): Promise<Evidence[]> {
     });
   } catch {
     return [...memoryStore("evidence").values()].filter(event => (event as { lexemeId?: string }).lexemeId === lexemeId) as Evidence[];
+  }
+}
+
+/** Every lesson made from a catalogue entry, through the entryId index. */
+export async function catalogLessons(): Promise<Stores["lessons"][]> {
+  try {
+    const db = await open();
+    if (!db) throw new Error("no-indexeddb");
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction("lessons", "readonly");
+      const request = transaction.objectStore("lessons").index("entryId").getAll();
+      transaction.oncomplete = () => resolve(request.result as Stores["lessons"][]);
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } catch {
+    return [...memoryStore("lessons").values()].filter(lesson => !!(lesson as Lesson).origin) as Stores["lessons"][];
   }
 }
 

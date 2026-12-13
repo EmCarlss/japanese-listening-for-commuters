@@ -4,6 +4,8 @@ import { useSyncExternalStore } from "react";
 // control; history still works for Android's back gesture and desktop browsers.
 
 export type Route =
+  /** The home screen: content to listen to. */
+  | { readonly name: "discover" }
   | { readonly name: "library" }
   | { readonly name: "new" }
   | { readonly name: "lesson"; readonly id: string }
@@ -11,7 +13,8 @@ export type Route =
   | { readonly name: "words" }
   /** Without a mode: the review screen. words: word exercises. quick: three word exercises between sentences. */
   | { readonly name: "review"; readonly mode?: "words" | "quick" }
-  | { readonly name: "settings" };
+  /** Without a section: all settings. news: the news catalogue's places and categories. */
+  | { readonly name: "settings"; readonly section?: "news" };
 
 export function parseRoute(pathname: string, search = ""): Route {
   const lesson = /^\/lesson\/([\w-]{1,64})$/u.exec(pathname);
@@ -25,15 +28,21 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (pathname === "/review/words") return { name: "review", mode: "words" };
   if (pathname.startsWith("/review/")) return { name: "review" };
   if (pathname === "/settings") return { name: "settings" };
-  return { name: "library" };
+  if (pathname === "/settings/news") return { name: "settings", section: "news" };
+  if (pathname === "/library") return { name: "library" };
+  return { name: "discover" };
 }
 
 export function routePath(route: Route) {
   switch (route.name) {
     case "lesson":
       return `/lesson/${route.id}`;
-    case "library":
+    case "discover":
       return "/";
+    case "library":
+      return "/library";
+    case "settings":
+      return route.section ? `/settings/${route.section}` : "/settings";
     case "new":
       return "/new";
     case "review":
@@ -68,10 +77,23 @@ export function navigate(route: Route, options: { replace?: boolean } = {}) {
   notify();
 }
 
-/** Goes back within the app, or to the library when there is no in-app history. */
+/** Goes back within the app, or home when there is no in-app history. */
 export function goBack() {
+  goBackOr({ name: "discover" });
+}
+
+/** Goes back within the app, or to `fallback` when there is no in-app history (a deep link opened directly). */
+export function goBackOr(fallback: Route) {
   if ((history.state as { app?: boolean } | null)?.app) history.back();
-  else navigate({ name: "library" }, { replace: true });
+  else navigate(fallback, { replace: true });
+}
+
+/** The main destinations, reached from the tab bar: switching between them replaces history instead of stacking it. */
+export const mainRoutes = ["discover", "review", "library", "words"] as const;
+export type MainRoute = (typeof mainRoutes)[number];
+
+export function isMainRoute(route: Route) {
+  return (mainRoutes as readonly string[]).includes(route.name) && !(route.name === "review" && route.mode);
 }
 
 /** Reopens the lesson the learner was in when the app was last closed, for a cold start at the root. */

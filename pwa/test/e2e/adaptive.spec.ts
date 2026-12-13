@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createAndOpenLesson, setPlaybackMode, signIn } from "./helpers.ts";
+import { createAndOpenLesson, createLesson, setPlaybackMode, signIn } from "./helpers.ts";
 
 // What counts as evidence of knowing a word, and the linguistic level of new lessons, in a real browser with mock
 // providers: encounters only from audio actually played and text actually shown, nothing from lessons never opened,
@@ -60,8 +60,7 @@ test("encounters: none from a lesson that is opened but not played, one per word
 
 test("a generated lesson that is never opened creates no evidence at all", async ({ page }) => {
   await signIn(page);
-  await page.locator(".quick-tile", { hasText: "This week" }).click();
-  await expect(page.getByRole("button", { name: "Open lesson" })).toBeVisible({ timeout: 15_000 });
+  await createLesson(page);
   await page.waitForTimeout(300);
   expect(await store(page, "exposures")).toHaveLength(0);
   expect(await store(page, "evidence")).toHaveLength(0);

@@ -86,16 +86,14 @@ export function WordsScreen() {
 
   return (
     <div className="screen words-screen">
-      <div className="topbar">
-        <button type="button" className="icon-button" aria-label={labels.back} onClick={goBack}><ChevronLeft aria-hidden /></button>
-        <div className="topbar-title"><h1>{labels.words}</h1></div>
-        <span />
-      </div>
+      <header className="page-header">
+        <h1 className="page-title">{labels.words}</h1>
+      </header>
 
       <p className="notice words-local"><HardDrive aria-hidden />{labels.localOnly}</p>
 
       <div className="words-tools">
-        <button type="button" className="button quiet" disabled={!snapshot || snapshot.lexemes.length === 0} onClick={async () => {
+        <button type="button" className="button quiet" disabled={!snapshot} onClick={async () => {
           const blob = await exportFile();
           const link = document.createElement("a");
           link.href = URL.createObjectURL(blob);
@@ -109,7 +107,7 @@ export function WordsScreen() {
           event.target.value = "";
           if (!file) return;
           const result = await importFile(await file.text());
-          setMessage({ text: result.ok ? format(labels.importedWords, { count: result.count }) : format(labels.importFailed, { reason: result.reason }) });
+          setMessage({ text: result.ok ? format(labels.importedWords, { count: result.count, lessons: result.lessons }) : format(labels.importFailed, { reason: result.reason }) });
         }} />
       </div>
 

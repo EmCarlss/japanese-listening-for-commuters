@@ -4,6 +4,7 @@ import type { SpeechSpeed, VoiceRef } from "../../shared/audio/speech.ts";
 import type { LevelChoice } from "../../shared/lesson/levels.ts";
 import type { ContentSource, LearnerLevel, ListeningMode, ReadingGuide, Register } from "../../shared/lesson/model.ts";
 import { defaultLearnerLevel, sentenceCounts } from "../../shared/lesson/settings.ts";
+import { defaultNewsPrefs, isCountryCode, type NewsPrefs, type Place } from "../../shared/news/geography.ts";
 
 // Device preferences, stored in localStorage so the theme and typeface apply before the first paint. They stay on
 // the device and are never sent anywhere.
@@ -46,6 +47,10 @@ export type Prefs = {
   readonly level: LevelChoice;
   /** Review lessons, remembered between reviews: length, form and focus. auto lets the app decide. */
   readonly review: { readonly sentences: number; readonly style: "auto" | "story" | "sentences"; readonly focus: "auto" | "listening" | "reading" };
+  /** The news catalogue: home location, places followed, views and categories shown, and the title language. */
+  readonly news: NewsPrefs;
+  /** The Discover tab last chosen. Mini-stories arrive in the next phase; until then only news is available. */
+  readonly discoverTab: "news" | "stories";
 };
 
 export const defaultPrefs: Prefs = {
@@ -74,6 +79,8 @@ export const defaultPrefs: Prefs = {
   lastSource: "week",
   level: "adaptive",
   review: { sentences: 10, style: "auto", focus: "auto" },
+  news: defaultNewsPrefs,
+  discoverTab: "news",
 };
 
 /** Playback rates used for slow and very slow speech when slowing by playback rate. */
@@ -105,7 +112,35 @@ export function migratePrefs(stored: Record<string, unknown>): Prefs {
   if (migrated.highlight === undefined && textDisplay !== undefined) migrated.highlight = textDisplay !== "full";
   const articulation = typeof migrated.articulation === "object" && migrated.articulation ? migrated.articulation as Record<string, unknown> : undefined;
   const review = typeof migrated.review === "object" && migrated.review ? { ...defaultPrefs.review, ...migrated.review as object } : defaultPrefs.review;
-  return { ...defaultPrefs, ...migrated, review, articulation: migrateArticulation(articulation) } as Prefs;
+  return { ...defaultPrefs, ...migrated, review, news: validNewsPrefs(migrated.news), articulation: migrateArticulation(articulation) } as Prefs;
+}
+
+/**
+ * Stored or imported news preferences, keeping only well-formed values. Runs while the module loads (load() below), so
+ * it must not use module-level constants declared after that call.
+ */
+export function validNewsPrefs(value: unknown): NewsPrefs {
+  const strings = (list: unknown, max = 60) => Array.isArray(list) ? list.filter((item): item is string => typeof item === "string").slice(0, max) : [];
+  const text = (item: unknown) => (typeof item === "string" && item.trim() ? item.trim().slice(0, 80) : undefined);
+  if (!value || typeof value !== "object") return defaultNewsPrefs;
+  const stored = value as Record<string, unknown>;
+  const home = (stored.home && typeof stored.home === "object" ? stored.home : {}) as Record<string, unknown>;
+  const country = typeof home.country === "string" && isCountryCode(home.country) ? home.country : undefined;
+  const places = (Array.isArray(stored.places) ? stored.places : []).flatMap((item): Place[] => {
+    const place = item as Record<string, unknown> | null;
+    if (!place || !["country", "region", "locality"].includes(place.kind as string) || typeof place.country !== "string" || !isCountryCode(place.country)) return [];
+    const fields = { region: text(place.region), municipality: text(place.municipality), locality: text(place.locality), label: text(place.label) };
+    return [{ kind: place.kind as Place["kind"], country: place.country, ...Object.fromEntries(Object.entries(fields).filter(([, item]) => item !== undefined)) }];
+  }).slice(0, 20);
+  return {
+    home: country ? { country, ...Object.fromEntries(Object.entries({ region: text(home.region), municipality: text(home.municipality), locality: text(home.locality) }).filter(([, item]) => item !== undefined)) } : {},
+    places,
+    scopeOrder: strings(stored.scopeOrder),
+    hiddenScopes: strings(stored.hiddenScopes),
+    categoryOrder: strings(stored.categoryOrder, 7),
+    hiddenCategories: strings(stored.hiddenCategories, 7),
+    titleLanguage: stored.titleLanguage === "ja" ? "ja" : "support",
+  };
 }
 
 function load(): Prefs {

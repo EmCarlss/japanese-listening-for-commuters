@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { LessonJob, LessonJobStage } from "../../shared/api.ts";
+import type { CreationView, LessonOrigin } from "../../shared/catalog/state.ts";
 import type { ReviewPlan } from "../../shared/learner/plan.ts";
 import type { Lesson } from "../../shared/lesson/model.ts";
 import type { LessonSettings } from "../../shared/lesson/settings.ts";
@@ -20,16 +21,20 @@ export type Creation =
 
 /**
  * review: the device's plan for a review lesson (never sent). original: while a revision runs, the earlier version,
- * which is kept if the revision fails or is not better.
+ * which is kept if the revision fails or is not better. origin: the catalogue entry the lesson is made from (never
+ * sent; recorded on the saved lesson).
  */
-type Pending = { key: string; jobId?: string; settings: LessonSettings; review?: ReviewPlan; original?: Lesson };
+type Pending = { key: string; jobId?: string; settings: LessonSettings; review?: ReviewPlan; original?: Lesson; origin?: LessonOrigin };
 
 const storageKey = "jlc:pending-lesson";
 const listeners = new Set<() => void>();
 let state: Creation = { status: "idle" };
 let polling = false;
-/** The review plan of a failed creation, so that Try again creates the same review lesson. */
+/** The review plan and origin of a failed creation, so that Try again creates the same lesson. */
 let failedReview: ReviewPlan | undefined;
+let failedOrigin: LessonOrigin | undefined;
+/** The origin of the creation in progress or just finished in this tab. */
+let currentOrigin: LessonOrigin | undefined;
 
 function set(next: Creation) {
   state = next;
@@ -56,7 +61,7 @@ function loadPending(): Pending | undefined {
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function save(lesson: Lesson, pending: Pending) {
-  await put("lessons", lesson.id, { ...lesson, savedAt: Date.now() });
+  await put("lessons", lesson.id, { ...lesson, ...(pending.origin ? { origin: pending.origin } : {}), savedAt: Date.now() });
   savePending(undefined);
   set({ status: "ready", lessonId: lesson.id, title: lesson.title, settings: pending.settings });
 }
@@ -76,7 +81,7 @@ async function finish(job: LessonJob, pending: Pending): Promise<boolean | Pendi
       outcome = { lesson: pending.original ?? { ...job.lesson, review: pending.review } };
     }
     if (outcome.revise && !pending.original) {
-      const next: Pending = { key: crypto.randomUUID(), settings: outcome.revise, review: pending.review, original: outcome.lesson };
+      const next: Pending = { key: crypto.randomUUID(), settings: outcome.revise, review: pending.review, original: outcome.lesson, ...(pending.origin ? { origin: pending.origin } : {}) };
       savePending(next);
       set({ status: "running", stage: "repairing", settings: pending.settings });
       return next;
@@ -101,6 +106,7 @@ async function finish(job: LessonJob, pending: Pending): Promise<boolean | Pendi
     }
     savePending(undefined);
     failedReview = pending.review;
+    failedOrigin = pending.origin;
     set({ status: "failed", code: job.error?.code ?? "FAILED", message: job.error?.message ?? "", settings: pending.settings, retryable: true });
     return true;
   }
@@ -138,6 +144,7 @@ async function run(pending: Pending) {
           }
           savePending(undefined);
           failedReview = pending.review;
+          failedOrigin = pending.origin;
           set({ status: "failed", code: error.code, message: error.message, settings: pending.settings, retryable: error.status === 409 || error.status === 429 });
           return;
         }
@@ -154,9 +161,12 @@ async function run(pending: Pending) {
   }
 }
 
-export function createLesson(settings: LessonSettings, extra: { review?: ReviewPlan } = {}) {
+export function createLesson(settings: LessonSettings, extra: { review?: ReviewPlan; origin?: LessonOrigin } = {}) {
   if (state.status === "running") return;
-  const pending: Pending = { key: crypto.randomUUID(), settings, ...(extra.review ? { review: extra.review } : {}) };
+  currentOrigin = extra.origin;
+  failedOrigin = undefined;
+  failedReview = undefined;
+  const pending: Pending = { key: crypto.randomUUID(), settings, ...(extra.review ? { review: extra.review } : {}), ...(extra.origin ? { origin: extra.origin } : {}) };
   savePending(pending);
   set({ status: "running", stage: "queued", settings });
   void run(pending);
@@ -166,10 +176,11 @@ export function createLesson(settings: LessonSettings, extra: { review?: ReviewP
 export function retryCreation() {
   const pending = loadPending();
   if (pending) {
+    currentOrigin = pending.origin;
     set({ status: "running", stage: "queued", settings: pending.settings });
     void run(pending);
   } else if (state.status === "failed") {
-    createLesson(state.settings, failedReview ? { review: failedReview } : {});
+    createLesson(state.settings, { ...(failedReview ? { review: failedReview } : {}), ...(failedOrigin ? { origin: failedOrigin } : {}) });
   }
 }
 
@@ -181,9 +192,38 @@ export function dismissCreation() {
 export function resumeCreation() {
   const pending = loadPending();
   if (pending && state.status === "idle") {
+    currentOrigin = pending.origin;
     set({ status: "running", stage: "queued", settings: pending.settings });
     void run(pending);
   }
+}
+
+/**
+ * The catalogue entry a creation belongs to, as the catalogue shows it: running (in this tab, or started in another
+ * tab and still pending on this device) or failed. A finished creation is visible through its saved lesson instead.
+ */
+export function creationView(creation: Creation): CreationView | undefined {
+  if (creation.status === "running" && currentOrigin) return { status: "running", entryId: currentOrigin.entryId };
+  if (creation.status === "failed" && failedOrigin) return { status: "failed", entryId: failedOrigin.entryId, message: creation.message, retryable: creation.retryable };
+  if (creation.status !== "running") {
+    const other = loadPending();
+    if (other?.origin) return { status: "running", entryId: other.origin.entryId };
+  }
+  return undefined;
+}
+
+/** Whether a lesson is being created on this device, in this tab or another. */
+export function creationBusy(creation: Creation) {
+  return creation.status === "running" || loadPending() !== undefined;
+}
+
+// Another tab's creation shows here too: storage events announce changes to the pending request.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", event => {
+    if (event.key !== storageKey) return;
+    state = { ...state };
+    for (const listener of listeners) listener();
+  });
 }
 
 export function useCreation(): Creation {

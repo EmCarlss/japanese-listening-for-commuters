@@ -1,38 +1,29 @@
 import {
   AudioLines,
-  BookmarkCheck,
   CalendarDays,
   Check,
-  ChevronRight,
   FlaskConical,
   Mountain,
   Newspaper,
   PenLine,
   Play,
   Repeat,
-  Settings,
   Trash2,
   TriangleAlert,
   WifiOff,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { languageName } from "../../shared/languages.ts";
-import { type ContentSource, type Lesson, newsSources } from "../../shared/lesson/model.ts";
-import { localDate } from "../../shared/lesson/settings.ts";
-import { defaultSupportLanguage } from "../../shared/languages.ts";
+import type { ContentSource, Lesson } from "../../shared/lesson/model.ts";
+import { started } from "../../shared/catalog/state.ts";
 import { useApp } from "../app/context.tsx";
-import { all, get, remove } from "../app/db.ts";
+import { all, get, put, removeAll } from "../app/db.ts";
 import { format, type Labels, useLabels } from "../app/i18n.ts";
-import { setPrefs, usePrefs } from "../app/prefs.ts";
 import { navigate } from "../app/router.ts";
-import { matchesFilter } from "../../shared/learner/evidence.ts";
-import { useLearner } from "../app/learner.ts";
-import { useReviewCount, useReviewWords } from "./review.tsx";
-import { createLesson, dismissCreation, retryCreation, useCreation } from "../lesson/creation.ts";
-import { lessonLevel } from "../learner/level-choice.ts";
+import { dismissCreation, retryCreation, useCreation } from "../lesson/creation.ts";
 
 type SavedLesson = Lesson & { savedAt: number };
-type Position = { step: number; mode: string; updatedAt: number; total: number };
+type Position = { step: number; mode: string; updatedAt: number; total: number; startedAt?: string; completedAt?: string };
 
 export const sourceIcons: Record<ContentSource, ReactNode> = {
   today: <Newspaper aria-hidden />,
@@ -50,19 +41,11 @@ export function sourceLabel(labels: Labels, source: ContentSource) {
 
 export function LibraryScreen() {
   const labels = useLabels();
-  const prefs = usePrefs();
-  const { catalog, online } = useApp();
+  const { online } = useApp();
   const creation = useCreation();
   const [lessons, setLessons] = useState<SavedLesson[] | null>(null);
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [confirming, setConfirming] = useState<string>();
-  const learner = useLearner();
-  const exercises = useReviewCount(learner);
-  const reviewWords = useReviewWords();
-  const difficult = useMemo(() => {
-    const now = new Date();
-    return learner?.senses.filter(view => matchesFilter("difficult", view.sense, view.knowledge, view.lexeme.lastSeenAt, now));
-  }, [learner]);
 
   async function load() {
     const stored = (await all("lessons")).sort((a, b) => b.savedAt - a.savedAt);
@@ -82,90 +65,37 @@ export function LibraryScreen() {
       return null;
     }
   })();
-  const continued = lessons?.find(lesson => lesson.id === lastId) ?? undefined;
-  const aiEnabled = catalog?.ai.enabled ?? false;
-  const mockGenerator = catalog?.lessonGenerator?.mock ?? false;
-  const canCreate = online && aiEnabled && !!catalog?.lessonGenerator && creation.status !== "running";
-
-  function quickCreate(source: ContentSource) {
-    const supportLanguage = prefs.supportLanguage ?? defaultSupportLanguage(navigator.language);
-    setPrefs({ lastSource: source, supportLanguage });
-    void lessonLevel(prefs).then(level => createLesson({ source, sentenceCount: prefs.sentenceCount, supportLanguage, ...level, learnerLevel: prefs.learnerLevel, date: localDate(new Date()) }));
-  }
+  const continued = lessons?.find(lesson => lesson.id === lastId && !positions[lesson.id]?.completedAt) ?? undefined;
 
   return (
-    <div className="screen">
-      <header className="library-header">
-        <div>
-          <h1 className="large-title">{labels.listening}</h1>
-          <p className="subtitle">{labels.motto}</p>
-        </div>
-        <div className="library-actions">
-          <button type="button" className="icon-button" aria-label={labels.words} onClick={() => navigate({ name: "words" })}><BookmarkCheck aria-hidden /></button>
-          <button type="button" className="icon-button" aria-label={labels.settings} onClick={() => navigate({ name: "settings" })}><Settings aria-hidden /></button>
+    <div className="screen library">
+      <header className="page-header">
+        <h1 className="page-title">{labels.library}</h1>
+        <div className="page-actions">
+          <button type="button" className="button quiet small" disabled={creation.status === "running"} onClick={() => navigate({ name: "new" })}>
+            <PenLine aria-hidden />{labels.newLesson}
+          </button>
         </div>
       </header>
 
-      {!online && <p className="notice" style={{ marginTop: 16 }}><WifiOff aria-hidden />{labels.offline}</p>}
+      {!online && <p className="notice" style={{ marginTop: 12 }}><WifiOff aria-hidden />{labels.offline}</p>}
 
       {continued && <ContinueCard lesson={continued} position={positions[continued.id]} labels={labels} />}
 
       <CreationCard labels={labels} />
 
-      {(reviewWords > 0 || exercises > 0) && (
-        <button type="button" className="card review-entry" onClick={() => navigate({ name: "review" })}>
-          <span className="tile-icon"><Repeat aria-hidden /></span>
-          <span>
-            <strong>{labels.review}</strong>
-            <span>{reviewWords > 0 ? `${reviewWords} ${reviewWords === 1 ? labels.wordReady : labels.wordsReady}` : `${labels.wordExercises} · ${exercises}`}</span>
-          </span>
-          <ChevronRight aria-hidden style={{ color: "var(--ink-3)", width: 20 }} />
-        </button>
-      )}
-
-      {difficult && difficult.length > 0 && (
-        <button type="button" className="card words-card" onClick={() => navigate({ name: "words" })}>
-          <span className="tile-icon"><BookmarkCheck aria-hidden /></span>
-          <span>
-            <strong>{labels.words}</strong>
-            <span>{difficult.length === 1 ? labels.wordCountOne : format(labels.wordCount, { count: difficult.length })} · {labels.wordsHint}</span>
-          </span>
-          <ChevronRight aria-hidden style={{ color: "var(--ink-3)", width: 20 }} />
-        </button>
-      )}
-
-      <h2 className="section-label">{labels.newLesson}</h2>
-      {catalog && !aiEnabled && online && <p className="notice warning" style={{ marginBottom: 10 }}><TriangleAlert aria-hidden />{catalog.ai.reason ?? labels.aiDisabled}</p>}
-      {mockGenerator && <p className="notice" style={{ marginBottom: 10 }}><TriangleAlert aria-hidden />{labels.mockGenerator}</p>}
-      <div className="quick-grid">
-        {newsSources.map(source => (
-          <button key={source} type="button" className="quick-tile" disabled={!canCreate} onClick={() => quickCreate(source)}>
-            <span className="tile-icon">{sourceIcons[source]}</span>
-            <span>
-              <strong>{labels[source]}</strong>
-              <span>{labels[`${source}Hint` as const]}</span>
-            </span>
-          </button>
-        ))}
-        <button type="button" className="quick-tile wide" disabled={creation.status === "running"} onClick={() => navigate({ name: "new" })}>
-          <span className="tile-icon">{sourceIcons.topic}</span>
-          <span>
-            <strong>{labels.topic}</strong>
-            <span>{labels.customHint}</span>
-          </span>
-          <ChevronRight aria-hidden style={{ color: "var(--ink-3)", width: 20 }} />
-        </button>
-      </div>
-
-      <h2 className="section-label">{labels.yourLessons}</h2>
-      {lessons && lessons.length === 0 && <p className="notice">{labels.noLessons}</p>}
+      {lessons && lessons.length === 0 && <p className="notice" style={{ marginTop: 16 }}>{labels.noLessons}</p>}
       <ul className="lesson-list">
         {lessons?.map(lesson => {
           const position = positions[lesson.id];
           const progress = position ? Math.round(((position.step + 1) / Math.max(1, position.total)) * 100) : 0;
           return (
             <li key={lesson.id} className="card lesson-item">
-              <button type="button" className="lesson-item-main" onClick={() => navigate({ name: "lesson", id: lesson.id })}>
+              <button type="button" className="lesson-item-main" onClick={async () => {
+                // A finished lesson opens at its beginning for listening again; its completion is kept.
+                if (position?.completedAt) await put("kv", `position:${lesson.id}`, { ...position, step: 0 });
+                navigate({ name: "lesson", id: lesson.id });
+              }}>
                 <h3 lang={lesson.supportLanguage} dir="auto">{lesson.title}</h3>
                 <span className="meta">
                   <span className="badge accent">{labels[lesson.source]}</span>
@@ -174,7 +104,9 @@ export function LibraryScreen() {
                   <span>{format(labels.sentences, { count: lesson.sentences.length })}</span>
                   <span>·</span>
                   <span>{languageName(lesson.supportLanguage, labels.lang)}</span>
-                  {progress > 0 && <><span>·</span><span>{progress}%</span></>}
+                  {position?.completedAt
+                    ? <><span>·</span><span className="completed"><Check aria-hidden />{labels.stateCompleted}</span></>
+                    : progress > 0 && started(position) ? <><span>·</span><span>{progress}%</span></> : null}
                 </span>
               </button>
               <button type="button" className="icon-button" aria-label={labels.delete} onClick={() => setConfirming(confirming === lesson.id ? undefined : lesson.id)}>
@@ -185,8 +117,8 @@ export function LibraryScreen() {
                   <span style={{ marginRight: "auto", alignSelf: "center", fontSize: 14 }}>{labels.deleteConfirm}</span>
                   <button type="button" className="button quiet" onClick={() => setConfirming(undefined)}>{labels.cancel}</button>
                   <button type="button" className="button quiet danger" onClick={async () => {
-                    await remove("lessons", lesson.id);
-                    await remove("kv", `position:${lesson.id}`);
+                    // The catalogue's link to this lesson is the lesson's own origin: deleting the lesson removes it.
+                    await removeAll([{ store: "lessons", key: lesson.id }, { store: "kv", key: `position:${lesson.id}` }]);
                     setConfirming(undefined);
                     void load();
                   }}>{labels.delete}</button>
@@ -217,11 +149,12 @@ function ContinueCard({ lesson, position, labels }: { lesson: Lesson; position?:
     remaining -= sentence.phrases.length;
   }
   return (
-    <button type="button" className="card continue-card" onClick={() => navigate({ name: "lesson", id: lesson.id })}>
+    <button type="button" className="card continue-card" aria-label={`${labels.continue}: ${lesson.title}. ${format(labels.sentenceOf, { current: sentenceIndex + 1, total: lesson.sentences.length })}`} onClick={() => navigate({ name: "lesson", id: lesson.id })}>
       <span className="eyebrow"><AudioLines aria-hidden style={{ width: 16 }} />{labels.continue}</span>
       <h2 lang={lesson.supportLanguage} dir="auto">{lesson.title}</h2>
-      {/* Not the Japanese of the next sentence: it is heard before it is read. */}
-      <p className="preview" lang={lesson.supportLanguage} dir="auto">{lesson.topic}</p>
+      {/* Not the Japanese of the next sentence: it is heard before it is read. Not a news lesson's topic line either,
+          which may state what the title leaves open. */}
+      {!lesson.origin && lesson.source !== "news" && <p className="preview" lang={lesson.supportLanguage} dir="auto">{lesson.topic}</p>}
       <span className="continue-footer">
         <span className="continue-play" aria-hidden="true"><Play /></span>
         <span className="meter"><span style={{ width: `${((step + 1) / total) * 100}%` }} /></span>
@@ -236,9 +169,10 @@ const stages = ["researching", "writing", "validating"] as const;
 export function CreationCard({ labels }: { labels: Labels & { lang: string } }) {
   const creation = useCreation();
   if (creation.status === "idle") return null;
-  const news = creation.settings.source !== "topic";
+  // Only news by period is researched when requested; catalogue news was verified when the catalogue was refreshed.
+  const news = creation.settings.source !== "topic" && creation.settings.source !== "practice" && creation.settings.source !== "news";
   const visible: readonly (typeof stages)[number][] = news ? stages : stages.filter(stage => stage !== "researching");
-  const title = creation.settings.source === "topic" ? creation.settings.topic ?? labels.topic : labels[creation.settings.source];
+  const title = creation.settings.source === "topic" ? creation.settings.topic ?? labels.topic : creation.settings.source === "news" ? creation.settings.news?.title ?? labels.news : labels[creation.settings.source];
   return (
     <section className="card generation-card" aria-live="polite" style={{ marginTop: 18 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

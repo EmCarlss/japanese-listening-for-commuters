@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers.ts";
+import { goTo, signIn } from "./helpers.ts";
 
 // Storage size and speed of the learner model at a long-term scale, in Chromium and WebKit with mock providers:
 // 3,000 words with senses (the difficult-word side), 100,000 evidence events, 30,000 encountered words and 5,000
@@ -19,7 +19,7 @@ test("the learner model at long-term scale: storage, opening Review, preparing a
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(1500);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Listening", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "News", exact: true })).toBeVisible();
   // The same navigation with an empty learner model, for comparison.
   let emptyStarted = Date.now();
   await page.goto("/review");
@@ -85,10 +85,10 @@ test("the learner model at long-term scale: storage, opening Review, preparing a
   const openReviewMs = Date.now() - started;
 
   // Opening Review again within the session, through the app: the model is read from memory, not from storage.
-  await page.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByRole("heading", { name: "Listening", exact: true })).toBeVisible();
+  await goTo(page, "Discover");
+  await expect(page.getByRole("heading", { name: "News", exact: true })).toBeVisible();
   started = Date.now();
-  await page.locator(".review-entry").click();
+  await goTo(page, "Review");
   await expect(page.locator(".review-home-count strong")).toBeVisible();
   const openReviewAgainMs = Date.now() - started;
 

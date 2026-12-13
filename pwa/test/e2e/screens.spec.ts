@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { type Browser, devices, expect, type Page, test } from "@playwright/test";
-import { createAndOpenLesson, setPlaybackMode, signIn } from "./helpers.ts";
+import { createAndOpenLesson, goTo, setPlaybackMode, signIn } from "./helpers.ts";
 
 // Renders the app's screens and the learning cycle's states for visual review: iPhone 14 Pro, a narrow phone, a
 // tablet and two desktop widths, in light and dark appearance. Run with npm run screenshots. Images go to
@@ -105,9 +105,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator(".sentence-image")).toBeVisible();
     await shot(page, `${theme}-12b-listen-image`);
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Listening", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Lessons", exact: true })).toBeVisible();
     await shot(page, `${theme}-13-library`);
-    await page.locator(".words-card").click();
+    await goTo(page, "Words");
     await page.locator(".word-item-main").first().click();
     await shot(page, `${theme}-14-difficult-words`);
     await page.goto("/new");
