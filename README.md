@@ -1,80 +1,101 @@
 # Japanese Listening for Commuters
 
-Japanese listening practice for commuters who want to use graphical controls without speaking. The long-term plan includes short Japanese phrases, contextual Swedish translations, configurable lessons, and separate validation of ChatGPT Live audio.
+*Slow down the language, not the ideas.*
 
-## Phase 1
+An open-source, mobile-first application for learning to understand spoken Japanese through meaningful content, deliberate listening practice and personalized review. Designed for train journeys, commutes and other situations where speaking aloud is impractical, it is intended for learners worldwide, not for speakers of any particular native language.
 
-The production MCP endpoint is `https://japanese-listening-mcp-production.up.railway.app/mcp`. `show_diagnostic_card` opens a widget with **ふたご座流星群は** and one **Byt fras** button. The button calls the tool through the MCP Apps bridge and toggles the phrase between **ふたご座流星群は** and **ふたご座流星群です。**
+The product is an installable Progressive Web App (PWA) that runs independently of ChatGPT and Claude. It is currently developed and used as a personal learning tool; the source is available under the MIT license.
 
-The widget requests inline mode and sets `_meta.ui.prefersBorder: false` on the versioned resource `ui://japanese-listening/diagnostic-v3.html`. The Japanese text and button sit on a transparent surface with no outer card styling. Host colors and fonts use MCP Apps style variables when available. The control has a 44 px minimum touch height and wraps with the phrase on narrow screens. ChatGPT controls the final placement. [OpenAI UI guidelines](https://developers.openai.com/plugins/concepts/ui-guidelines) · [OpenAI resource reference](https://developers.openai.com/plugins/reference)
+## The vision
 
-### Comparison and recovery
+Learning Japanese should not require choosing between intellectually interesting content and language that is accessible at your current level. The goal is to make real-world topics — from local news to science, culture and international affairs — understandable in Japanese while gradually reducing the need for assistance.
 
-| Revision | Result and architecture |
+The app aims to develop listening comprehension in particular, rather than optimize for streaks, points or time spent in the app. It combines listening-first lessons, contextual language assistance, spaced retrieval and a learner model that adapts to what the individual actually knows.
+
+## How learning works
+
+1. **Listen first.** Hear a Japanese sentence before seeing its written form. Replay the sentence or a meaningful phrase at an appropriate speed.
+2. **Read and understand.** Reveal the text. Explore individual words, contextual Japanese definitions, furigana, optional romaji, translations and kanji information when needed.
+3. **Listen again.** Return to the audio with a better understanding, without relying on the written text.
+4. **Review and transfer.** Revisit difficult words and senses at spaced intervals, both in isolation and in new contexts.
+
+The learner controls the pace. The experience is designed to work silently, with touch controls and headphones, without requiring spoken answers. Self-assessment and retrieval are preferred to punitive scoring.
+
+## Product direction
+
+| Area | Intended experience |
 | --- | --- |
-| `be40dd8` · `phase-1-static-card-baseline` | The static HTML had no iframe handshake. Safari timed out after the tool call. |
-| `214cf12` · `phase-1-sdk-bridge-baseline` | The Vite-bundled `App.connect()` initialized in the official Basic Host. ChatGPT still timed out in Safari and the iPhone app. The server used the split v2 SDK and its HTTP adapter. |
-| `1a5fcb8` · Quickstart rebuild | The inline widget initialized in Basic Host. ChatGPT reported that `2026-07-28` was unsupported. The rebuild shared the official control's monolithic SDK and legacy HTTP transport. |
-| Verified OpenAI Quickstart control | The unmodified Todo sample rendered inline and its Add button worked in the user's Safari test. It uses a single HTML file with the explicit `postMessage` lifecycle, the monolithic TypeScript SDK, and stateless Streamable HTTP with JSON responses. |
-| Verified compatibility control | The Japanese phrase and button rendered in the Safari side panel. The phrase matched the alternate value. Widget state persistence remains unverified. |
+| Discover | Browse current news by geography and topic, with spoiler-free titles that preserve the listening challenge. Short fictional stories will complement news. |
+| Lessons | Generate lessons from news or a chosen topic, select an approximate JLPT level or use adaptive difficulty, and return to saved lessons. |
+| Listening | Natural and slow Japanese audio, phrase and sentence playback, and very slow word-level pronunciation support. |
+| Words | Build a personal vocabulary record that distinguishes word senses and evidence of listening, reading, pronunciation and meaning. |
+| Review | Use spaced retrieval (FSRS), low-friction self-assessment and personalized review lessons that revisit difficult language in new contexts. |
+| Adaptation | Estimate familiarity from observed learning evidence and adjust lexical difficulty without unnecessarily simplifying the underlying ideas. |
+| Offline use | Install on the home screen and revisit locally saved lessons, vocabulary and previously downloaded audio without a network connection. |
 
-The missing handshake explains why the static revision could not initialize in the official Basic Host. The exact cause of the later ChatGPT timeout remains unverified. The successful controls are evidence that Safari and the Railway-hosted custom app setup can render an app in the user's environment.
+These describe the product direction and work across development branches, not a claim that every feature is already available in production.
 
-The widget uses the Quickstart's explicit `ui/initialize` → `ui/notifications/initialized` lifecycle. It renders two fixed read-only results from `structuredContent`. The single HTML file has inline JavaScript and CSS, with no widget build step or external assets. [OpenAI Quickstart](https://developers.openai.com/plugins/build/app-quickstart)
+## Internationalization (i18n)
 
-### MCP protocol compatibility
+Japanese is the fixed **target language**, but the learner's native or preferred language is not fixed.
 
-The Quickstart rebuild and the official control had identical versions and integrity hashes for every runtime dependency, including `@modelcontextprotocol/sdk` 1.32.2 and `@modelcontextprotocol/ext-apps` 1.7.5. Both used the same stateless JSON transport. Both negotiated `2025-11-25` in `initialize` and returned HTTP 400 for valid `2026-07-28` requests. The earlier `214cf12` revision successfully handled modern discovery and resource retrieval when replayed locally, so the protocol error does not establish the cause of the earlier timeout.
+- **Interface language:** the UI is being developed with internationalization in mind; localized interface strings should be maintained separately from learning content and business logic. Additional language catalogs can be introduced over time.
+- **Support language:** the learner chooses the language used for translations, contextual meanings and other explanatory assistance. This is distinct from the interface language.
+- **Japanese-first assistance:** simple Japanese definitions and original Japanese audio take precedence; translations and romanization remain optional.
+- **Content geography:** a learner's country, region, town and other places of interest are independent of their language preferences. No country or language is assumed to be the default audience.
 
-The endpoint now uses the split v2 SDK with the official request classifier, Node adapter, and `createMcpHandler` for modern traffic. `2026-07-28` uses per-request metadata and matching routing headers, with optional `server/discover` and no `initialize` or MCP session. The standalone GET stream is replaced by request-scoped responses and explicit subscriptions for change notifications. Legacy requests keep the Quickstart's JSON response mode. Both routes use the same tool and resource registrations. The iframe bridge is separate from the server protocol, and the HTML remains unchanged. [MCP Streamable HTTP specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) · [SDK migration guide](https://ts.sdk.modelcontextprotocol.io/v2/migration/support-2026-07-28)
+Swedish is one possible localization and support language, not a restriction on the product. Support-language generation and complete UI localization are different capabilities; the existence of a support language does not imply a complete interface catalog.
 
-The two control apps remain available in the separate [ChatGPT MCP App Controls project](https://railway.com/project/88ba2f57-322d-4b07-a56d-00ab92b20ba6). The previous revisions are available for comparison. Re-pinning to `1a5fcb8` restores the Quickstart rebuild and its legacy-only protocol support. Refresh the ChatGPT connection after changing the deployed revision.
+## Learning science and evaluation
 
-## Local development and tests
+The project draws on research into second-language acquisition, retrieval practice, spaced repetition and lexical coverage. Its design principles are:
 
-Use Node.js 22.12 or later within Node 22.x.
+- Distinguish immediate comprehension from long-term retention and transfer to new contexts.
+- Distinguish actual retrieval from answers obtained after revealing help.
+- Use contextual word senses, rather than treating every occurrence of a written word as the same knowledge.
+- Keep the learner model interpretable and evaluate adaptive predictions against a simpler baseline before relying on them.
+- Evaluate Japanese linguistic quality, audio quality and usability separately from automated software tests.
 
-```sh
-npm ci
-npm test
-npm start
-```
+These are design and research goals. The application has not yet demonstrated improved learning outcomes in a controlled learner study.
 
-`npm test` type-checks the server and tests both protocol versions, including modern discovery, direct tool invocation without a session, malformed requests, and legacy negotiation and JSON responses. It also checks the resource metadata and phrase results. The default endpoints are `http://127.0.0.1:8787/mcp` and `http://127.0.0.1:8787/health`.
+## Architecture
 
-With the server running, use MCP Inspector to check the advertised UI resource and tool result.
+The standalone application lives in `pwa/` on the PWA development branches.
 
-```sh
-inspector() {
-  npx --yes --package=node@22.23.5 --package=@modelcontextprotocol/inspector@2.18.0 mcp-inspector --cli "$@"
-}
-mcp_url=http://127.0.0.1:8787/mcp
-inspector "$mcp_url" --method tools/list
-inspector "$mcp_url" --method resources/list
-inspector "$mcp_url" --method resources/read --uri ui://japanese-listening/diagnostic-v3.html
-inspector "$mcp_url" --method tools/call --tool-name show_diagnostic_card
-inspector "$mcp_url" --method tools/call --tool-name show_diagnostic_card --tool-arg alternate=true
-inspector "$mcp_url" --protocol-era modern --method tools/call --tool-name show_diagnostic_card
-```
+- **Client:** React, TypeScript, Vite, service worker and IndexedDB.
+- **Server:** Node.js and SQLite, with authentication, durable API spending limits and bounded audio caching.
+- **Content:** AI-generated lessons using the OpenAI API; news lessons are designed to be grounded in retrieved sources, with structured validation.
+- **Audio:** configurable speech providers, including ElevenLabs and Gemini; speech quality and word articulation are evaluated in a dedicated speech lab.
+- **Learning:** device-local vocabulary evidence, FSRS scheduling and an experimental adaptive familiarity model.
 
-The resource MIME type is `text/html;profile=mcp-app`. The official Basic Host can check iframe initialization and the button's `tools/call` round trip. ChatGPT acceptance requires the separate tests below. [Official Basic Host](https://github.com/modelcontextprotocol/ext-apps/tree/main/examples/basic-host)
+Provider credentials stay on the server. Learner history is primarily stored on the device, with export and import for portability. New content generation and uncached speech require a connection and configured providers; the server also processes the inputs needed for those requests.
 
-Production deployment `782b745` passed `/health`, discovery, resource retrieval, and tool invocation in both protocol eras. The direct `2026-07-28` tool call succeeded without a session. The `2025-11-25` handshake returned JSON. All 15 automated tests passed from a clean install. The deployed widget also initialized and toggled in Basic Host in Chrome and a narrow WebKit viewport. Manual Safari and iPhone acceptance remains pending.
+## Development status and source code
 
-## Railway and self-hosting
+The repository began as an MCP/ChatGPT Live voice experiment. That work established the feasibility of a graphical listening interface, but the standalone PWA is now the product direction. The default branch still contains the original experiment's code; use the branches below for the PWA and its documentation.
 
-Reuse the [Japanese Listening Railway project](https://railway.com/project/763920e6-087f-4174-a3c7-0f6d44aa3a2c). The service uses Railpack, `npm run build`, `npm start`, and `/health` for the deployment health check. Set `HOST=0.0.0.0` and `MCP_PUBLIC_HOSTNAME` to the bare public hostname. Railway supplies `PORT`. For another host, use the same commands and serve `/mcp` through a public HTTPS reverse proxy that preserves the configured hostname. The project needs one Node process.
+| Branch | Purpose |
+| --- | --- |
+| [standalone-pwa](https://github.com/EmCarlss/japanese-listening-for-commuters/tree/standalone-pwa) | Standalone application and deployment line |
+| [adaptive-review](https://github.com/EmCarlss/japanese-listening-for-commuters/tree/adaptive-review) | Adaptive familiarity estimation, difficulty selection and personalized review development |
+| [discover-content](https://github.com/EmCarlss/japanese-listening-for-commuters/tree/discover-content) | Content discovery, personalized news catalogue and foundations for mini-stories |
+| [main](https://github.com/EmCarlss/japanese-listening-for-commuters/tree/main) | Original MCP experiment and this project overview |
 
-## ChatGPT acceptance
+The newer development work has been tested with mock providers and automated browser tests. Real-provider content quality, pronunciation, behavior on physical mobile devices and long-term learning outcomes require further evaluation. Development-branch features should not be assumed to be deployed.
 
-1. In Safari on macOS, open **ChatGPT Plugins** in the workspace with the installed Japanese Listening connection. Open **Japanese Listening for Commuters** and choose **Refresh**. Confirm that `show_diagnostic_card` appears. If the tool metadata is shown, check that its resource ends in `diagnostic-v3.html`. [OpenAI connection and refresh guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
-2. For a first installation, choose **+ → Add custom MCP server**, enter the production endpoint above and select **No authentication**. Create and install the plugin in a workspace that allows custom MCP connections.
-3. In a new chat, select the plugin with `@` and send `Call show_diagnostic_card with no arguments and display the Japanese Listening widget.`
-4. Check for an inline, borderless widget displaying **ふたご座流星群は**. Click **Byt fras** and check for **ふたご座流星群です。** Click again to return to the first phrase. Record placement and any initialization error separately from successful tool invocation.
-5. In the native iPhone app, use the same account and workspace, select the refreshed plugin in a new chat, and repeat the prompt and button checks. Record separately if the plugin cannot be selected. Phase 2 starts after manual approval of Phase 1.
+### Getting started
 
-## Privacy
+For local development, self-hosting, configuration, tests and deployment, start with the [standalone PWA README](https://github.com/EmCarlss/japanese-listening-for-commuters/blob/standalone-pwa/pwa/README.md). It documents the Node.js requirements and provider configuration, including a mock mode for development without paid API calls.
 
-The tool accepts an optional boolean selecting a fixed phrase. The server keeps no lesson or user state. The currently displayed phrase is held in the widget while it is open. The server logs startup and the class of unexpected MCP errors. ChatGPT and Railway process their respective request metadata under their own policies.
+For the latest work, see:
 
-[MIT license](LICENSE)
+- [Listening-first design and implementation](https://github.com/EmCarlss/japanese-listening-for-commuters/blob/standalone-pwa/docs/standalone-pwa/listening-first.md)
+- [Standalone architecture](https://github.com/EmCarlss/japanese-listening-for-commuters/blob/standalone-pwa/docs/standalone-pwa/architecture.md)
+- [Adaptive review research and implementation report](https://github.com/EmCarlss/japanese-listening-for-commuters/blob/adaptive-review/docs/standalone-pwa/adaptive-review.md)
+- [Discover and personalized news design](https://github.com/EmCarlss/japanese-listening-for-commuters/blob/discover-content/docs/standalone-pwa/discover.md)
+- [Discover validation and outstanding work](https://github.com/EmCarlss/japanese-listening-for-commuters/blob/discover-content/docs/standalone-pwa/discover-report.md)
+- [Original MCP experiment documentation (README history)](https://github.com/EmCarlss/japanese-listening-for-commuters/commits/main/README.md)
+
+## License
+
+[MIT](LICENSE). Third-party linguistic datasets and dependencies retain their respective licenses; see the standalone application documentation for details.
