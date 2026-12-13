@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
 // Emits sw.js with the exact list of built files to precache and a version derived from their names, so each build
 // installs a new service worker and every hashed asset is available offline.
 function serviceWorker(): Plugin {
-  const publicFiles = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/icons/icon.svg"];
+  // The bundled reference data (kanji, word frequency) is named by version, so it can be precached like the shell and
+  // is available offline from the first visit.
+  const dataFiles = readdirSync(new URL("./public/data/", import.meta.url)).filter(file => file.endsWith(".json")).sort().map(file => `/data/${file}`);
+  const publicFiles = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/icons/icon.svg", ...dataFiles];
   return {
     name: "jlc-service-worker",
     apply: "build",

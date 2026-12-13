@@ -205,12 +205,31 @@ the 200 MB audio cache, the Railway service, authentication and credentials.
 
 Two full end-to-end runs each had one different test fail, and the same tests passed when repeated alone. The cause
 was a reload, older than this phase. On a first visit, the service worker taking control of the page triggered a
-reload. The larger precache (the frequency data) made it land later, sometimes right after a tap. Quick lesson
-creation now looks up the level asynchronously first, so a tap in that moment could be lost. Now only a replaced
-worker (an update the learner applies) reloads, and a level that cannot be read falls back to the starting level.
-Full runs pass since. This also removes a surprise reload for real first-time users.
+reload, at a moment that depends on how long installing the worker takes. Quick lesson creation now looks up the level
+asynchronously first, so a tap in that moment could be lost. Now only a replaced worker (an update the learner
+applies) reloads, and a level that cannot be read falls back to the starting level. Full runs pass since. This also
+removes a surprise reload for real first-time users.
 
-## Known limitations
+## Found after deployment: the bundled data was never committed
+
+After `268d211` was deployed, production returned 404 for `/data/frequency-20261212.json`, and also for
+`/data/kanji-2026-346.json`, which phase 3 added. The `pwa/.gitignore` rule `data/`, meant for the server's local
+data directory, also matched `pwa/public/data/`. Tests passed because the files existed on the development machine.
+Neither failure crashes anything:
+- kanji analysis shows that its data is unavailable;
+- the familiarity estimate uses the level-only prior, as designed when the data cannot be loaded.
+
+Both features were degraded in production all the same. The documents also said the data was precached for offline
+use, which was not true: the service worker precached only the app shell.
+
+The fix (`fix-bundled-data`, awaiting authorization to deploy):
+- anchors the rule to `/data/`;
+- commits both files;
+- adds them to the precache list.
+
+A new end-to-end test loads both files and opens kanji analysis with the network off.
+
+## Known limitations## Known limitations
 
 - Frequency bands are newspaper-based, per written form, and underrate inflecting words. The prior is weak because of
   this.

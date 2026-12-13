@@ -178,3 +178,23 @@ test("saved lessons and previously played audio work offline", async ({ page, co
   await expect(page.locator(".status-line")).not.toHaveAttribute("data-tone", "error");
   await context.setOffline(false);
 });
+
+test("the bundled kanji and frequency data are precached and work offline", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright supports offline service-worker control only in Chromium.");
+  await signIn(page);
+  await createAndOpenLesson(page);
+  await setPlaybackMode(page, "sentence");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const names = await page.evaluate(async () => [...(await (await fetch("/sw.js")).text()).matchAll(/"(\/data\/[^"]+\.json)"/gu)].map(match => match[1]));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator(".japanese")).toBeVisible();
+  const files = await page.evaluate(async list => Promise.all(list.map(async name => ({ name, status: (await fetch(name)).status }))), names);
+  expect(files.map(file => file.name.replace(/-[^/]*$/u, ""))).toEqual(["/data/frequency", "/data/kanji"]);
+  expect(files.every(file => file.status === 200)).toBe(true);
+  await page.locator(".stage-cycle").getByRole("button", { name: "Read", exact: true }).click();
+  await page.locator(".japanese .word", { hasText: "政策金利" }).first().click();
+  await page.getByRole("button", { name: "Analyze kanji" }).click();
+  await expect(page.getByRole("dialog").locator(".kanji-glyph")).toHaveText("政");
+  await context.setOffline(false);
+});
