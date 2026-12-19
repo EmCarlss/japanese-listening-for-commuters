@@ -173,7 +173,7 @@ test("learning interactions", async ({ page }, info) => {
     button("Read").click();
     await frame();
 
-    // First tap (furigana and Japanese definition) and second tap (translation), on different words each round.
+    // First tap (furigana and Japanese definition) and meaning button (translation), on different words each round.
     const texts = ["日本銀行", "長く", "続いた", "金融緩和", "見直し", "政策金利", "段階的に", "引き上げる", "方針", "示しました"];
     const furigana: number[] = [];
     const definition: number[] = [];
@@ -188,7 +188,7 @@ test("learning interactions", async ({ page }, info) => {
       definition.push(performance.now() - started);
       if (target.querySelector(".annotation")) furigana.push(performance.now() - started);
       started = performance.now();
-      target.click();
+      document.querySelector<HTMLButtonElement>(".meaning-button")!.click();
       await until(() => !!document.querySelector(".word-panel-meaning"));
       await frame();
       translation.push(performance.now() - started);
@@ -221,10 +221,10 @@ test("learning interactions", async ({ page }, info) => {
     }
 
     // Spelling from cached audio: the second and later spellings of one word.
-    const spellButton = document.querySelectorAll<HTMLButtonElement>(".word-tools .transport-button")[1];
+    const spellButton = document.querySelector<HTMLButtonElement>(".listen-panel .spell-button")!;
     const before = (diagnostics?.latency ?? []).length;
     for (let index = 0; index < 6; index++) {
-      spellButton.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      spellButton.click();
       await until(() => diagnostics?.status() === "articulating");
       await wait(150);
     }

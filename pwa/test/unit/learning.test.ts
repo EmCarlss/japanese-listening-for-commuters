@@ -61,18 +61,19 @@ describe("progressive word assistance", () => {
   const read = run([{ type: "stage", stage: "read" }]);
   const [first, second] = wordsOf(value.sentences[0]);
 
-  test("first tap: Japanese help (level 1); second tap: the support-language meaning (level 2); third tap closes", () => {
+  test("repeated taps keep Japanese help; only the panel reveals meaning or closes", () => {
     const one = run([{ type: "assist", wordId: first.id }], read);
     expect(one).toMatchObject({ selectedWordId: first.id, assist: { [first.id]: 1 } });
-    const two = run([{ type: "assist", wordId: first.id }], one);
+    expect(run([{ type: "assist", wordId: first.id }], one)).toBe(one);
+    const two = run([{ type: "reveal-meaning", wordId: first.id }], one);
     expect(two.assist[first.id]).toBe(2);
-    const closed = run([{ type: "assist", wordId: first.id }], two);
+    const closed = run([{ type: "clearSelection" }], two);
     expect(closed.selectedWordId).toBeUndefined();
     expect(closed.assist[first.id]).toBe(2);
   });
 
   test("each word progresses independently: another word's meaning never appears by itself", () => {
-    const state = run([{ type: "assist", wordId: first.id }, { type: "assist", wordId: first.id }, { type: "assist", wordId: second.id }], read);
+    const state = run([{ type: "assist", wordId: first.id }, { type: "reveal-meaning", wordId: first.id }, { type: "assist", wordId: second.id }], read);
     expect(state).toMatchObject({ selectedWordId: second.id, assist: { [first.id]: 2, [second.id]: 1 } });
   });
 

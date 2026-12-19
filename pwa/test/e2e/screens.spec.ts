@@ -61,7 +61,7 @@ async function cycle(page: Page, prefix: string, all: boolean) {
   await shot(page, `${prefix}-04-read`);
   await word(page, "政策金利").click();
   await shot(page, `${prefix}-05-read-japanese-help`);
-  await word(page, "政策金利").click();
+  await page.locator(".meaning-button").click();
   await shot(page, `${prefix}-06-read-meaning`);
   await page.getByRole("button", { name: "Analyze kanji" }).click();
   await shot(page, `${prefix}-06b-kanji`);

@@ -42,17 +42,18 @@ In the Speech lab, for each candidate voice (ElevenLabs Multilingual v2, Flash v
 - [ ] Tap a hidden word: only that word becomes readable in place, its Kana-only Japanese definition appears, and it
       is spoken slowly and continuously. The sentence stops without overlap; *Continue* resumes from that word. The
       selected ring and the spoken-word highlight look clearly different.
-- [ ] *Slow word* and *Spell* sit together under the name of their target ("Word 5/14"). Without a selection the target
-      follows the spoken word. *Spell* plays the morae, a pause, then the whole word; *Slow word* plays it continuously.
-      Both are easy to hit with one thumb on the iPhone, and *Very slow* still plays the whole phrase or sentence.
+- [ ] Tap a word for slow audio and double-tap it for Spell in all three stages. Check the visible Spell button too.
+      Listen for clipped starts, overlapping sound, or an accidental translation. Try adjacent short particles.
+- [ ] At 320, 360, 393 and 430 px check Swedish and English in both themes. Play remains centred. The labels fit.
+- [ ] Replay stays on the same phrase. Set 2, 3 and 5 total plays, then continuous. Try 1 and 5 second pauses.
+      Stop during a pause, change units, interrupt with word help and exit. No stale audio may start afterwards.
 - [ ] The selected word's card shows the Kana definition immediately. *Reading* puts furigana above the selected word;
       the support-language meaning remains optional. Close the card or select another word to conceal the previous
       word. Reach all of it with one hand.
 - [ ] With a real ElevenLabs voice in phrase mode, listen for punctuation read aloud (for example "ten" after 、, or a
       sound for 「」). Note the provider and model. Repeat with *Always generate phrases* in Settings.
-- [ ] *Read* reveals the sentence without moving any word. First tap on a word: furigana directly above it and a simple
-      Japanese explanation, no English. Second tap: the meaning in the support language and "Added to difficult words".
-      Third tap closes. Another word starts its own sequence.
+- [ ] *Read* reveals the current unit in place. A word tap gives slow audio, reading and Japanese help.
+      Use the meaning button for the translation. A second tap on the word must never show a translation.
 - [ ] The upper stage control switches directly between *Listen*, *Read* and *Listen again*. The latter obscures the
       sentence; after listening, *Next* is gently suggested. The lower transport has no separate Listen/Read control.
 - [ ] Phrase mode: only the current phrase is emphasized and revealed; moving to the next phrase keeps what was read.

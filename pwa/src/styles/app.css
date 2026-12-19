@@ -1040,16 +1040,16 @@ select.field {
  * moves when it opens; on wide screens it becomes its own column. The learning state never depends on the layout. */
 .player,
 .exercise {
-  --veil: color-mix(in srgb, var(--ink) 17%, transparent);
-  --veil-quiet: color-mix(in srgb, var(--ink) 9%, transparent);
+  --veil: color-mix(in srgb, var(--accent) 25%, transparent);
+  --veil-quiet: color-mix(in srgb, var(--ink) 17%, transparent);
   --veil-spoken: color-mix(in srgb, var(--spoken) 62%, transparent);
   --veil-past: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
 .player {
-  --reserve: 176px;
-  --veil: color-mix(in srgb, var(--ink) 17%, transparent);
-  --veil-quiet: color-mix(in srgb, var(--ink) 9%, transparent);
+  --reserve: clamp(124px, 26dvh, 208px);
+  --veil: color-mix(in srgb, var(--accent) 25%, transparent);
+  --veil-quiet: color-mix(in srgb, var(--ink) 17%, transparent);
   --veil-spoken: color-mix(in srgb, var(--spoken) 62%, transparent);
   --veil-past: color-mix(in srgb, var(--ink) 22%, transparent);
   display: grid;
@@ -1108,8 +1108,9 @@ select.field {
   grid-area: stage;
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
+  min-width: 0;
   padding: 0 6px;
 }
 
@@ -1137,7 +1138,7 @@ select.field {
 /* The learning cycle is the one stage control, directly under lesson progress. */
 .stage-cycle {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.35fr 0.8fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
   margin: 0;
   padding: 0;
@@ -1155,7 +1156,7 @@ select.field {
   border-radius: 9px;
   font-size: 13px;
   font-weight: 650;
-  color: var(--ink-3);
+  color: var(--ink-2);
   transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
 }
 
@@ -1226,6 +1227,17 @@ select.field {
 
 .glue {
   white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* A short particle gets a distinct vertical tap area without overlapping its neighbours. */
+.player .word::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: min(44px, 2.2em);
+  transform: translateY(-50%);
 }
 
 .word {
@@ -1233,7 +1245,8 @@ select.field {
   display: inline;
   white-space: nowrap;
   border-radius: 0.3em;
-  padding: 0.05em 0.04em;
+  padding: 0.08em 0.09em;
+  touch-action: manipulation;
   cursor: pointer;
   /* No box-shadow transition: on inline boxes WebKit can leave part of a fading ring unrepainted. */
   transition: color 0.14s var(--ease), background-color 0.18s var(--ease);
@@ -1279,7 +1292,7 @@ select.field {
 .japanese[data-veil="silhouette"] .word[data-visible="false"]::before {
   content: "";
   position: absolute;
-  inset: 0.2em 0.07em 0.16em;
+  inset: 0.25em 0.08em 0.2em;
   border-radius: 0.24em;
   background: var(--veil);
   transition: background-color 0.18s var(--ease);
@@ -1311,7 +1324,7 @@ select.field {
 }
 
 .word[data-visible="true"][data-articulating="true"] {
-  box-shadow: 0 0 0 2px var(--spoken);
+  box-shadow: inset 0 -3px var(--spoken);
 }
 
 .word[data-visible="false"][data-articulating="true"]::before {
@@ -1459,7 +1472,7 @@ select.field {
   min-height: 22px;
   text-align: center;
   font-size: 13px;
-  color: var(--ink-3);
+  color: var(--ink-2);
   padding: 4px 12px 0;
 }
 
@@ -1473,8 +1486,7 @@ select.field {
   grid-area: stage;
   align-self: end;
   z-index: 2;
-  /* Inside the sentence's reserve, above the unit actions and status line, which stay visible. */
-  margin-bottom: 66px;
+  margin-bottom: 4px;
   max-height: var(--reserve);
   pointer-events: none;
 }
@@ -1490,7 +1502,8 @@ select.field {
   gap: 6px;
   max-height: var(--reserve);
   overflow-y: auto;
-  padding: 10px 92px 12px 16px;
+  padding: 8px 12px 12px;
+  overflow-wrap: anywhere;
   border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -1507,17 +1520,14 @@ select.field {
 
 .word-panel-head {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
   gap: 12px;
+  min-height: 36px;
+  align-items: center;
+  padding-right: 88px;
 }
 
-.word-panel-head:not(:has(.word-panel-lemma)) {
-  display: contents;
-}
-
-/* On phones the word is just above, in the sentence; the panel leads with the explanation. */
 .word-panel-word {
-  display: none;
   font: 600 19px/1.2 var(--font-ja);
 }
 
@@ -1544,8 +1554,8 @@ select.field {
 }
 
 .word-panel-actions .icon-button {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
 }
 
 .word-panel-actions .icon-button svg {
@@ -1577,22 +1587,33 @@ select.field {
   color: var(--ink-3);
 }
 
-/*
- * Investigating one word while listening: four separate requests, none of which reveals the sentence. With its
- * definition or meaning open the card needs more room, so the sentence's reserve grows with it: the stage scrolls to
- * keep the selected word in view above the card instead of letting the card cover it.
- */
-.player[data-panel="tall"] {
-  --reserve: 212px;
-}
-.listen-panel {
-  padding-right: 16px;
+.player-top .topbar-title p {
+  color: var(--ink-2);
+  text-wrap: balance;
 }
 
-.listen-panel .word-panel-head {
-  min-height: 30px;
-  align-items: center;
-  padding-right: 40px;
+.read-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.read-actions .meaning-button {
+  height: auto;
+  min-height: 44px;
+  padding-inline: 10px;
+  border-radius: var(--radius-s);
+}
+
+.word-panel .spell-button {
+  color: var(--accent);
+  background: var(--accent-soft);
+  min-width: 72px;
+  min-height: 44px;
+}
+
+.listen-panel {
+  padding-right: 16px;
 }
 
 .word-panel-position {
@@ -1604,7 +1625,7 @@ select.field {
 
 .peek-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -1653,7 +1674,7 @@ select.field {
 .word[data-peek="true"] {
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
 }
 
 .meaning-button {
@@ -1746,65 +1767,89 @@ select.field {
 
 .transport {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.2fr 2.15fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
   justify-items: center;
   padding: 4px 0 2px;
 }
 
-/*
- * The word controls: Slow word and Spell act on one word, named above them ("Word 5/14") on a thin rule that spans
- * both, so the name visibly belongs to the pair. The name turns to the accent when the learner chose the word.
- */
-.word-tools {
-  position: relative;
+.unit-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: end;
-  justify-items: center;
-  width: 100%;
-  padding-top: 15px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-inline: 5px;
 }
 
-.word-tools::before {
-  content: "";
+.controls .chip {
+  min-height: 44px;
+  height: auto;
+  padding: 6px 8px;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+
+.unit-actions .chip {
+  color: var(--accent);
+  border-radius: var(--radius-m);
+  font-size: 13px;
+}
+
+.controls .chip.icon-only {
+  width: 44px;
+}
+
+.controls .chip svg {
+  flex-shrink: 0;
+}
+
+.stage-actions:empty {
+  display: none;
+}
+
+.repeat-indicator {
+  display: inline-block;
+  margin-inline: 6px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.repeat-indicator[data-waiting="true"]::before {
+  content: "Ⅱ ";
+}
+
+.gesture-hint {
   position: absolute;
-  top: 7px;
-  left: 14%;
-  right: 14%;
-  border-top: 1px solid var(--line-strong);
+  bottom: min(8vh, 58px);
+  inset-inline: 24px;
+  font-size: 14px;
+  color: var(--ink-2);
+  text-align: center;
+  text-wrap: balance;
   pointer-events: none;
 }
 
-.word-tools-target {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 0 8px;
-  background: var(--bg);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 14px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+@media (min-width: 1024px), (max-height: 610px) {
+  .gesture-hint { display: none; }
 }
 
-.word-tools-target[data-selected] {
+.repetition-row select {
+  min-height: 44px;
+  max-width: 52%;
+  font-size: 16px;
+  padding: 6px;
   color: var(--accent);
-}
-
-.word-tools .transport-button {
-  min-width: 0;
-  width: 100%;
+  background: var(--surface-2);
+  border: none;
+  border-radius: var(--radius-s);
 }
 
 .transport-button {
   display: grid;
   justify-items: center;
   gap: 4px;
-  min-width: 56px;
+  min-width: 0;
+  width: 100%;
   padding: 4px 0;
   color: var(--ink);
   border-radius: var(--radius-m);
@@ -1830,7 +1875,8 @@ select.field {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--ink-2);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1842,12 +1888,6 @@ select.field {
   opacity: 0.32;
 }
 
-.transport-button[data-active="true"] .disc {
-  background: color-mix(in srgb, var(--spoken) 16%, var(--surface-2));
-  color: var(--spoken);
-}
-
-/* After listening again, Next is gently suggested. Nothing is enforced. */
 .transport-button[data-invite="true"] .disc {
   box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 6px color-mix(in srgb, var(--accent) 6%, transparent);
   color: var(--accent);
@@ -1958,8 +1998,7 @@ select.field {
     display: block;
   }
 
-  .player,
-  .player[data-panel="tall"] {
+  .player {
     --reserve: 96px;
   }
 
@@ -1978,15 +2017,7 @@ select.field {
   }
 
   .word-panel-word {
-    display: block;
     font-size: 30px;
-  }
-
-  .word-panel-head,
-  .word-panel-head:not(:has(.word-panel-lemma)) {
-    display: flex;
-    flex-wrap: wrap;
-    padding-right: 88px;
   }
 
   .word-panel-definition {
@@ -3072,11 +3103,25 @@ table.results th {
 /* Short screens, such as an iPhone SE or a landscape phone: tighten the player. */
 @media (max-height: 700px) {
   .player {
-    --reserve: 150px;
+    --reserve: clamp(64px, 22dvh, 150px);
   }
 
-  .player[data-panel="tall"] {
-    --reserve: 224px;
+  .player[data-panel] {
+    --reserve: min(176px, 29dvh);
+  }
+
+  .word-panel {
+    gap: 4px;
+    padding-block: 5px 8px;
+  }
+
+  .word-panel-definition {
+    font-size: 16px;
+    line-height: 1.65;
+  }
+
+  .listen-panel .word-panel-definition {
+    line-height: 1.4;
   }
 
   .japanese[data-size="s"] {

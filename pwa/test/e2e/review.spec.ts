@@ -69,7 +69,9 @@ test("Review has one primary action, and it opens a personalized review lesson i
   // Two review words need only a short lesson; the level is decided for the learner.
   expect(sent.settings.sentenceCount).toBeLessThanOrEqual(4);
   expect(sent.settings.level).toMatch(/^n[1-5]$/u);
-  await expect(page.locator(".topbar-title p")).toContainText("Practice · Fiction");
+  await page.getByRole("button", { name: "Display" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Practice · Fiction");
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.locator(".transport")).toBeVisible();
 });
 

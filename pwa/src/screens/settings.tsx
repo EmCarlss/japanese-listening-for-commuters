@@ -10,6 +10,7 @@ import { count, persistentStorage, requestPersistence, storageEstimate } from ".
 import { format, useLabels } from "../app/i18n.ts";
 import { setPrefs, usePrefs } from "../app/prefs.ts";
 import { goBack, navigate } from "../app/router.ts";
+import { RepetitionSettings } from "../ui/repetition-settings.tsx";
 import { Segmented, Switch } from "../ui/controls.tsx";
 
 declare const __APP_BUILD__: string;
@@ -102,6 +103,7 @@ export function SettingsScreen({ onSignedOut }: { onSignedOut: () => void }) {
           <span className="row-label">{labels.unitLabel}</span>
           <Segmented label={labels.unitLabel} value={prefs.listeningMode} onChange={listeningMode => setPrefs({ listeningMode })} options={[{ value: "phrase", label: labels.phraseMode }, { value: "sentence", label: labels.sentenceMode }]} />
         </div>
+        <RepetitionSettings />
         <div className="row stack">
           <span className="row-label">{labels.engine}</span>
           <Segmented label={labels.engine} value={prefs.engine} onChange={engine => setPrefs({ engine })} options={[{ value: "webaudio", label: "Web Audio" }, { value: "media", label: "HTML audio" }]} />

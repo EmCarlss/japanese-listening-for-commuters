@@ -31,19 +31,19 @@ ideally by a native speaker, before they are considered settled. See [the archit
   [docs/standalone-pwa/stories.md](../docs/standalone-pwa/stories.md).
 - **Four destinations.** Discover, Review, Lessons and Words in a bottom tab bar on phones and a rail on wide screens;
   Settings from the header.
-- **Listening-first lessons.** The touch-friendly progress indicator is the stage navigation: Listen → Read and understand → Listen again → Next. New sentences start obscured as
-  word shapes with the spoken word highlighted; *Read* reveals them without moving a word. Phrase and sentence modes
-  share one position and one stable layout. Their persistent choice is in Settings; play, replay, very slow, whole sentence, natural speed, previous and next remain in the player.
-- **Slow word and Spell.** Tap a hidden word to hear it slowly and continuously (cut from the very slow sentence
-  recording when timing allows). *Spell* plays it mora by mora, a pause, then whole, from the lesson's contextual
-  pronunciation. Both sit under the name of the word they act on. Techniques are compared in the speech lab; none is
-  approved yet.
+- **Listening-first lessons.** Switch between Listen, Read and Listen again above the sentence. Move between
+  phrases or sentences with Previous and Next below it. The playback unit is a device preference in Settings.
+- **Replay.** Play repeats the current unit from the start after it ends. In Settings or the player’s Display sheet,
+  choose manual playback (default), 2, 3 or 5 total plays or repeat until stopped, with a pause of 1–5 seconds.
+  Stop works during the pause too. Repetition never moves ahead.
+- **Word audio.** Tap any word to hear it slowly. Double-tap it or choose Spell on its card for mora-by-mora
+  playback followed by the whole word. See [the player guide](../docs/standalone-pwa/listening-first.md).
 - **One word while listening.** A tap reveals only that word in place and its Japanese definition in Kana, and plays it slowly.
   Furigana, the support-language meaning and Kanji analysis remain optional. The rest of the sentence stays hidden.
 - **Clean speech input.** Punctuation that a voice could read aloud is never sent: the server normalizes the text it
   sends by what is spoken (sentence, phrase or word), keeps lesson text unchanged and preserves timing.
 - **Japanese-first help.** First tap on a word while reading: furigana directly above it and a simple Japanese
-  definition (romaji only as a preference). Second tap: the meaning in the support language.
+  definition (romaji only as a preference). Use the meaning button to reveal the support-language meaning.
 - **Learner model.** Every word met is recorded per sense (never merged by lemma alone) with evidence along five
   dimensions: listening, connected speech, reading, pronunciation and meaning. *Words* filters by kind of difficulty,
   due reviews, recency and repetition, shows the evidence behind each state, compares meanings on request, and exports

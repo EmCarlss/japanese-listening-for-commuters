@@ -31,6 +31,10 @@ export type Prefs = {
   /** webaudio: sample-accurate, low latency. media: HTML audio, pitch-preserving rate and lock-screen candidate. */
   readonly engine: "webaudio" | "media";
   readonly autoplay: boolean;
+  /** Total plays per request, including the first. Zero means repeat until stopped. */
+  readonly playCount: 0 | 1 | 2 | 3 | 5;
+  readonly pauseSeconds: number;
+  readonly learnedWordGestures: boolean;
   /** auto: cut phrases from the sentence recording when timing exists. separate: always generate phrases. */
   readonly phraseAudio: "auto" | "separate";
   /** The unit used by lesson navigation and playback. */
@@ -68,6 +72,9 @@ export const defaultPrefs: Prefs = {
   slowing: "generated",
   engine: "webaudio",
   autoplay: true,
+  playCount: 1,
+  pauseSeconds: 2,
+  learnedWordGestures: false,
   phraseAudio: "auto",
   listeningMode: "phrase",
   prefetchSentences: 1,
@@ -108,6 +115,8 @@ export function restoreLegacyListeningMode(mode: unknown) {
 export function migratePrefs(stored: Record<string, unknown>): Prefs {
   const { readingAid, textDisplay, ...rest } = stored;
   const migrated: Record<string, unknown> = { ...rest };
+  if (![0, 1, 2, 3, 5].includes(rest.playCount as number)) migrated.playCount = defaultPrefs.playCount;
+  if (![1, 2, 3, 4, 5].includes(rest.pauseSeconds as number)) migrated.pauseSeconds = defaultPrefs.pauseSeconds;
   if (migrated.readingGuide === undefined && readingAid !== undefined) migrated.readingGuide = readingAid === "romaji" ? "romaji" : "furigana";
   if (migrated.highlight === undefined && textDisplay !== undefined) migrated.highlight = textDisplay !== "full";
   const articulation = typeof migrated.articulation === "object" && migrated.articulation ? migrated.articulation as Record<string, unknown> : undefined;

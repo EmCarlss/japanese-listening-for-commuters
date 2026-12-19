@@ -242,10 +242,11 @@ The player is organized around Listen → Read and understand → Listen again �
 - **Highlighting** reuses the audio-clock mapping of decision 7 and lights the spoken silhouette; it is off when the
   provider gives no timing, and the app says so.
 - **Word articulation** is a separate plan type played by the same controller: see [articulation.md](articulation.md).
-  The **Word** button acts on the selected word, else the word being spoken, else the unit's first word, and names it
-  by position.
-- **The explanation** opens in a constant reserve below the sentence on phones and tablets (so nothing moves), and in
-  the assistance column on desktop, which shows only guidance while the learner is listening.
+  Word actions live on the word and its card. The card uses the reserve below the sentence or a desktop column.
+- **Repetition.** The playback controller keeps the resolved recording and segment for the entire series. A
+  cancellable waiting state separates plays. Stop, new playback, navigation, leaving the player and changing
+  repetition settings interrupt the series. Only a deliberate replay contributes a replay event. See
+  [player controls](listening-first.md).
 
 ### 14. Lesson schema 2: learning aids generated with the lesson
 
@@ -293,9 +294,9 @@ IndexedDB store `vocabulary` (database version 2; the upgrade only adds the stor
 One React tree serves every width; CSS grid areas place the same elements differently, so resizing never remounts a
 screen or loses state (end-to-end test: resizing during playback keeps the position, the open word and the audio).
 
-- **Phone** (iPhone 14 Pro first): two control rows within thumb reach (Listen/Read with Phrase/Sentence; transport
-  with Previous, Very slow, Play, the word pair Slow word and Spell under their target's name, Next), unit actions above them (whole sentence or natural speed; translation
-  and spoken translation only in reading), and the explanation as a card in the reserve.
+- **Phone** (iPhone 14 Pro first). Listen, Read and Listen again above the lesson. Previous, Play and Next below
+  the unit actions. Very slow and the whole-sentence or natural-speed preview stay within reach. Reading adds
+  translation and spoken translation. The selected word’s card contains Spell and explicit translation controls.
 - **Tablet:** the phone layout with larger type; on tall screens the sentence rests just above the reserve.
 - **Desktop** (from 1024 px): a navigation rail (Lessons, Words, Speech lab, Settings) beside every screen, a focused
   centre with larger type and an assistance column for explanations, guidance and keyboard shortcuts (Space, ← →, L,
@@ -318,23 +319,17 @@ timing still maps), and the cache key includes the input only when the rules cha
 audio made from raw text that the rules now change is never served again. Details, examples and open questions:
 [`speech-normalization.md`](speech-normalization.md).
 
-### 19. Three slowing controls (phase 3)
+### 19. Unit and word playback
 
-Very slow (the unit), **Slow word** (the word continuously, by default cut from the very slow sentence recording) and
-**Spell** (mora by mora, then the whole word) are separate controls. Slow word and Spell sit together under the name of
-the word they act on. A tap on a hidden word plays Slow word, the gentler and context-preserving help; Spell is a
-deliberate second request and refuses words without a contextual pronunciation. Both are ordinary articulation plans
-for the one playback controller, so cancellation, caching and the no-overlap guarantee are unchanged. See
-[`articulation.md`](articulation.md).
+Very slow plays the current phrase or sentence. Tap a word to hear it slowly. A second tap on the same token
+within 320 ms or a native double-click requests spelling. The card’s Spell button works without the gesture.
+Both actions use the existing controller and [articulation plans](articulation.md).
 
-### 20. Investigating one word while listening (phase 3)
+### 20. Investigating a hidden word
 
-The session reducer gained a `peek` for the selected word. Its written form (in place, nothing moves), its reading
-above it, its simple Japanese definition and its support-language meaning are separate requests, made from the word's
-card in any order. Only the selected word can be readable. Selecting another word, closing, changing the stage or the
-unit, or moving on conceals it. The rest of the sentence, its punctuation and every other word stay veiled
-(end-to-end test). While the definition or meaning is open, the reserve below the sentence grows so the card never
-covers the selected word.
+The session’s peek shows only the chosen word and its Japanese definition. Reading and meaning remain optional.
+Changing the selection, stage or unit clears the peek. The positions of all words stay fixed relative to the
+sentence. Short screens can scroll the selected word into view above the card.
 
 ### 21. A learner model of lexemes, senses, dimensions and evidence (phase 3)
 

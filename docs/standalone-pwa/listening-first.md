@@ -1,12 +1,28 @@
-# Listening-first learning: phase report
+# Listening-first player
 
-This report describes the original listening-first implementation. The subsequent lesson-control and word-assistance
-changes are documented in [the production AI and UI update](production-ai-and-ui.md).
+## Player controls and repetition
 
-The standalone app's development phase of 2026-12-12, which turned the lesson player into a listening-first learning
-method. Written for the product owner and future agents. Implementation details are in
-[the architecture](architecture.md) (decisions 13–17); word articulation has [its own note](articulation.md); the
-iterations behind the design are in [the experiment log](experiments.md) (entries 11–19).
+The three stages are Listen, Read and Listen again. The bottom row is Previous, Play and Next. The middle button
+stops active audio, including a scheduled pause. After playback ends it becomes Replay and starts the same unit
+from its beginning. When a word interrupts a timed unit, Continue resumes from that word once. Only navigation
+changes the position. Moving to a new unit can start playback there when autoplay is enabled.
+
+Settings and the player’s Display sheet share two local preferences. Manual plays once per request. The other
+choices play 2, 3 or 5 times in total, or until stopped, with a 1–5 second pause (default 2). The controller reuses
+the same recording, boundaries and speed, even when the phrase was cut from a sentence. Very slow uses the same
+repetition setting. A whole-sentence preview in phrase mode, natural-speed preview, word help and translations play
+once. An interruption cancels the pending repeat. Automatic passes create no extra replay observations.
+
+Tap a word for immediate continuous slow audio and Japanese help. A hidden word is revealed alone. Read shows
+the selected word’s reading above it. Double-tap the same word or use Spell in the card to hear the morae and
+then the whole word. Use the card’s language button for its meaning. Repeated taps never request a translation.
+Close the card with its close button or tap the space around the text. Keyboard shortcuts remain available.
+
+## Original listening-first phase report
+
+The historical measurements and design alternatives below describe the initial implementation. The controls above
+supersede the original gesture and navigation design. See [architecture](architecture.md) and
+[word articulation](articulation.md) for implementation details.
 
 ## Status at a glance
 
@@ -23,23 +39,6 @@ iterations behind the design are in [the experiment log](experiments.md) (entrie
 
 No real language or speech provider was called: no paid test budget was authorized, and the production spending
 limits and credentials were not touched. Nothing was deployed.
-
-## The learning workflow
-
-1. **Listen.** A new sentence appears as word-shaped silhouettes: its length, its words and their boundaries are
-   visible, its characters are not. *Play* highlights each word as it is spoken, from the provider's timing and the
-   audio clock; the highlighted word stays obscured. Tapping a hidden word, or *Word*, plays it extremely slowly (its
-   morae, a pause, then the whole word) and reveals nothing. A cycle indicator above the sentence reads
-   *Listen — Read — Listen again — Next*.
-2. **Read and understand.** *Read* reveals the sentence in place; no word moves. Tapping a word shows its reading
-   directly above it and a short, simple Japanese definition with readings for its kanji. Tapping it again shows its
-   meaning in the support language and adds it to the difficult words. A third tap closes it. The sentence translation
-   and spoken translation are offered in reading only.
-3. **Listen again.** *Listen* obscures the sentence again; the indicator says *Listen again*. After the learner has
-   listened again, *Next* is gently suggested.
-4. **Next sentence**, which starts in listening.
-
-Nothing is enforced. Phrase mode applies the same cycle phrase by phrase inside the whole, stable sentence.
 
 ## Before and after
 

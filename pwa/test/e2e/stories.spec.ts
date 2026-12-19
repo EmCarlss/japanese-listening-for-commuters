@@ -131,7 +131,10 @@ test("a story is written once for this learner, plays in the shared player, and 
 
   const before = await row.evaluate(element => element.getBoundingClientRect().top);
   await row.locator("button").click();
-  await expect(page.locator(".topbar-title p")).toHaveText(/^Fiction · Sentence 1 of 10/u);
+  await expect(page.locator(".topbar-title p")).toHaveText(/^Sentence 1 of 10/u);
+  await page.getByRole("button", { name: "Display" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Fiction");
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   const saved = (await stored(page, "lessons") as { source: string; origin: { kind: string }; story: { target: number; auditory: { expected: number; counted: number }; orthographic: object; diagnostics: { sentences: unknown[] }; revision: string } }[]).find(item => item.source === "story");
   expect(saved?.origin.kind).toBe("story");
   expect(saved?.story.target).toBe(0.95);

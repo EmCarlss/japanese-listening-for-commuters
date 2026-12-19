@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { SpeechResult } from "../../shared/api.ts";
 import type { SpeechRequest } from "../../shared/audio/speech.ts";
 import { PlaybackController, type PlaybackState } from "../../src/audio/controller.ts";
@@ -290,5 +290,49 @@ describe("word articulation playback", () => {
     void controller.articulate(spelled.plan);
     await drive(webaudio, controller);
     expect(webaudio.played.map(item => item.key)).toEqual(["ほ", "お", "し", "ん", sentence.text]);
+  });
+});
+
+describe("same-unit repetition", () => {
+  test.each([1, 2, 3, 5])("%i total plays use one recording, identical cuts and exact pauses", async playCount => {
+    vi.useFakeTimers();
+    try {
+      const { controller, webaudio, loads } = setup();
+      const unit = plan(sentence.text, { phrases: sentence.phrases, cut: 1 });
+      const done = controller.play(unit, 0, { playCount, pauseSeconds: 3 });
+      await vi.advanceTimersByTimeAsync(1);
+      for (let iteration = 1; iteration <= playCount; iteration++) {
+        expect(controller.state).toMatchObject({ status: "playing", iteration });
+        expect(webaudio.played[iteration - 1]).toEqual(webaudio.played[0]);
+        webaudio.finish();
+        await vi.advanceTimersByTimeAsync(2999);
+        expect(webaudio.played).toHaveLength(iteration);
+        if (iteration < playCount) expect(controller.state.status).toBe("waiting");
+        await vi.advanceTimersByTimeAsync(1);
+      }
+      await done;
+      expect(controller.state).toEqual({ status: "idle", completed: true });
+      expect(loads).toEqual([sentence.text]);
+      expect(controller.latency).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a new plan cancels a pending infinite replay and translations never loop", async () => {
+    const { controller, webaudio } = setup();
+    const repeat = { playCount: 0, pauseSeconds: 5 };
+    const loop = controller.play(plan("old"), 0, repeat);
+    await settle();
+    webaudio.finish();
+    await settle();
+    expect(controller.state.status).toBe("waiting");
+    const translation = controller.play(plan("new", { kind: "translation" }), 0, repeat);
+    await loop;
+    await settle();
+    webaudio.finish();
+    await translation;
+    expect(webaudio.played.map(item => item.key)).toEqual(["old", "new"]);
+    expect(controller.state.status).toBe("idle");
   });
 });

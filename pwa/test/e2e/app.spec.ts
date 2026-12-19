@@ -31,14 +31,14 @@ test("the API refuses unauthenticated requests and the app requires the password
 test("a lesson is created, opened and navigated phrase by phrase with audio", async ({ page }) => {
   await signIn(page);
   await createAndOpenLesson(page);
-  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · 1/4");
+  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · Phrase 1 of 4");
   await press(page, "Play");
   await expect(mainButton(page)).toHaveAttribute("aria-label", "Stop");
   await expect(page.locator('.word[data-spoken="current"]')).toHaveCount(1);
   await press(page, "Next");
-  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · 2/4");
+  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · Phrase 2 of 4");
   await press(page, "Previous");
-  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · 1/4");
+  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · Phrase 1 of 4");
   await expect(mainButton(page)).toHaveAttribute("aria-label", /Replay|Play|Stop/);
 });
 
@@ -47,11 +47,11 @@ test("switching listening mode keeps the position, and display settings never st
   await createAndOpenLesson(page);
   for (let index = 0; index < 5; index++) await press(page, "Next");
   await page.getByRole("button", { name: "Stop" }).dispatchEvent("pointerdown", { button: 0 }).catch(() => undefined);
-  await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · 2/5");
+  await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · Phrase 2 of 5");
   await setPlaybackMode(page, "sentence");
   await expect(subtitle(page)).toHaveText("Sentence 2 of 10");
   await setPlaybackMode(page, "phrase");
-  await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · 2/5");
+  await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · Phrase 2 of 5");
   await page.waitForTimeout(3500);
   await expect(mainButton(page)).not.toHaveAttribute("aria-label", "Stop");
   await page.getByRole("button", { name: "Display", exact: true }).click();
@@ -72,7 +72,7 @@ test("rapid presses move exactly one step each and leave one playback", async ({
     const next = [...document.querySelectorAll<HTMLButtonElement>(".transport-button")].find(button => button.getAttribute("aria-label") === "Next");
     for (let index = 0; index < 6; index++) next?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
   });
-  await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · 3/5");
+  await expect(subtitle(page)).toHaveText("Sentence 2 of 10 · Phrase 3 of 5");
   await expect(mainButton(page)).toHaveAttribute("aria-label", "Stop");
 });
 
@@ -81,10 +81,10 @@ test("the position is restored after the app is reopened", async ({ page }) => {
   await createAndOpenLesson(page);
   await press(page, "Next");
   await press(page, "Next");
-  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · 3/4");
+  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · Phrase 3 of 4");
   await page.waitForTimeout(300);
   await page.goto("/");
-  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · 3/4");
+  await expect(subtitle(page)).toHaveText("Sentence 1 of 10 · Phrase 3 of 4");
 });
 
 test("the playback unit persists and an older per-lesson choice is migrated", async ({ page }) => {

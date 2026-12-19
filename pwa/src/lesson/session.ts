@@ -10,10 +10,8 @@ import { adjacentStep, clampStep, type Lesson, type ListeningMode, locate } from
 // - "Read" reveals the current unit (the phrase, or every phrase in sentence mode). "Listen" obscures it again; a unit
 //   that was read and is obscured again is being listened to again.
 // - Moving to another phrase of the same sentence keeps what was revealed; entering another sentence starts over.
-// - In reading, a visible word's assistance progresses one deliberate step per tap: first the reading above the word
-//   and a simple Japanese definition (level 1), then the meaning in the support language (level 2). Tapping the
-//   selected word at level 2 closes it. A word remembers the level it reached for as long as the learner stays in
-//   the sentence, and each word progresses independently.
+// - Reading taps request Japanese help. Only the explicit meaning button advances to level 2.
+//   A repeated tap can therefore play or spell a word without changing the assistance level.
 // - In listening, one tap reveals only the selected word in place and its established Japanese definition while
 //   playing it slowly. Reading above the word and support-language meaning require deliberate requests. Selecting
 //   another word, closing the selection, changing the stage or moving on conceals it again.
@@ -60,7 +58,7 @@ export type SessionAction =
   | { readonly type: "target"; readonly wordId: string | undefined }
   /** One listening tap selects the word and reveals its written form and established Japanese definition. */
   | { readonly type: "select-hidden"; readonly wordId: string; readonly hasDefinition: boolean }
-  /** A deliberate tap on a visible word in reading: advances its assistance. */
+  /** A deliberate tap on a visible word in reading: shows Japanese assistance. */
   | { readonly type: "assist"; readonly wordId: string }
   /** The explicit request for the support-language meaning of the selected word, from the explanation panel. */
   | { readonly type: "reveal-meaning"; readonly wordId: string }
@@ -158,24 +156,19 @@ export function reduceSession(lesson: Lesson, state: SessionState, action: Sessi
     case "target":
       return state.selectedWordId === action.wordId ? state : { ...state, selectedWordId: action.wordId, peek: undefined };
     case "select-hidden":
-      if (unitStage(lesson, state) !== "listen") return state;
+      // In phrase mode the learner can also tap a hidden neighbour of the phrase being read.
+      if (state.peek?.wordId === action.wordId) return state;
       return { ...state, selectedWordId: action.wordId, peek: { wordId: action.wordId, written: true, reading: false, definition: action.hasDefinition, meaning: false } };
     case "assist": {
       const level = state.assist[action.wordId];
-      if (state.selectedWordId !== action.wordId) {
-        // Selecting a word starts its own sequence, or shows what it already reached.
-        return { ...state, selectedWordId: action.wordId, peek: undefined, assist: level ? state.assist : { ...state.assist, [action.wordId]: 1 } };
-      }
-      if (level === undefined) return { ...state, assist: { ...state.assist, [action.wordId]: 1 } };
-      if (level === 1) return { ...state, assist: { ...state.assist, [action.wordId]: 2 } };
-      return { ...state, selectedWordId: undefined, peek: undefined };
+      if (state.selectedWordId === action.wordId && level) return state;
+      return { ...state, selectedWordId: action.wordId, peek: undefined, assist: level ? state.assist : { ...state.assist, [action.wordId]: 1 } };
     }
     case "reveal-meaning":
       if (state.selectedWordId !== action.wordId || state.assist[action.wordId] !== 1) return state;
       return { ...state, assist: { ...state.assist, [action.wordId]: 2 } };
     case "peek": {
-      // Only the word being investigated, and only in listening: reading shows everything anyway.
-      if (unitStage(lesson, state) !== "listen") return state;
+      if (unitStage(lesson, state) !== "listen" && state.peek?.wordId !== action.wordId) return state;
       const peek = togglePeek(state.selectedWordId === action.wordId ? state.peek : undefined, action.wordId, action.aid);
       return { ...state, selectedWordId: action.wordId, peek };
     }

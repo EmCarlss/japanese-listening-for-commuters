@@ -18,6 +18,7 @@ export type BeatTiming = { readonly beat: number; readonly start: number };
 export type PlaybackState =
   /** completed: the last Japanese recording played to its end (not stopped or superseded). */
   | { readonly status: "idle"; readonly completed?: boolean }
+  | { readonly status: "waiting"; readonly plan: AudioPlan; readonly iteration: number }
   | { readonly status: "loading"; readonly plan: AudioPlan | ArticulationPlan }
   | {
     readonly status: "articulating";
@@ -34,6 +35,7 @@ export type PlaybackState =
   }
   | {
     readonly status: "playing";
+    readonly iteration: number;
     readonly plan: AudioPlan;
     readonly handle: PlaybackHandle;
     /** Word timings in recording time, matching handle.position(). Null when timing is unavailable. */
@@ -52,6 +54,7 @@ export class PlaybackController {
   readonly #engines: { readonly webaudio: AudioEngine; readonly media: AudioEngine };
   readonly #preferred: () => "webaudio" | "media";
   #intent = 0;
+  #cancelPause: (() => void) | undefined;
   #state: PlaybackState = { status: "idle" };
   readonly #listeners = new Set<(state: PlaybackState) => void>();
   readonly latency: LatencySample[] = [];
@@ -86,8 +89,25 @@ export class PlaybackController {
     return plan.rate !== 1 || this.#preferred() === "media" ? this.#engines.media : this.#engines.webaudio;
   }
 
+  #interrupt() {
+    this.#cancelPause?.();
+    return ++this.#intent;
+  }
+
+  #pause(seconds: number) {
+    return new Promise<void>(resolve => {
+      const finish = () => {
+        clearTimeout(timer);
+        this.#cancelPause = undefined;
+        resolve();
+      };
+      const timer = setTimeout(finish, seconds * 1000);
+      this.#cancelPause = finish;
+    });
+  }
+
   stop() {
-    this.#intent++;
+    this.#interrupt();
     this.#engines.webaudio.stop();
     this.#engines.media.stop();
     if (this.#state.status !== "idle") this.#set({ status: "idle" });
@@ -97,8 +117,8 @@ export class PlaybackController {
    * Plays a plan. Call it directly from the tap handler: the engine is unlocked synchronously, inside the gesture,
    * before anything asynchronous happens.
    */
-  async play(plan: AudioPlan, tapAt = performance.now()) {
-    const intent = ++this.#intent;
+  async play(plan: AudioPlan, tapAt = performance.now(), repeat?: { playCount: number; pauseSeconds: number }) {
+    const intent = this.#interrupt();
     const engine = this.#engineFor(plan);
     engine.unlock();
     this.#engines.webaudio.stop();
@@ -154,22 +174,34 @@ export class PlaybackController {
         if (from) segment = { start: Math.max(segment?.start ?? 0, from.start - leadIn), end: segment?.end ?? (audio.meta.durationSec ?? (await engine.duration(audio)) ?? from.end + 30) };
       }
       if (!current()) return;
-      const handle = await engine.play(audio, {
-        offset: segment?.start ?? 0,
-        ...(segment ? { duration: segment.end - segment.start } : {}),
-        rate: plan.rate,
-      });
-      if (!current()) return;
-      this.latency.push({
-        tapToStartMs: handle.startedAt - tapAt,
-        outputLatencyMs: handle.outputLatencyMs,
-        source: this.#library.timings.at(-1)?.source ?? "unknown",
-        engine: engine.kind,
-      });
-      if (this.latency.length > 100) this.latency.shift();
-      this.#set({ status: "playing", plan, handle, tokens, timing, ...(timingReason ? { timingReason } : {}), audio, segment });
-      const reason = await handle.done;
-      if (current() && reason === "ended") this.#set({ status: "idle", completed: true });
+      // Resolve and cut once. No new request, position change or learner action between plays.
+      const count = plan.kind === "japanese" ? repeat?.playCount ?? 1 : 1;
+      for (let iteration = 1; current(); iteration++) {
+        const handle = await engine.play(audio, {
+          offset: segment?.start ?? 0,
+          ...(segment ? { duration: segment.end - segment.start } : {}),
+          rate: plan.rate,
+        });
+        if (!current()) return;
+        if (iteration === 1) {
+          this.latency.push({
+            tapToStartMs: handle.startedAt - tapAt,
+            outputLatencyMs: handle.outputLatencyMs,
+            source: this.#library.timings.at(-1)?.source ?? "unknown",
+            engine: engine.kind,
+          });
+          if (this.latency.length > 100) this.latency.shift();
+        }
+        this.#set({ status: "playing", iteration, plan, handle, tokens, timing, ...(timingReason ? { timingReason } : {}), audio, segment });
+        const reason = await handle.done;
+        if (!current() || reason !== "ended") return;
+        if (count !== 0 && iteration >= count) {
+          this.#set({ status: "idle", completed: true });
+          return;
+        }
+        this.#set({ status: "waiting", plan, iteration });
+        if (current()) await this.#pause(repeat?.pauseSeconds ?? 2);
+      }
     } catch (error) {
       if (error instanceof SupersededError || !current()) return;
       if (error instanceof AudioUnavailableError) {
@@ -186,7 +218,7 @@ export class PlaybackController {
    * plan's own and not loading delays.
    */
   async articulate(plan: ArticulationPlan, tapAt = performance.now()) {
-    const intent = ++this.#intent;
+    const intent = this.#interrupt();
     const stretched = plan.parts.some(part => (part.kind === "clip" && part.rate !== 1) || (part.kind === "cut" && (part.rate !== 1 || part.fallbackRate !== 1)));
     const engine = stretched || this.#preferred() === "media" ? this.#engines.media : this.#engines.webaudio;
     engine.unlock();

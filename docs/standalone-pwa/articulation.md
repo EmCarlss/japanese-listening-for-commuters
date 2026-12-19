@@ -4,22 +4,16 @@ How the app lets a learner hear one word extremely slowly, why it is built this 
 out by listening. Written for the product owner, a native-speaker evaluator and future agents. Status on 2026-12-12:
 **implemented and verified with the mock voice only; no technique is approved for production.**
 
-## What the learner gets (updated in phase 3)
+## Word controls
 
-There are three separate slowing controls in the transport, so the learner never has to guess what a button will play:
+Very slow plays the current unit. A tap on an individual word plays that word slowly and continuously, in
+listening and reading alike. Double-tapping the same token or pressing Spell in its card plays its morae, a pause
+(700 ms by default) and the whole word naturally. The first tap starts immediately. The next request cancels any
+audio still loading or playing. The card keeps the translation behind a separate button.
 
-| Control | Plays | Acts on |
-| --- | --- | --- |
-| **Very slow** | The current phrase or sentence, very slow but intelligible | The unit |
-| **Slow word** | The selected word slowly and continuously, keeping its unity as a word | The word named above the pair ("Word 5/14") |
-| **Spell** | The word mora by mora (the technique below), a pause (700 ms by default), then the whole word naturally | The same word |
-
-Tapping an obscured word while listening selects it and plays **Slow word** at once. Nothing is revealed: no kanji,
-kana, romaji, definition or translation. While a word is sounding, a row of dots (one per mora) shows its rhythm; when
-the timing is known, the dot for the sounding beat lights. If a sentence was playing, it stops (never overlaps), and the
-main button offers **Continue** from that word. The pair's caption names the selected word, or else the word being
-spoken, or else the unit's first word, and turns to the accent colour when the learner chose the word. Keyboard: `W`
-slow word, `M` spell (`B` still works).
+Dots show the beats while the word plays. A timed recording highlights the current beat. When the learner
+interrupts the current unit to hear a word in it, Continue can use the word’s timing to resume. Keyboard shortcuts
+are W for slow word and M or B for spelling. They use the selected word, the spoken word, or the unit’s first word.
 
 ### Slow word
 

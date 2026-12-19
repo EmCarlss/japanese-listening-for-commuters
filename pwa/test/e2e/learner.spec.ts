@@ -175,7 +175,7 @@ test("the export contains the lexemes, the evidence, the encounters and the less
   await setPlaybackMode(page, "sentence");
   await page.locator(".stage-cycle").getByRole("button", { name: "Read", exact: true }).click();
   await word(page, "方針").click();
-  await word(page, "方針").click();
+  await page.locator(".meaning-button").click();
   await expect(page.locator(".word-panel-meaning")).toBeVisible();
   await expect.poll(async () => (await store(page, "evidence"))?.some(item => item.kind === "translation")).toBe(true);
   await page.goto("/words");

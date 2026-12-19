@@ -39,7 +39,7 @@ type Props = {
   /** The one word shown while listening, and whether its reading guide shows above it. */
   peek?: { readonly wordId: string; readonly reading: boolean } | undefined;
   veil: "silhouette" | "blur";
-  onWord: (word: Word, visible: boolean) => void;
+  onWord: (word: Word, visible: boolean, clickCount?: number) => void;
   /** Accessible name of an obscured word, from its position. */
   wordLabel: (position: number, total: number) => string;
   /** Accessible description of the sentence while any of it is obscured. */
@@ -134,7 +134,7 @@ function WordView({ word, position, total, visible, peeked, peekReading, inUnit,
       lang={readable ? "ja" : undefined}
       onClick={event => {
         event.stopPropagation();
-        onWord(word, visible);
+        onWord(word, visible, event.detail);
       }}
       onKeyDown={event => {
         if (event.key === "Enter" || event.key === " ") {
