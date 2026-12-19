@@ -222,6 +222,10 @@ the learner read it, and never vocabulary evidence. Speech, word help, Kana defi
 existing ones. At the end of a news lesson, **Back to News** returns to the same place in Discover; the optional level
 question remains. Nothing starts or generates another lesson automatically.
 
+If no draft passes [lesson validation](architecture.md#14-lesson-schema-2-learning-aids-generated-with-the-lesson),
+the learner sees a short message in the interface language. The job still carries the diagnostic details.
+Only tapping the failed title starts a fresh attempt. The earlier failed job cannot be recovered from the catalogue.
+
 ## 11. Chronology and retention
 
 - Within a category: newest publication first. A date without a time sorts below timed items of that day. An entry

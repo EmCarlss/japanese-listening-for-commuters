@@ -9,7 +9,7 @@ import { goTo, signIn } from "./helpers.ts";
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     const prefs = JSON.parse(localStorage.getItem("jlc:prefs") ?? "{}");
-    localStorage.setItem("jlc:prefs", JSON.stringify({ ...prefs, uiLanguage: "en", autoplay: false, supportLanguage: "en" }));
+    localStorage.setItem("jlc:prefs", JSON.stringify({ ...prefs, uiLanguage: prefs.uiLanguage ?? "en", autoplay: false, supportLanguage: "en" }));
   });
 });
 
@@ -309,4 +309,34 @@ test("a version 5 database with a lesson and its position is upgraded in place, 
   await expect(page.getByRole("tab", { name: "Japan", exact: true })).toBeFocused();
   await expect(page.getByRole("tab", { name: "Global", exact: true })).toHaveAttribute("tabindex", "-1");
   await expect(page.locator("#news-panel")).toBeVisible();
+});
+
+test.describe("lesson validation", () => {
+  // A service worker can bypass Playwright's one-shot network response in WebKit.
+  test.use({ serviceWorkers: "block" });
+
+  test("a failed lesson shows a short localised explanation and retries only on a second tap", async ({ page }) => {
+    const paid = paidRequests(page);
+    await signIn(page);
+    await refresh(page, /10 new/u);
+    await page.evaluate(() => {
+      const prefs = JSON.parse(localStorage.getItem("jlc:prefs") ?? "{}");
+      localStorage.setItem("jlc:prefs", JSON.stringify({ ...prefs, uiLanguage: "sv" }));
+    });
+    await page.reload();
+    await page.route("**/api/lessons", route => route.fulfill({ json: {
+      id: "failed-lesson", stage: "failed",
+      error: { code: "LESSON_INVALID", message: "The generated lesson failed validation: sentences[0].phrases[0].tokens[0].pronunciation" },
+    } }), { times: 1 });
+    const title = rows(page).first();
+    await title.locator("button").click();
+    await expect(title).toHaveAttribute("data-state", "failed");
+    await expect(page.locator('.discover-note[data-tone="error"]')).toContainText("kvalitetskontrollen");
+    await expect(page.locator("body")).not.toContainText("sentences[0]");
+    expect(paid.filter(item => item.path === "/api/lessons")).toHaveLength(1);
+    await title.locator("button").click();
+    await expect(title).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
+    await expect(page.locator('.discover-note[data-tone="error"]')).toHaveCount(0);
+    expect(paid.filter(item => item.path === "/api/lessons")).toHaveLength(2);
+  });
 });

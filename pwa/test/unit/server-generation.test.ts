@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { OpenAiClient, parseResponse } from "../../server/ai/openai.ts";
 import { groundResearch, normalizeUrl, OpenAiLessonGenerator } from "../../server/lesson/generator.ts";
 import { LessonJobs } from "../../server/lesson/jobs.ts";
-import { lessonSchema } from "../../server/lesson/schemas.ts";
+import { lessonSchema, writingSchema } from "../../server/lesson/schemas.ts";
 import { writingInstructions } from "../../server/lesson/prompts.ts";
 import { MockLessonGenerator } from "../../server/lesson/generator.ts";
 import { openDatabase } from "../../server/db.ts";
@@ -140,12 +140,88 @@ describe("OpenAI lesson generation with a fake provider", () => {
     expect(String((calls[1].body as { input: string }).input)).toMatch(/has 2 sentences, but 3 were requested/);
   });
 
+  test("both drafts must have exactly ten sentences, even when repairing a definition and pronunciation", async () => {
+    const broken = output(11);
+    Object.assign(broken.sentences[0].phrases[0].tokens[0], { pronunciation: "にほん", definition_ja: "国々のこと。" });
+    const { fetch, calls } = fakeFetch([
+      () => json(responseBody(JSON.stringify(broken))),
+      () => json(responseBody(JSON.stringify(output(10)))),
+    ]);
+    const result = await generator(fetch).generate(input(settings({ sentenceCount: 10 })));
+    expect(result.ok && result.lesson.sentences).toHaveLength(10);
+    expect(calls).toHaveLength(2);
+    for (const { body } of calls) {
+      expect(body).toMatchObject({ text: { format: { strict: true, schema: { properties: {
+        sentences: { minItems: 10, maxItems: 10 },
+      } } } } });
+    }
+    const repair = (calls[1].body as { input: string }).input;
+    expect(repair).toContain("has 11 sentences, but 10 were requested");
+    expect(repair).toContain("must be written in katakana");
+    expect(repair).toContain('gives no reading for "国々"');
+  });
+
+  test("a repair that adds an eleventh sentence does not discard an otherwise valid ten-sentence draft", async () => {
+    const original = output(10);
+    Object.assign(original.sentences[0].phrases[0].tokens[0], { pronunciation: "invalid", definition_ja: "国々のこと。" });
+    const revision = output(11);
+    revision.sentences[0].translation = "From the rejected version";
+    const { fetch, calls } = fakeFetch([
+      () => json(responseBody(JSON.stringify(original))),
+      () => json(responseBody(JSON.stringify(revision))),
+    ]);
+    const result = await generator(fetch).generate(input(settings({ sentenceCount: 10 })));
+    if (!result.ok) throw new Error(result.message);
+    expect(result.lesson.sentences.map(s => s.translation)).toEqual(original.sentences.map(s => s.translation));
+    expect(result.lesson.provenance).toMatchObject({ repaired: false, omittedAids: 2 });
+    const word = result.lesson.sentences[0].phrases[0].tokens[0];
+    expect(word).not.toHaveProperty("pronunciation");
+    expect(word).not.toHaveProperty("definition");
+    expect(calls).toHaveLength(2);
+  });
+
+  test("the fallback keeps the original news sources when a rejected revision refers to a different report", async () => {
+    const urls = ["https://news.example/first", "https://news.example/second"];
+    const brief = research([urls[0]]);
+    brief.stories.push(research([urls[1]]).stories[0]);
+    const original = { ...output(10), stories_used: [0] };
+    Object.assign(original.sentences[0].phrases[0].tokens[0], { definition_ja: "国々のこと。" });
+    const { fetch, calls } = fakeFetch([
+      () => json(responseBody(JSON.stringify(brief), { searches: urls })),
+      () => json(responseBody(JSON.stringify(original))),
+      () => json(responseBody(JSON.stringify({ ...output(11), stories_used: [1] }))),
+    ]);
+    const result = await generator(fetch).generate(input(settings({ source: "week", sentenceCount: 10 })));
+    if (!result.ok) throw new Error(result.message);
+    expect(result.lesson.sources.map(s => s.url)).toEqual([urls[0]]);
+    expect(result.lesson.sentences).toHaveLength(10);
+    expect(calls).toHaveLength(3);
+  });
+
+  test("the count is scoped to the request and story-specific speaker data is preserved", () => {
+    const story = writingSchema(true, 5);
+    const news = writingSchema(false, 10);
+    expect(story.schema.properties.sentences).toMatchObject({
+      minItems: 5, maxItems: 5, items: { properties: { speaker: expect.anything() } },
+    });
+    expect(news.schema.properties.sentences).toMatchObject({ minItems: 10, maxItems: 10 });
+    expect(lessonSchema.properties.sentences).not.toHaveProperty("minItems");
+  });
+
+  test("two overlong drafts are rejected, never truncated to the requested length", async () => {
+    const { fetch, calls } = fakeFetch([() => json(responseBody(JSON.stringify(output(11))))]);
+    const result = await generator(fetch).generate(input(settings({ sentenceCount: 10 })));
+    expect(result).toMatchObject({ ok: false, code: "LESSON_INVALID" });
+    expect(calls).toHaveLength(2);
+  });
+
   test("the strict schema requires every learning aid on every token", () => {
     type Schema = { required: string[]; properties: Record<string, Schema & { anyOf?: unknown[] }>; items: Schema; additionalProperties: boolean };
     const token = (lessonSchema as unknown as Schema).properties.sentences.items.properties.phrases.items.properties.tokens.items;
     expect(token.additionalProperties).toBe(false);
     expect(token.required).toEqual(["text", "reading", "romaji", "meaning", "lemma", "lemma_reading", "pronunciation", "pos", "definition_ja"]);
     expect(token.properties.pos.anyOf).toHaveLength(2);
+    expect(token.properties.pronunciation.anyOf).toEqual([{ type: "string", pattern: "^[ァ-ヴー]+$" }, { type: "null" }]);
   });
 
   test("the writing instructions ask for Japanese-only definitions at the learner's level", () => {

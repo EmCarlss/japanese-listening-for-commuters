@@ -1,7 +1,7 @@
 // Strict JSON Schemas for OpenAI Structured Outputs. Strict mode requires every property to be listed as required and
-// additionalProperties to be false, so optional values are nullable. Length and format limits are not expressed here:
-// they are enforced after generation by the deterministic validators, which report every problem back to the model.
+// additionalProperties to be false, so optional values are nullable. Server validation still checks every draft.
 
+import { katakanaPronunciation } from "../../shared/lesson/kana.ts";
 import { partsOfSpeech } from "../../shared/lesson/model.ts";
 
 const string = (description: string) => ({ type: "string", description });
@@ -43,7 +43,10 @@ const token = object({
   meaning: nullableString("Short contextual meaning or grammatical function in the support language. Required for words; null for punctuation."),
   lemma: nullableString("Dictionary form in standard written form, with the kanji that identify the meaning. Required for words; null for punctuation."),
   lemma_reading: nullableString("Reading of the lemma in hiragana. Required for words; null for punctuation."),
-  pronunciation: nullableString("Pronunciation in this context in katakana, with ー for long vowels as spoken. Required for words; null for punctuation."),
+  pronunciation: {
+    anyOf: [{ type: "string", pattern: katakanaPronunciation.source }, { type: "null" }],
+    description: "Contextual katakana pronunciation with ー for long vowels. Required for words, null for punctuation.",
+  },
   pos: {
     anyOf: [{ type: "string", enum: [...partsOfSpeech] }, { type: "null" }],
     description: "Part of speech in this context. Required for words; null for punctuation.",
@@ -84,3 +87,18 @@ export const storyLessonSchema = object({
     }),
   },
 });
+
+/** Constrain the first draft and every repair to the same length, without mutating shared schemas. */
+export function writingSchema(story: boolean, sentenceCount: number) {
+  const base = story ? storyLessonSchema : lessonSchema;
+  return {
+    name: story ? "mini_story" : "listening_lesson",
+    schema: {
+      ...base,
+      properties: {
+        ...base.properties,
+        sentences: { ...base.properties.sentences, minItems: sentenceCount, maxItems: sentenceCount },
+      },
+    },
+  };
+}

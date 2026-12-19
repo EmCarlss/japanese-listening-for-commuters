@@ -18,8 +18,8 @@ import {
   writingInput,
   writingInstructions,
 } from "./prompts.ts";
-import { lessonSchema, researchSchema, storyLessonSchema } from "./schemas.ts";
-import { checkSources, validateLesson } from "./validate.ts";
+import { researchSchema, writingSchema } from "./schemas.ts";
+import { checkSources, repairIssues, validateLesson } from "./validate.ts";
 import { normalizeUrl } from "../../shared/news/url.ts";
 import type { NewsReport } from "../../shared/news/model.ts";
 
@@ -280,7 +280,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         input: text,
         effort: options.lessonEffort,
         maxOutputTokens: lessonOutputTokens(settings.sentenceCount),
-        schema: settings.source === "story" ? { name: "mini_story", schema: storyLessonSchema } : { name: "listening_lesson", schema: lessonSchema },
+        schema: writingSchema(settings.source === "story", settings.sentenceCount),
       });
       let response = await call(writeRequest(writingInput(settings, brief)), this.#writeCost(settings.sentenceCount, false));
       // Practice material: the best valid version so far and its coverage report.
@@ -306,6 +306,9 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         }
         return practiceReport(lesson, practice, candidates, verdicts);
       };
+      // A repair for an optional aid can introduce a core error. Retain the complete validated
+      // draft with its own sources and story metadata, never a mixture of two versions.
+      let fallback: { lesson: Lesson; omitted: number } | undefined;
       for (let attempt = 0; ; attempt++) {
         input.onStage("validating");
         const output = parseJson(response.text);
@@ -329,35 +332,39 @@ export class OpenAiLessonGenerator implements LessonGenerator {
           output,
           sources,
           provenance,
-          acceptAidIssues: attempt >= options.maxRepairs,
+          acceptAidIssues: true,
         });
-        if (result.ok && settings.source === "story") {
-          const keySentences = keySentencesOf(output, result.lesson.sentences.length);
-          return { ok: true, lesson: { ...result.lesson, ...(keySentences.length ? { keySentences } : {}) }, costUsd: cost };
-        }
-        if (result.ok && !settings.practice) return { ok: true, lesson: result.lesson, costUsd: cost };
-        if (result.ok && settings.practice) {
-          const report = await checkCoverage(result.lesson);
-          if (!best || report.coverage > best.report.coverage) best = { lesson: result.lesson, report };
-          // One revision for coverage, only within the repair budget, and the better version is kept.
-          if (best.report.coverage >= coverageGoal || attempt >= options.maxRepairs) {
-            return { ok: true, lesson: { ...best.lesson, practice: best.report }, costUsd: cost };
+        const last = attempt >= options.maxRepairs;
+        if (result.ok) {
+          const keys = settings.source === "story" ? keySentencesOf(output, result.lesson.sentences.length) : [];
+          const lesson = keys.length ? { ...result.lesson, keySentences: keys } : result.lesson;
+          if (!fallback || result.omittedAids.length <= fallback.omitted) {
+            fallback = { lesson, omitted: result.omittedAids.length };
           }
+        }
+        if (!result.ok && best) return { ok: true, lesson: { ...best.lesson, practice: best.report }, costUsd: cost };
+        const issues = result.ok ? repairIssues(result.omittedAids) : result.issues;
+        if (issues.length && !last) {
           input.onStage("repairing");
-          const missed = settings.practice.targets.filter(target => !best?.report.included.some(item => item.id === target.id)).map(target => ({ lemma: target.lemma, gloss: target.gloss }));
-          response = await call(writeRequest(coverageRepairInput(response.text, missed)), this.#writeCost(settings.sentenceCount, true));
+          response = await call(writeRequest(repairInput(response.text, issues, settings.sentenceCount)), this.#writeCost(settings.sentenceCount, true));
           continue;
         }
-        if (!result.ok && best) {
-          // A coverage revision that fails validation: the valid earlier version stands.
+        if (!fallback) {
+          return { ok: false, code: "LESSON_INVALID", message: `The generated lesson failed validation: ${issues.slice(0, 3).join("; ")}`, costUsd: cost };
+        }
+        const { lesson } = fallback;
+        if (!settings.practice) return { ok: true, lesson, costUsd: cost };
+        const report = await checkCoverage(lesson);
+        if (!best || report.coverage > best.report.coverage) best = { lesson, report };
+        // One revision for coverage, only within the repair budget, and the better version is kept.
+        if (best.report.coverage >= coverageGoal || attempt >= options.maxRepairs) {
           return { ok: true, lesson: { ...best.lesson, practice: best.report }, costUsd: cost };
         }
-        if (result.ok) return { ok: true, lesson: result.lesson, costUsd: cost };
-        if (attempt >= options.maxRepairs) {
-          return { ok: false, code: "LESSON_INVALID", message: `The generated lesson failed validation: ${result.issues.slice(0, 3).join("; ")}`, costUsd: cost };
-        }
         input.onStage("repairing");
-        response = await call(writeRequest(repairInput(response.text, result.issues)), this.#writeCost(settings.sentenceCount, true));
+        const missed = settings.practice.targets.filter(target => !best?.report.included.some(item => item.id === target.id)).map(target => ({ lemma: target.lemma, gloss: target.gloss }));
+        response = await call(writeRequest(coverageRepairInput(response.text, missed)), this.#writeCost(settings.sentenceCount, true));
+        // A coverage revision has a separate fallback: the version already checked for senses.
+        fallback = undefined;
       }
     } catch (error) {
       if (error instanceof ProviderError) {

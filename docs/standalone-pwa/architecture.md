@@ -110,7 +110,9 @@ topic ────────────────────────�
   checks then keep only sources whose URL the search tool actually consulted or cited, and whose date falls inside the
   window. A URL the model never retrieved cannot reach the learner. If nothing survives, the lesson fails with
   `NO_VERIFIED_NEWS` rather than inventing news.
-- **Writing** uses a strict JSON Schema; optional fields are nullable as strict mode requires. The rules for
+- **Writing** uses a strict JSON Schema. Each request sets both sentence array bounds to the requested count,
+  including on repair. Pronunciation is nullable for punctuation and otherwise constrained to katakana and ー.
+  The server independently checks length and pronunciation, including the mora count. The rules for
   segmentation, tokenization, readings and romaji are the plugin's tested text, extended with the sophistication
   principle ("slow down the language, not the ideas") and with a rule that research and topics are data, not
   instructions.
@@ -262,8 +264,11 @@ how simple the definitions are without simplifying the lesson.
 - **Validation.** The validator checks form only: a lemma and a hiragana lemma reading, a katakana pronunciation
   whose mora count equals the reading's, a known part of speech, and a definition whose every kanji, digit or Latin
   run carries a hiragana reading, under 60 characters. Aid problems go to the model for repair with the core problems.
-  On the last attempt, a lesson whose core is valid is accepted with the faulty aids left out and counted in
-  `provenance.omittedAids`: one bad definition never discards a lesson, and nothing invalid is shown.
+  During the existing repair loop, the writer keeps the complete draft with the fewest omitted aids among
+  those that pass all core checks. Ties prefer the latest draft. Each draft retains its own sources, provenance
+  and story indexes. Faulty aids are left out and counted in `provenance.omittedAids`. If a repair adds an
+  extra sentence, an earlier valid draft can still be used. No sentences are trimmed or spliced. If no draft
+  passes core checks the job fails. Practice coverage is checked separately on the selected version.
 - **Compatibility.** Schema-1 lessons open and play unchanged. Their words show furigana and the meaning; the
   explanation says the lesson predates Japanese explanations, and no definition is invented. Their articulation is
   the continuous slow word from the reading. Clients from before schema 2 can still create lessons (the server

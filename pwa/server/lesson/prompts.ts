@@ -10,7 +10,7 @@ import { storyInput, storyRules } from "../stories/prompts.ts";
 //
 // Every change to these texts must bump promptVersion, which is stored with each lesson.
 
-export const promptVersion = "pwa-2026-12-13.2";
+export const promptVersion = "pwa-2026-12-19.1";
 
 const focus: Record<Exclude<ContentSource, "topic" | "practice" | "news" | "story">, string> = {
   today: "the most significant news published today, internationally significant by default",
@@ -151,7 +151,7 @@ export function writingInstructions(settings: LessonSettings) {
       "verbs and grammatical forms, describe what they do here in plain words (for を in 金融緩和を見直し: 見直[みなお]" +
       "すものを示[しめ]す。) rather than with grammatical terms. Write the reading of every run of kanji, digits or " +
       "Latin letters in hiragana inside square brackets immediately after it, and nowhere else: " +
-      "中央[ちゅうおう]銀行[ぎんこう]が決[き]める金利[きんり]。",
+      "中央[ちゅうおう]銀行[ぎんこう]が決[き]める金利[きんり]。 Include repetition marks in the run, as in 国々[くにぐに].",
     `- Translate every phrase and sentence naturally and in context into ${language}, and write the title and topic ` +
       "in it. Phrase translations should make sense on their own while staying faithful to the phrase.",
     "- Write numbers, dates and abbreviations the way Japanese news writes them, and give their spoken reading.",
@@ -321,10 +321,12 @@ export const senseCheckSchema = {
   },
 } as const;
 
-export function repairInput(previousOutput: string, issues: readonly string[]) {
+export function repairInput(previousOutput: string, issues: readonly string[], sentenceCount: number) {
   return [
     "The lesson below failed automatic validation. Fix every problem listed and return the complete corrected lesson. " +
-      "Keep everything that was valid unchanged.",
+      `"sentences" must contain exactly ${sentenceCount} items. Keep valid material unchanged. ` +
+      "For learning-aid corrections preserve the sentence text, order, and segmentation. " +
+      "If the count is wrong, preserve the facts and conclusion when restructuring the text.",
     "Problems:",
     ...issues.map(issue => `- ${issue}`),
     `<previous>${previousOutput}</previous>`,

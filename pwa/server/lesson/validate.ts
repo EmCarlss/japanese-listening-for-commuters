@@ -143,6 +143,14 @@ export type Validation =
   | { readonly ok: false; readonly issues: string[] };
 
 const maxIssues = 25;
+
+/** Bound the repair prompt even when many words have missing or invalid aids. */
+export function repairIssues(issues: readonly string[]) {
+  const shown = issues.slice(0, maxIssues);
+  if (issues.length > maxIssues) shown.push(`…and ${issues.length - maxIssues} more problems`);
+  return shown;
+}
+
 /** Longest simple Japanese definition, in characters without the reading annotations. */
 export const maxDefinitionCharacters = 60;
 const marksOnly = /^[\p{P}\p{S}\s]+$/u;
@@ -370,8 +378,8 @@ export function validateLesson(request: {
   sources: readonly Source[];
   provenance: LessonProvenance;
   /**
-   * Accept a lesson whose only remaining problems are in learning aids, leaving those aids out. Used on the last
-   * attempt, after the model has had the chance to repair them.
+   * Accept a lesson whose only remaining problems are in learning aids, leaving those aids out. The generator can
+   * retain this version while requesting corrections for the reported omissions.
    */
   acceptAidIssues?: boolean;
 }): Validation {
@@ -476,11 +484,7 @@ export function validateLesson(request: {
 
   // Core problems come first, so that the model sees them even when there are many aid problems.
   const all = request.acceptAidIssues && issues.length === 0 ? [] : [...issues, ...aidIssues];
-  if (all.length > 0) {
-    const shown = all.slice(0, maxIssues);
-    if (all.length > maxIssues) shown.push(`…and ${all.length - maxIssues} more problems`);
-    return { ok: false, issues: shown };
-  }
+  if (all.length > 0) return { ok: false, issues: repairIssues(all) };
   return {
     ok: true,
     omittedAids: aidIssues,

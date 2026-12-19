@@ -8,6 +8,7 @@ import type { Lesson } from "../../shared/lesson/model.ts";
 import type { LessonSettings } from "../../shared/lesson/settings.ts";
 import { api, ApiError } from "../app/api.ts";
 import { put } from "../app/db.ts";
+import { useLabels } from "../app/i18n.ts";
 import { getPrefs } from "../app/prefs.ts";
 import { finalizeReview } from "../learner/review-lesson.ts";
 
@@ -257,11 +258,16 @@ if (typeof window !== "undefined") {
 }
 
 export function useCreation(): Creation {
-  return useSyncExternalStore(
+  const labels = useLabels();
+  const creation = useSyncExternalStore(
     listener => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     () => state,
   );
+  // Keep the validator's field paths and excerpts out of every learner-facing screen.
+  return creation.status === "failed" && creation.code === "LESSON_INVALID"
+    ? { ...creation, message: labels.lessonInvalid }
+    : creation;
 }
