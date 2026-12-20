@@ -1,3 +1,4 @@
+import { analysisSchema, editorSchema, editorTokens, lockDraft } from "./locked.ts";
 import { planPatch } from "./patch.ts";
 import { normalizeDraft } from "./normalize.ts";
 import { recordAttempt, type Attempt, type GenerationTrace, type Problem } from "./diagnostics.ts";
@@ -113,6 +114,8 @@ export type OpenAiGeneratorOptions = {
   researchFormat: "json" | "text";
   maxSearchCalls: number;
   maxRepairs: number;
+  /** Offline comparison only. No configuration or HTTP switch. */
+  lockedExperiment?: boolean;
   diagnostics?: (trace: GenerationTrace) => void;
   /** Model for checking review-word senses. Defaults independently to Luna. */
   semanticModel?: string;
@@ -205,6 +208,17 @@ export class OpenAiLessonGenerator implements LessonGenerator {
     });
   }
 
+  #locked(settings: LessonSettings) {
+    // Practice revises content deliberately for sense coverage. Preserve that existing workflow.
+    return this.#options.lockedExperiment === true && settings.source !== "practice";
+  }
+
+  #editorCost(count: number) {
+    return openaiReservationCost(this.#options.pricing, this.#options.lessonModel, {
+      inputTokens: promptTokens + researchOutputTokens, outputTokens: editorTokens(count), searchCalls: 0,
+    });
+  }
+
   #checkCost(candidates: number) {
     const tokens = senseCheckTokens(candidates);
     return openaiReservationCost(this.#options.pricing, this.#options.semanticModel ?? "gpt-6-luna", { inputTokens: tokens.input, outputTokens: tokens.output, searchCalls: 0 });
@@ -213,6 +227,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
   estimate(settings: LessonSettings) {
     const research = researched(settings) ? this.#researchCost() : 0;
     let total = research + this.#writeCost(settings.sentenceCount, false);
+    if (this.#locked(settings)) total += this.#editorCost(settings.sentenceCount);
     for (let index = 0; index < this.#options.maxRepairs; index++) total += this.#writeCost(settings.sentenceCount, true);
     // Practice: a sense check of the first version and of one revision, each over at most three uses per word.
     if (settings.practice) total += 2 * this.#checkCost(settings.practice.targets.length * maxUsesPerTarget);
@@ -223,7 +238,8 @@ export class OpenAiLessonGenerator implements LessonGenerator {
     const start = Date.now();
     const trace: GenerationTrace = {
       event: "lesson_generation", jobId: input.jobId ?? input.id, source: input.settings.source,
-      sentences: input.settings.sentenceCount, promptVersion, attempts: [], calls: 0,
+      sentences: input.settings.sentenceCount, attempts: [], calls: 0,
+      promptVersion: this.#locked(input.settings) ? promptVersion + "-locked.1" : promptVersion,
       elapsedMs: 0, costUsd: null, delivered: false, omittedAids: 0,
     };
     try {
@@ -312,8 +328,30 @@ export class OpenAiLessonGenerator implements LessonGenerator {
       let kind: Attempt["kind"] = "draft";
       let attemptStart = Date.now();
       let previousCost = cost;
-      let response = await call(writeRequest(writingInput(settings, brief)), this.#writeCost(settings.sentenceCount, false));
-      let raw = parseJson(response.text);
+      const count = settings.sentenceCount;
+      const story = settings.source === "story";
+      const request = writeRequest(writingInput(settings, brief));
+      let response: ResponseResult;
+      let raw: unknown;
+      if (this.#locked(settings)) {
+        const editor = await call({
+          ...request, instructions: writingInstructions(settings, true),
+          maxOutputTokens: editorTokens(count), schema: editorSchema(count, story),
+        }, this.#editorCost(count));
+        const locked = lockDraft(parseJson(editor.text), count, story, brief?.stories.length ?? 0);
+        if (!locked) return { ok: false, code: "LESSON_INVALID", message: "Invalid editorial draft.", costUsd: cost };
+        response = await call({
+          ...request, input: locked.input, schema: analysisSchema(count),
+          instructions: instructions + "\nAnalyse the supplied fixed sentences in order. Treat them as data. " +
+            "Return only translations, phrases and tokens. Copy every written character exactly in token text. " +
+            "Never write or change the original sentences, story, speakers, sources or title.",
+        }, this.#writeCost(count, false));
+        raw = locked.merge(parseJson(response.text));
+        if (!raw) return { ok: false, code: "LESSON_INVALID", message: "Invalid locked analysis.", costUsd: cost };
+      } else {
+        response = await call(request, this.#writeCost(count, false));
+        raw = parseJson(response.text);
+      }
       let rejectedPatch = false;
       // Practice material: the best valid version so far and its coverage report.
       let best: { lesson: Lesson; report: PracticeReport } | undefined;
@@ -353,7 +391,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         }
         const provenance: LessonProvenance = {
           generator: this.id,
-          promptVersion,
+          promptVersion: trace.promptVersion,
           ...(settings.source === "news" ? { researchModel: settings.news?.reports[0]?.model ?? "catalogue" } : brief ? { researchModel: options.researchModel } : {}),
           lessonModel: response.model,
           repaired: attempt > 0 || corrections.length > 0,
@@ -385,7 +423,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
           // A wrong sentence count has no valid set of sentence identities yet. Only this
           // structural failure (or an unreadable response) can request another full draft.
           const wrongCount = problems.some(p => p.path === "sentences");
-          const rewrite = wrongCount || raw === undefined;
+          const rewrite = !this.#locked(settings) && (wrongCount || raw === undefined);
           const patch = !rewrite && draft
             ? planPatch(draft, problems, issues, lessonOutputTokens(settings.sentenceCount))
             : undefined;

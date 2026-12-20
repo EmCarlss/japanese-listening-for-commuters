@@ -10,7 +10,7 @@ and its tests are the fact and the document must be corrected. Principles that b
 | Topic | Document | Status |
 | --- | --- | --- |
 | Overall architecture, numbered decisions 1–40 | [architecture.md](architecture.md) | maintained |
-| Lesson validation, recovery and diagnostics | [lesson-repair.md](lesson-repair.md) | maintained |
+| Lesson validation, recovery, diagnostics and the isolated two-stage experiment | [lesson-repair.md](lesson-repair.md) | maintained |
 | Discover, navigation, the shared catalogue, news (Phase 1) | [discover.md](discover.md) | maintained |
 | Mini-stories, the narrative engine, individual lexical challenge (Phase 2) | [stories.md](stories.md) | maintained |
 | Player, same-unit repetition, word gestures and learning cycle | [listening-first.md](listening-first.md) | maintained |

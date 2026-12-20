@@ -60,3 +60,22 @@ in cost per delivered lesson. No target is a claim about production results.
 
 Deploy the preceding commit for field-only corrections or the parent of the normalization change for both
 stages. This requires the owner's deployment approval. Neither change needs a database migration.
+
+## Branch experiment: editing before language analysis
+
+Only the `experiment-locked-lessons` branch has the `lockedExperiment` constructor option. It defaults
+to false. It is absent from both the app configuration and HTTP interface. Run the offline comparison with
+`npm test -- test/unit/locked.test.ts`. Production uses the single writer and targeted repairs.
+
+The editor receives the same grounded brief, topic or story request. It returns an ordered, fixed-length list
+of Japanese sentences, title and source or plot metadata. Invalid lengths, empty prose or unknown source
+indexes stop the experiment before analysis. The second call gets the locked sentence list. Its strict response
+only supplies translations and lists of annotated words grouped into phrases. Server code derives phrase text
+from the words, checks exact reconstruction against the first call and reuses bounded local and targeted repairs.
+A mismatch can never cause a new editorial draft. No factual or semantic accuracy is inferred from exact equality.
+The existing practice coverage workflow stays on the single writer.
+
+The experiment reserves the additional editorial call in advance and uses a separate prompt version. Account
+limits and the generation switch remain unchanged. An ordinary valid lesson costs one additional model call.
+Compare matched samples on correctness, time and total cost including rejected jobs before considering rollout.
+No paid comparison has been authorized. A synthetic comparison only tests the data flow.
