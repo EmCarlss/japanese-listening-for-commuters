@@ -232,10 +232,11 @@ describe("OpenAI lesson generation with a fake provider", () => {
     expect(writingInstructions(settings())).toMatch(/N4–N3/);
   });
 
-  test("learning-aid problems are sent for repair like any other", async () => {
+  test("a pronunciation problem is sent for a field-only repair", async () => {
     const draft = output(3);
     (draft.sentences[0].phrases[0].tokens[0] as Record<string, unknown>).pronunciation = "ニポンギンコー";
-    const { fetch, calls } = fakeFetch([() => json(responseBody(JSON.stringify(draft))), () => json(responseBody(JSON.stringify(output(3))))]);
+    const pronunciation = output(3).sentences[0].phrases[0].tokens[0].pronunciation;
+    const { fetch, calls } = fakeFetch([() => json(responseBody(JSON.stringify(draft))), () => json(responseBody(JSON.stringify({ fix0: { pronunciation } })))]);
     const outcome = await generator(fetch).generate(input());
     expect(outcome.ok && outcome.lesson.provenance.repaired).toBe(true);
     expect(String((calls[1].body as { input: string }).input)).toMatch(/pronunciation: "ニポンギンコー" has 7 morae/);

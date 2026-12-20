@@ -64,5 +64,5 @@ and its tests are the fact and the document must be corrected. Principles that b
 | Stories | `pwa/shared/stories/*`, `pwa/server/stories/*`, `pwa/src/stories/catalog.ts`, `pwa/src/screens/stories.tsx`, `pwa/src/learner/story-lesson.ts` |
 | Lexical challenge | `pwa/shared/learner/{challenge,story-coverage,story-profile,coverage,familiarity}.ts`, `pwa/src/learner/estimator.ts` |
 | Jobs and budget | `pwa/server/jobs.ts`, `pwa/server/usage/{ledger,pricing}.ts` |
-| Lesson generation | `pwa/server/lesson/{generator,prompts,schemas,validate,normalize,diagnostics,jobs}.ts` |
+| Lesson generation | `pwa/server/lesson/{generator,prompts,schemas,validate,normalize,patch,diagnostics,jobs}.ts` |
 | Storage, backup | `pwa/src/app/db.ts` (IndexedDB 7), `pwa/shared/learner/transfer.ts` (backup 5) |

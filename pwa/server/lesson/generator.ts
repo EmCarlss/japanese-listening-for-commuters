@@ -1,3 +1,4 @@
+import { planPatch } from "./patch.ts";
 import { normalizeDraft } from "./normalize.ts";
 import { recordAttempt, type Attempt, type GenerationTrace, type Problem } from "./diagnostics.ts";
 import * as z from "zod";
@@ -10,6 +11,7 @@ import { ProviderError } from "../ai/provider-error.ts";
 import { openaiReservationCost, openaiTextCost, type Pricing } from "../usage/pricing.ts";
 import { type Candidate, coverageGoal, parseSenseCheck, practiceCandidates, practiceReport, senseCheckInput } from "./practice.ts";
 import {
+  correctionInstructions,
   coverageRepairInput,
   promptVersion,
   repairInput,
@@ -311,6 +313,8 @@ export class OpenAiLessonGenerator implements LessonGenerator {
       let attemptStart = Date.now();
       let previousCost = cost;
       let response = await call(writeRequest(writingInput(settings, brief)), this.#writeCost(settings.sentenceCount, false));
+      let raw = parseJson(response.text);
+      let rejectedPatch = false;
       // Practice material: the best valid version so far and its coverage report.
       let best: { lesson: Lesson; report: PracticeReport } | undefined;
       const checkCoverage = async (lesson: Lesson) => {
@@ -339,7 +343,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
       let fallback: { lesson: Lesson; omitted: number } | undefined;
       for (let attempt = 0; ; attempt++) {
         input.onStage("validating");
-        const { output, corrections } = normalizeDraft(parseJson(response.text));
+        const { output, corrections, draft } = normalizeDraft(raw);
         const problems: Problem[] = [];
         if (brief && settings.source !== "news") {
           const used = lessonOutput.safeParse(output);
@@ -364,11 +368,11 @@ export class OpenAiLessonGenerator implements LessonGenerator {
           acceptAidIssues: true,
           onProblem: problem => problems.push(problem),
         });
-        recordAttempt(trace, kind, corrections, problems, cost - previousCost, Date.now() - attemptStart, false);
+        recordAttempt(trace, kind, corrections, problems, cost - previousCost, Date.now() - attemptStart, rejectedPatch);
         previousCost = cost;
         attemptStart = Date.now();
         const last = attempt >= options.maxRepairs;
-        if (result.ok) {
+        if (result.ok && !rejectedPatch) {
           const keys = settings.source === "story" ? keySentencesOf(output, result.lesson.sentences.length) : [];
           const lesson = keys.length ? { ...result.lesson, keySentences: keys } : result.lesson;
           if (!fallback || result.omittedAids.length <= fallback.omitted) {
@@ -377,21 +381,46 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         }
         if (!result.ok && best) return { ok: true, lesson: { ...best.lesson, practice: best.report }, costUsd: cost };
         const issues = result.ok ? repairIssues(result.omittedAids) : result.issues;
-        if (issues.length && !last) {
-          input.onStage("repairing");
-          kind = "rewrite";
-          response = await call(writeRequest(repairInput(response.text, issues, settings.sentenceCount)), this.#writeCost(settings.sentenceCount, true));
-          continue;
+        if (issues.length && !last && !problems.some(p => p.category === "source")) {
+          // A wrong sentence count has no valid set of sentence identities yet. Only this
+          // structural failure (or an unreadable response) can request another full draft.
+          const wrongCount = problems.some(p => p.path === "sentences");
+          const rewrite = wrongCount || raw === undefined;
+          const patch = !rewrite && draft
+            ? planPatch(draft, problems, issues, lessonOutputTokens(settings.sentenceCount))
+            : undefined;
+          if (patch || rewrite) {
+            input.onStage("repairing");
+            kind = patch ? "patch" : "rewrite";
+            const request = patch
+              ? { ...writeRequest(patch.input), instructions: correctionInstructions(settings), schema: patch.schema }
+              : writeRequest(repairInput(response.text, issues, settings.sentenceCount));
+            try {
+              response = await call(request, this.#writeCost(settings.sentenceCount, true));
+              const answer = parseJson(response.text);
+              const updated = patch?.apply(answer);
+              rejectedPatch = !!patch && !updated;
+              raw = patch ? { ...output as object, ...(updated ?? draft) } : answer;
+              continue;
+            } catch (error) {
+              // An optional correction must not destroy a valid draft, even if the request times out.
+              if (!fallback || !(error instanceof ProviderError) || input.signal?.aborted) throw error;
+              cost += inFlightMax;
+              inFlightMax = 0;
+              recordAttempt(trace, kind, [], problems, cost - previousCost, Date.now() - attemptStart, true);
+            }
+          }
         }
         if (!fallback) {
           return { ok: false, code: "LESSON_INVALID", message: `The generated lesson failed validation: ${issues.slice(0, 3).join("; ")}`, costUsd: cost };
         }
         const { lesson } = fallback;
         if (!settings.practice) return { ok: true, lesson, costUsd: cost };
+        const revisedCoverage = !!best;
         const report = await checkCoverage(lesson);
         if (!best || report.coverage > best.report.coverage) best = { lesson, report };
         // One revision for coverage, only within the repair budget, and the better version is kept.
-        if (best.report.coverage >= coverageGoal || attempt >= options.maxRepairs) {
+        if (best.report.coverage >= coverageGoal || last || issues.length || revisedCoverage) {
           return { ok: true, lesson: { ...best.lesson, practice: best.report }, costUsd: cost };
         }
         input.onStage("repairing");
@@ -399,7 +428,9 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         kind = "coverage";
         previousCost = cost;
         attemptStart = Date.now();
-        response = await call(writeRequest(coverageRepairInput(response.text, missed)), this.#writeCost(settings.sentenceCount, true));
+        response = await call(writeRequest(coverageRepairInput(JSON.stringify(output), missed)), this.#writeCost(settings.sentenceCount, true));
+        raw = parseJson(response.text);
+        rejectedPatch = false;
         // A coverage revision has a separate fallback: the version already checked for senses.
         fallback = undefined;
       }

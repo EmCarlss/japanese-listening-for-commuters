@@ -105,19 +105,21 @@ export const settingsSchema = z.object({
   story: storyLessonSchema.optional(),
 }).strict();
 
-const token = z.object({
+export const token = z.object({
   text: filled(40),
   reading: optional(z.string().max(80)),
   romaji: optional(z.string().max(120)),
   meaning: optional(z.string().max(300)),
-  lemma: optional(z.string().max(40)),
-  lemma_reading: optional(z.string().max(80)),
-  pronunciation: optional(z.string().max(80)),
-  pos: optional(z.string().max(20)),
-  definition_ja: optional(z.string().max(200)),
+  // A malformed optional aid becomes a missing aid for checkAids to report and repair.
+  // Never weaken shape limits on the lesson text, translations or required fields.
+  lemma: optional(z.string().max(40)).catch(undefined),
+  lemma_reading: optional(z.string().max(80)).catch(undefined),
+  pronunciation: optional(z.string().max(80)).catch(undefined),
+  pos: optional(z.string().max(20)).catch(undefined),
+  definition_ja: optional(z.string().max(200)).catch(undefined),
 });
 
-const phrase = z.object({
+export const phrase = z.object({
   // A phrase can be a whole sentence, so it has the sentence's limits. The model decides the segmentation.
   text: filled(200),
   translation: filled(300),

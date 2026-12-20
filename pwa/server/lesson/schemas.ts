@@ -7,7 +7,7 @@ import { partsOfSpeech } from "../../shared/lesson/model.ts";
 const string = (description: string) => ({ type: "string", description });
 const nullableString = (description: string) => ({ type: ["string", "null"], description });
 
-function object(properties: Record<string, object>) {
+export function object(properties: Record<string, object>) {
   return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
 }
 
@@ -36,7 +36,7 @@ export const researchSchema = object({
   },
 });
 
-const token = object({
+export const token = object({
   text: string("The exact written form of this word, particle or punctuation mark in the phrase."),
   reading: nullableString("Contextual reading of the whole word in hiragana when it contains kanji, digits or Latin letters; otherwise null."),
   romaji: nullableString("Hepburn romaji as pronounced in context, with macrons. Required for words."),
@@ -54,7 +54,7 @@ const token = object({
   definition_ja: nullableString("Short definition in simple Japanese for this context, with [hiragana] after every kanji run. Required for words; null for punctuation."),
 });
 
-const phrase = object({
+export const phrase = object({
   text: string("The phrase's exact Japanese text, including any punctuation that follows it."),
   translation: string("Natural contextual translation of the phrase into the support language."),
   tokens: { type: "array", items: token, description: "The phrase's words and punctuation in order." },

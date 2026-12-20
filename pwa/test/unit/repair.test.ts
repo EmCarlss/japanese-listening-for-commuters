@@ -94,3 +94,131 @@ test("the two missing readings do not discard a corrected lesson even with no pa
   expect(trace).toMatchObject({ delivered: true, omittedAids: 2, calls: 1, attempts: [{ remaining: 2, corrections: 1 }] });
   expect(JSON.stringify(trace)).not.toContain("お金");
 });
+
+test("the corrective schema exposes only invalid fields, and the prompt excludes other sentences", async () => {
+  const draft = output(10);
+  const original = draft.sentences[0].phrases[0].tokens[0];
+  const pronunciation = original.pronunciation;
+  Object.assign(original, { pronunciation: "ニ" });
+  draft.sentences[9].translation = "NOT IN THE REQUEST";
+  const { calls, trace, result } = await generate(draft, [{ fix0: { pronunciation } }]);
+  expect(calls).toHaveLength(2);
+  expect(calls[1].body).toMatchObject({ text: { format: { name: "lesson_corrections", strict: true, schema: {
+    required: ["fix0"], additionalProperties: false,
+    properties: { fix0: { required: ["pronunciation"], additionalProperties: false } },
+  } } } });
+  expect(JSON.stringify(calls[1].body)).not.toContain("NOT IN THE REQUEST");
+  if (!result.ok) throw new Error(result.message);
+  expect(result.lesson.sentences[9].translation).toBe("NOT IN THE REQUEST");
+  expect(result.lesson.sentences[0].phrases[0].tokens[0]).toMatchObject({ pronunciation, text: original.text });
+  expect(trace).toMatchObject({ calls: 2, omittedAids: 0, attempts: [{ kind: "draft", remaining: 1 }, { kind: "patch", remaining: 0 }] });
+});
+
+test("ECB: local and targeted repairs run together without touching the original text", async () => {
+  const { draft, s } = rateLesson();
+  const word = s.phrases[0].tokens[0];
+  const other = draft.sentences[2].phrases[0].tokens[0];
+  const reply = { fix0: { definition_ja: word.definition_ja }, fix1: { definition_ja: other.definition_ja } };
+  Object.assign(word, { definition_ja: "お金のこと。" });
+  Object.assign(other, { definition_ja: "合のこと。" });
+  const { result, trace } = await generate(draft, [reply]);
+  if (!result.ok) throw new Error(result.message);
+  expect(result.lesson.sentences.map(s => s.text)).toEqual(draft.sentences.map(s => s.text));
+  expect(trace).toMatchObject({ delivered: true, omittedAids: 0, calls: 2, attempts: [
+    { remaining: 2, corrections: 1 }, { remaining: 0, corrections: 0 },
+  ] });
+});
+
+test("a missing token can be supplied only for the exact gap between matching neighbours", async () => {
+  const draft = output(3);
+  const phrase = draft.sentences[0].phrases[0];
+  const expected = structuredClone(phrase.tokens);
+  const [missing] = phrase.tokens.splice(1, 1);
+  const { result, calls } = await generate(draft, [{ fix0: [missing] }]);
+  if (!result.ok) throw new Error(result.message);
+  expect((calls[1].body as {input: string}).input).toContain('"exact_span":"は"');
+  expect(result.lesson.sentences[0].phrases[0].tokens.map(t => t.text)).toEqual(expected.map(t => t.text));
+});
+
+test("a missing phrase is reconstructed while the surrounding phrases and IDs survive", async () => {
+  const draft = output(3);
+  const [missing] = draft.sentences[0].phrases.splice(1, 1);
+  const { result } = await generate(draft, [{ fix0: [missing] }]);
+  if (!result.ok) throw new Error(result.message);
+  expect(result.lesson.sentences[0].phrases[1]).toMatchObject({ text: missing.text, id: "s1p2" });
+  expect(result.lesson.sentences[0].phrases[2].translation).toBe(draft.sentences[0].phrases[1].translation);
+});
+
+test.each(["0.5ポイント", "0.25%", "引き下げ"])("a replacement that changes the locked span is refused: %s", async text => {
+  const { draft, phrase } = rateLesson();
+  phrase.tokens.pop();
+  const [removed] = phrase.tokens.splice(0, 1);
+  const { result, trace } = await generate(draft, [{ fix0: [{ ...removed, text }] }]);
+  expect(result).toMatchObject({ ok: false, code: "LESSON_INVALID" });
+  expect(trace.attempts[1].rejectedPatch).toBe(true);
+});
+
+test.each([{ fix0: { definition_ja: "かな", text: "different" } }, { fix0: { definition_ja: "かな" }, fix1: {} },
+  { fix0: { definition_ja: null } }, { fix0: { definition_ja: "金" } }])("invalid or overbroad corrections cannot alter approved data", async reply => {
+  const draft = output(1);
+  const original = draft.sentences[0].phrases[0].tokens[0];
+  Object.assign(original, { definition_ja: "金" });
+  const { result } = await generate(draft, [reply]);
+  if (!result.ok) throw new Error(result.message);
+  expect(result.lesson.provenance.omittedAids).toBe(1);
+  expect(result.lesson.sentences[0].phrases[0].tokens[0]).toMatchObject({ text: original.text, pronunciation: original.pronunciation });
+});
+
+test("an unavailable optional correction retains a usable lesson and accounts for both calls", async () => {
+  const draft = output(1);
+  Object.assign(draft.sentences[0].phrases[0].tokens[0], { definition_ja: "金" });
+  const { trace, result } = await generate(draft, [new Response("", { status: 503 })]);
+  expect(result.ok).toBe(true);
+  expect(trace).toMatchObject({ calls: 2, delivered: true, omittedAids: 1, costUsd: result.costUsd });
+  expect(trace.attempts[1].rejectedPatch).toBe(true);
+  expect(trace.attempts[1].costUsd).toBeGreaterThan(0);
+});
+
+test("an unrepairable required field never falls back to invalid content", async () => {
+  const draft = output(3);
+  Object.assign(draft.sentences[0].phrases[0].tokens[0], { reading: null });
+  const { result, trace } = await generate(draft, [{ fix0: { reading: "bad" } }]);
+  expect(result).toMatchObject({ ok: false, code: "LESSON_INVALID" });
+  expect(trace).toMatchObject({ delivered: false, failure: "LESSON_INVALID", calls: 2 });
+});
+
+test("an overlong optional explanation goes for repair without invalidating the sentence", async () => {
+  const draft = output(1);
+  const original = draft.sentences[0].phrases[0].tokens[0];
+  const definition_ja = original.definition_ja;
+  Object.assign(original, { definition_ja: "あ".repeat(201) });
+  const { trace, result } = await generate(draft, [{ fix0: { definition_ja } }]);
+  expect(result.ok).toBe(true);
+  expect(trace).toMatchObject({ calls: 2, omittedAids: 0, attempts: [{ remaining: 1 }, { kind: "patch", remaining: 0 }] });
+});
+
+test("repair matrix: the same locked text survives 225 combinations of lesson metadata", async () => {
+  const { validateLesson } = await import("../../server/lesson/validate.ts");
+  const { jlptLevels } = await import("../../shared/lesson/levels.ts");
+  let checked = 0;
+  for (const source of ["news", "story", "practice"] as const) {
+    for (const level of jlptLevels) for (const supportLanguage of ["en", "sv", "de"]) {
+      for (const sentenceCount of [3, 5, 10, 15, 20]) {
+        const draft = output(sentenceCount);
+        const first = draft.sentences[0].phrases[0];
+        first.tokens.push({ ...first.tokens.at(-1)! });
+        const fixed = normalizeDraft(draft);
+        const result = validateLesson({
+          id: "sample", createdAt: new Date().toISOString(), settings: settings({ source, level, supportLanguage, sentenceCount }),
+          sources: source === "news" ? [{ url: "https://example.com", publisher: "Sample", published: "", title: "Test" }] : [],
+          output: fixed.output, provenance: { generator: "test", promptVersion: "fixture", repaired: true },
+        });
+        if (!result.ok) throw new Error(result.issues.join(", "));
+        expect(result.lesson.sentences.map(s => s.phrases.flatMap(p => p.tokens.map(t => t.text)).join("")))
+          .toEqual(draft.sentences.map(s => s.text));
+        checked++;
+      }
+    }
+  }
+  expect(checked).toBe(225);
+});

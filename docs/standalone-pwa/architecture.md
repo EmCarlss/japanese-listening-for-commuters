@@ -264,7 +264,7 @@ how simple the definitions are without simplifying the lesson.
 - **Validation.** The validator checks form only: a lemma and a hiragana lemma reading, a katakana pronunciation
   whose mora count equals the reading's, a known part of speech, and a definition whose every kanji, digit or Latin
   run carries a hiragana reading, under 60 characters. Aid problems go to the model for repair with the core problems.
-  During the existing repair loop, the writer keeps the complete draft with the fewest omitted aids among
+  After [local normalization and scoped model corrections](lesson-repair.md), the writer keeps the complete draft with the fewest omitted aids among
   those that pass all core checks. Ties prefer the latest draft. Each draft retains its own sources, provenance
   and story indexes. Faulty aids are left out and counted in `provenance.omittedAids`. If a repair adds an
   extra sentence, an earlier valid draft can still be used. No sentences are trimmed or spliced. If no draft
