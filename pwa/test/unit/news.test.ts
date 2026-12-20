@@ -293,8 +293,10 @@ const entry = (id: string, published: string | undefined, category = "economy" a
 describe("chronology, categories and retention", () => {
   test("newest first within a category, timed before untimed on the same day, unknown dates by retrieval", () => {
     const date = today();
-    const list = [entry("older", addDays(date, -3)), entry("dayonly", date), entry("timed", `${date}T09:00:00+00:00`), entry("undated", undefined)];
+    const list = [entry("older", addDays(date, -3)), entry("dayonly", date), entry("timed", `${date}T09:00:00+00:00`), entry("undated", undefined, "economy", `${date}T10:00:00Z`)];
     expect(chronological(list).map(item => item.id).slice(0, 3)).toEqual(["undated", "timed", "dayonly"]);
+    const early = entry("early", undefined, "economy", `${date}T08:00:00Z`);
+    expect(chronological([early, list[2]]).map(item => item.id)).toEqual(["timed", "early"]);
     expect(publishedOf(list[2])).toBe(`${date}T09:00:00+00:00`);
     const groups = groupByCategory([...list, entry("sport", date, "sport")], "global", orderedCategories(["sport"], ["culture"]));
     expect(groups.map(group => group.category)).toEqual(["sport", "economy"]);

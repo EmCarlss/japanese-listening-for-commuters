@@ -142,7 +142,7 @@ describe("OpenAI lesson generation with a fake provider", () => {
 
   test("both drafts must have exactly ten sentences, even when repairing a definition and pronunciation", async () => {
     const broken = output(11);
-    Object.assign(broken.sentences[0].phrases[0].tokens[0], { pronunciation: "にほん", definition_ja: "国々のこと。" });
+    Object.assign(broken.sentences[0].phrases[0].tokens[0], { pronunciation: "日本", definition_ja: "国々のこと。" });
     const { fetch, calls } = fakeFetch([
       () => json(responseBody(JSON.stringify(broken))),
       () => json(responseBody(JSON.stringify(output(10)))),

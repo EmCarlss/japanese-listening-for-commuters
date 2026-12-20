@@ -9,7 +9,8 @@ and its tests are the fact and the document must be corrected. Principles that b
 
 | Topic | Document | Status |
 | --- | --- | --- |
-| Overall architecture, lesson validation and recovery, numbered decisions 1–40 | [architecture.md](architecture.md) | maintained |
+| Overall architecture, numbered decisions 1–40 | [architecture.md](architecture.md) | maintained |
+| Lesson validation, recovery and diagnostics | [lesson-repair.md](lesson-repair.md) | maintained |
 | Discover, navigation, the shared catalogue, news (Phase 1) | [discover.md](discover.md) | maintained |
 | Mini-stories, the narrative engine, individual lexical challenge (Phase 2) | [stories.md](stories.md) | maintained |
 | Player, same-unit repetition, word gestures and learning cycle | [listening-first.md](listening-first.md) | maintained |
@@ -63,5 +64,5 @@ and its tests are the fact and the document must be corrected. Principles that b
 | Stories | `pwa/shared/stories/*`, `pwa/server/stories/*`, `pwa/src/stories/catalog.ts`, `pwa/src/screens/stories.tsx`, `pwa/src/learner/story-lesson.ts` |
 | Lexical challenge | `pwa/shared/learner/{challenge,story-coverage,story-profile,coverage,familiarity}.ts`, `pwa/src/learner/estimator.ts` |
 | Jobs and budget | `pwa/server/jobs.ts`, `pwa/server/usage/{ledger,pricing}.ts` |
-| Lesson generation | `pwa/server/lesson/{generator,prompts,schemas,validate,jobs}.ts` |
+| Lesson generation | `pwa/server/lesson/{generator,prompts,schemas,validate,normalize,diagnostics,jobs}.ts` |
 | Storage, backup | `pwa/src/app/db.ts` (IndexedDB 7), `pwa/shared/learner/transfer.ts` (backup 5) |

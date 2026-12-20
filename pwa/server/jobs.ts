@@ -34,7 +34,7 @@ export type JobSpec<S, R> = {
   readonly provider: string;
   model(request: S): string;
   detail(request: S): string;
-  run(request: S, context: { readonly now: Date; readonly onStage: (stage: JobStage) => void }): Promise<JobOutcome<R>>;
+  run(request: S, context: { readonly jobId: string; readonly now: Date; readonly onStage: (stage: JobStage) => void }): Promise<JobOutcome<R>>;
   readonly interruptedMessage: string;
 };
 
@@ -131,7 +131,7 @@ export class Jobs<S, R> {
       this.#db.prepare("UPDATE lesson_jobs SET stage = ?, updated_at = ? WHERE id = ? AND stage NOT IN ('done', 'failed')").run(stage, this.#clock(), id);
     };
     try {
-      const outcome = await this.#spec.run(request, { now: new Date(this.#clock()), onStage: setStage });
+      const outcome = await this.#spec.run(request, { jobId: id, now: new Date(this.#clock()), onStage: setStage });
       if (outcome.ok) {
         this.#ledger.settle(reservationId, outcome.costUsd, outcome.detail);
         this.#db.prepare("UPDATE lesson_jobs SET stage = 'done', result = ?, cost_usd = ?, updated_at = ? WHERE id = ?")

@@ -100,7 +100,10 @@ export async function createApp(config: Config, dependencies: AppDependencies = 
   const openai = config.openai ? new OpenAiClient({ apiKey: config.openai.apiKey, baseUrl: config.openai.baseUrl, fetch: dependencies.fetch }) : undefined;
   let generator: LessonGenerator | undefined;
   if (openai && config.openai) {
-    generator = new OpenAiLessonGenerator({ client: openai, pricing, ...config.openai });
+    generator = new OpenAiLessonGenerator({
+      client: openai, pricing, ...config.openai,
+      diagnostics: trace => console.info(JSON.stringify(trace)),
+    });
   } else if (config.mockProviders) {
     generator = new MockLessonGenerator(config.mockDelayMs);
   }

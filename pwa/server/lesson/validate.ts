@@ -1,3 +1,4 @@
+import type { Problem } from "./diagnostics.ts";
 import * as z from "zod";
 import { kanaDefinition, parseAnnotated } from "../../shared/lesson/annotated.ts";
 import {
@@ -382,9 +383,13 @@ export function validateLesson(request: {
    * retain this version while requesting corrections for the reported omissions.
    */
   acceptAidIssues?: boolean;
+  onProblem?: (problem: Problem) => void;
 }): Validation {
   const parsed = lessonOutputSchema.safeParse(request.output);
   if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      request.onProblem?.({ category: "structure", path: formatPath(issue.path) || "lesson" });
+    }
     return {
       ok: false,
       issues: parsed.error.issues.slice(0, maxIssues).map(issue => `${formatPath(issue.path) || "lesson"}: ${issue.message}`),
@@ -394,7 +399,10 @@ export function validateLesson(request: {
   const lesson = parsed.data;
   const issues: string[] = [];
   const aidIssues: string[] = [];
-  const add = (path: string, message: string) => issues.push(`${path}: ${message}`);
+  const add = (path: string, message: string) => {
+    request.onProblem?.({ category: "core", path });
+    issues.push(`${path}: ${message}`);
+  };
 
   if (lesson.sentences.length !== settings.sentenceCount) {
     add("sentences", `has ${lesson.sentences.length} sentences, but ${settings.sentenceCount} were requested`);
@@ -463,7 +471,11 @@ export function validateLesson(request: {
               }
             }
             const checked = checkAids(token, readingValid ? reading : undefined);
-            for (const issue of checked.issues) aidIssues.push(`${tokenPath}.${issue.field}: ${issue.message}`);
+            for (const issue of checked.issues) {
+              const path = `${tokenPath}.${issue.field}`;
+              request.onProblem?.({ category: "aid", path });
+              aidIssues.push(`${path}: ${issue.message}`);
+            }
             return {
               id: `${id}w${++words}`,
               kind: "word",
@@ -480,7 +492,10 @@ export function validateLesson(request: {
     };
   });
 
-  issues.push(...checkSources(settings, request.sources));
+  for (const issue of checkSources(settings, request.sources)) {
+    request.onProblem?.({ category: "source", path: "sources" });
+    issues.push(issue);
+  }
 
   // Core problems come first, so that the model sees them even when there are many aid problems.
   const all = request.acceptAidIssues && issues.length === 0 ? [] : [...issues, ...aidIssues];

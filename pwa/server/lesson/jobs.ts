@@ -41,8 +41,8 @@ export class LessonJobs {
       estimate: settings => generator.estimate(settings),
       model: settings => settings.source,
       detail: settings => `${settings.source}, ${settings.sentenceCount} sentences`,
-      async run(settings, { now, onStage }) {
-        const outcome = await generator.generate({ id: randomUUID(), settings, now, onStage });
+      async run(settings, { jobId, now, onStage }) {
+        const outcome = await generator.generate({ id: randomUUID(), jobId, settings, now, onStage });
         return outcome.ok
           ? { ok: true, result: outcome.lesson, costUsd: outcome.costUsd, detail: `lesson ${outcome.lesson.sentences.length} sentences` }
           : outcome;

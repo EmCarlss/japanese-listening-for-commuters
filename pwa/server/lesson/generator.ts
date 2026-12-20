@@ -1,3 +1,5 @@
+import { normalizeDraft } from "./normalize.ts";
+import { recordAttempt, type Attempt, type GenerationTrace, type Problem } from "./diagnostics.ts";
 import * as z from "zod";
 import { labMaterial, materialAsOutput } from "../../shared/lab/material.ts";
 import type { Lesson, LessonProvenance, PracticeReport, Source } from "../../shared/lesson/model.ts";
@@ -24,6 +26,7 @@ import { normalizeUrl } from "../../shared/news/url.ts";
 import type { NewsReport } from "../../shared/news/model.ts";
 
 export type GenerationInput = {
+  readonly jobId?: string;
   readonly id: string;
   readonly settings: LessonSettings;
   readonly now: Date;
@@ -108,6 +111,7 @@ export type OpenAiGeneratorOptions = {
   researchFormat: "json" | "text";
   maxSearchCalls: number;
   maxRepairs: number;
+  diagnostics?: (trace: GenerationTrace) => void;
   /** Model for checking review-word senses. Defaults independently to Luna. */
   semanticModel?: string;
 };
@@ -214,11 +218,32 @@ export class OpenAiLessonGenerator implements LessonGenerator {
   }
 
   async generate(input: GenerationInput): Promise<GenerationOutcome> {
+    const start = Date.now();
+    const trace: GenerationTrace = {
+      event: "lesson_generation", jobId: input.jobId ?? input.id, source: input.settings.source,
+      sentences: input.settings.sentenceCount, promptVersion, attempts: [], calls: 0,
+      elapsedMs: 0, costUsd: null, delivered: false, omittedAids: 0,
+    };
+    try {
+      const outcome = await this.#generate(input, trace);
+      trace.delivered = outcome.ok;
+      trace.costUsd = outcome.costUsd;
+      if (outcome.ok) trace.omittedAids = outcome.lesson.provenance.omittedAids ?? 0;
+      else trace.failure = outcome.code;
+      return outcome;
+    } finally {
+      trace.elapsedMs = Date.now() - start;
+      try { this.#options.diagnostics?.(trace); } catch { /* Logging must never fail a paid job. */ }
+    }
+  }
+
+  async #generate(input: GenerationInput, trace: GenerationTrace): Promise<GenerationOutcome> {
     const { settings } = input;
     const options = this.#options;
     let cost = 0;
     let inFlightMax = 0;
     const call = async (request: Parameters<OpenAiClient["respond"]>[0], maxCost: number) => {
+      trace.calls++;
       inFlightMax = maxCost;
       try {
         const result = await options.client.respond(request, input.signal);
@@ -282,6 +307,9 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         maxOutputTokens: lessonOutputTokens(settings.sentenceCount),
         schema: writingSchema(settings.source === "story", settings.sentenceCount),
       });
+      let kind: Attempt["kind"] = "draft";
+      let attemptStart = Date.now();
+      let previousCost = cost;
       let response = await call(writeRequest(writingInput(settings, brief)), this.#writeCost(settings.sentenceCount, false));
       // Practice material: the best valid version so far and its coverage report.
       let best: { lesson: Lesson; report: PracticeReport } | undefined;
@@ -311,7 +339,8 @@ export class OpenAiLessonGenerator implements LessonGenerator {
       let fallback: { lesson: Lesson; omitted: number } | undefined;
       for (let attempt = 0; ; attempt++) {
         input.onStage("validating");
-        const output = parseJson(response.text);
+        const { output, corrections } = normalizeDraft(parseJson(response.text));
+        const problems: Problem[] = [];
         if (brief && settings.source !== "news") {
           const used = lessonOutput.safeParse(output);
           const indexes = used.success ? used.data.stories_used.filter(index => index >= 0 && index < brief.stories.length) : [];
@@ -323,7 +352,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
           promptVersion,
           ...(settings.source === "news" ? { researchModel: settings.news?.reports[0]?.model ?? "catalogue" } : brief ? { researchModel: options.researchModel } : {}),
           lessonModel: response.model,
-          repaired: attempt > 0,
+          repaired: attempt > 0 || corrections.length > 0,
         };
         const result = validateLesson({
           id: input.id,
@@ -333,7 +362,11 @@ export class OpenAiLessonGenerator implements LessonGenerator {
           sources,
           provenance,
           acceptAidIssues: true,
+          onProblem: problem => problems.push(problem),
         });
+        recordAttempt(trace, kind, corrections, problems, cost - previousCost, Date.now() - attemptStart, false);
+        previousCost = cost;
+        attemptStart = Date.now();
         const last = attempt >= options.maxRepairs;
         if (result.ok) {
           const keys = settings.source === "story" ? keySentencesOf(output, result.lesson.sentences.length) : [];
@@ -346,6 +379,7 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         const issues = result.ok ? repairIssues(result.omittedAids) : result.issues;
         if (issues.length && !last) {
           input.onStage("repairing");
+          kind = "rewrite";
           response = await call(writeRequest(repairInput(response.text, issues, settings.sentenceCount)), this.#writeCost(settings.sentenceCount, true));
           continue;
         }
@@ -362,6 +396,9 @@ export class OpenAiLessonGenerator implements LessonGenerator {
         }
         input.onStage("repairing");
         const missed = settings.practice.targets.filter(target => !best?.report.included.some(item => item.id === target.id)).map(target => ({ lemma: target.lemma, gloss: target.gloss }));
+        kind = "coverage";
+        previousCost = cost;
+        attemptStart = Date.now();
         response = await call(writeRequest(coverageRepairInput(response.text, missed)), this.#writeCost(settings.sentenceCount, true));
         // A coverage revision has a separate fallback: the version already checked for senses.
         fallback = undefined;
