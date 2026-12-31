@@ -9,7 +9,7 @@ import type { Lexeme, Occurrence, Sense } from "./model.ts";
 
 export const maxOccurrences = 12;
 
-export function lexemeIdentity(word: Word): Pick<Lexeme, "id" | "basis" | "lemma" | "lemmaReading"> {
+export function lexemeIdentity<T extends Pick<Word, "lemma" | "lemmaReading" | "text" | "reading">>(word: T): Pick<Lexeme, "id" | "basis" | "lemma" | "lemmaReading"> {
   if (word.lemma && word.lemmaReading) {
     const lemma = word.lemma.normalize("NFC");
     const lemmaReading = toHiragana(word.lemmaReading.normalize("NFC"));

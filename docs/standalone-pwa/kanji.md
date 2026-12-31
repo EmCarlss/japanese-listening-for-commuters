@@ -19,7 +19,7 @@ The word is the unit of learning. Many words cannot be read or understood by com
 | Official radical | KANJIDIC2 classical (Kangxi) radical number | Shown as the radical's base form (66 → 攴), whose variant (攵) may be what appears in the glyph. |
 | Visible components | KRADFILE | Shapes in the glyph, for recognition. **Not an etymology, and not semantic or phonetic components.** KRADFILE writes some elements with a stand-in kanji (艾 for the grass element). The build maps those to proper Unicode radical forms using the table in KRADFILE's own header. |
 | Strokes, school grade, former JLPT level, newspaper frequency rank | KANJIDIC2 | |
-| Other words containing the kanji | The learner's own words (the `lexemes` store) | Words already met are the most relevant examples. No dictionary of unrelated words is bundled. |
+| Other words containing the kanji | The learner's own words (the `lexemes` store) | Words already met are the most relevant examples. The standalone [course pilot](kanji-course.md) is separate and never populates the learner’s own words. |
 | Semantic or phonetic components, historical etymology | **Not available** | No source with reliable data and a compatible licence was verified, so none is shown, and the panel says so. Language-model "decompositions" are never shown as etymology. |
 | Mnemonics | **Not implemented** | If they are added, they must be labelled as mnemonics. |
 
