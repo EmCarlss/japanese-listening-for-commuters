@@ -17,6 +17,7 @@ import { slowWordPlan } from "../lesson/articulation.ts";
 import { createLesson, retryCreation, useCreation } from "../lesson/creation.ts";
 import { speedSource } from "../lesson/plan.ts";
 import { Segmented, Sheet, Stepper } from "../ui/controls.tsx";
+import { CourseLink } from "./kanji-study.tsx";
 import { JapaneseText, Ruby } from "../ui/japanese-text.tsx";
 
 // Review. The landing screen has one primary action: Start review, which prepares a personalized review lesson on the
@@ -139,6 +140,7 @@ export function ReviewHome() {
       <div className="review-home-actions">
         {primary && <button type="button" className="button primary block large" disabled={primary.disabled} onClick={primary.run}>{primary.label}</button>}
         {secondary && <button type="button" className="link-button" onClick={secondary.run}>{secondary.label}</button>}
+        <CourseLink />
       </div>
 
       {options && <ReviewOptions labels={labels} onClose={() => setOptions(false)} />}

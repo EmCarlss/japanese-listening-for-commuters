@@ -107,7 +107,10 @@ export function WordsScreen() {
           event.target.value = "";
           if (!file) return;
           const result = await importFile(await file.text());
-          setMessage({ text: result.ok ? format(labels.importedWords, { count: result.count, lessons: result.lessons }) : format(labels.importFailed, { reason: result.reason }) });
+          const summary = result.ok ? format(labels.importedWords, { count: result.count, lessons: result.lessons })
+            : format(labels.importFailed, { reason: result.reason });
+          setMessage({ text: result.ok && result.kanjiCount !== undefined
+            ? summary + " · " + format(labels.courseImported, { count: result.kanjiCount }) : summary });
         }} />
       </div>
 

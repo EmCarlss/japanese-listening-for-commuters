@@ -170,6 +170,7 @@ export type UnitEvidence = {
 
 /** Kanji-level evidence, separate from word-level evidence. */
 export type KanjiEvidence = {
+  readonly assisted?: boolean;
   readonly id: string;
   readonly at: string;
   readonly subject: "kanji";

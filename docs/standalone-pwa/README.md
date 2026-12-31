@@ -20,7 +20,7 @@ and its tests are the fact and the document must be corrected. Principles that b
 | Review, FSRS, review lessons | [review.md](review.md), [practice.md](practice.md) | maintained |
 | Word articulation, speech normalization | [articulation.md](articulation.md), [speech-normalization.md](speech-normalization.md) | maintained |
 | Kanji analysis, images | [kanji.md](kanji.md), [visuals.md](visuals.md) | maintained |
-| Kanji reading course, pilot data and checks | [kanji-course.md](kanji-course.md) | phase 1, data only |
+| Kanji reading course, pilot data, scheduling and checks | [kanji-course.md](kanji-course.md) | phase 2, standalone practice |
 | iOS installation and audio | [ios-pwa.md](ios-pwa.md) | maintained |
 | Providers, models, prices | [provider-research.md](provider-research.md), [production-ai-and-ui.md](production-ai-and-ui.md) | prices re-read 2026-12-13 |
 

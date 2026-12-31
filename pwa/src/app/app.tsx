@@ -11,6 +11,7 @@ import { LoginScreen } from "../screens/login.tsx";
 import { NewLessonScreen } from "../screens/new-lesson.tsx";
 import { PlayerScreen } from "../screens/player.tsx";
 import { SettingsScreen } from "../screens/settings.tsx";
+import { KanjiStudy } from "../screens/kanji-study.tsx";
 import { ReviewHome, WordExercises } from "../screens/review.tsx";
 import { WordsScreen } from "../screens/words.tsx";
 import { api, unauthenticatedEvent } from "./api.ts";
@@ -101,7 +102,7 @@ function Screens({ onSignedOut }: { onSignedOut: () => void }) {
       {route.name === "lesson" && <PlayerScreen id={route.id} />}
       {route.name === "lab" && <LabScreen />}
       {route.name === "words" && <WordsScreen />}
-      {route.name === "review" && (route.mode ? <WordExercises key={route.mode} mode={route.mode} /> : <ReviewHome />)}
+      {route.name === "review" && (route.mode === "kanji" ? <KanjiStudy /> : route.mode ? <WordExercises key={route.mode} mode={route.mode} /> : <ReviewHome />)}
       {route.name === "settings" && (route.section === "news" ? <NewsSettingsScreen /> : <SettingsScreen onSignedOut={onSignedOut} />)}
       {main && (
         <nav className="tabbar" aria-label={labels.appName}>

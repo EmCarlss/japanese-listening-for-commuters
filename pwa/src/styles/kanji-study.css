@@ -1,0 +1,98 @@
+/* Study on a phone: the word takes the free space; choices stay within thumb reach. */
+.kc-entry {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  width: 100%;
+  text-align: start;
+  gap: 14px;
+  border-top: 1px solid var(--line-strong);
+  margin-top: 16px;
+  padding: 18px 4px 6px;
+}
+.kc-entry > span:first-child {
+  font: 500 26px/46px var(--font-ja);
+  width: 46px;
+  text-align: center;
+  border-radius: 14px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.kc-entry small { display: block; margin-top: 3px; font-size: 14px; color: var(--ink-2); }
+.kc-entry svg { width: 20px; color: var(--ink-2); }
+.kc-screen {
+  max-width: 540px;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(var(--safe-bottom) + 14px);
+}
+.kc-screen .topbar-title p { color: var(--ink-2); }
+.kc-screen progress {
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  margin-top: 10px;
+  background: var(--surface-3);
+}
+.kc-screen progress::-webkit-progress-bar { background: var(--surface-3); }
+.kc-screen progress::-webkit-progress-value { background: var(--accent); }
+.kc-screen progress::-moz-progress-bar { background: var(--accent); }
+.kc-practice, .kc-empty, .kc-focus {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  text-align: center;
+}
+.kc-practice h2 { margin: clamp(12px, 4dvh, 36px) 0 4px; font: 600 17px/1.35 var(--font-ui); }
+.kc-focus, .kc-empty { align-items: center; justify-content: center; gap: 14px; padding: 22px 0; }
+.kc-glyph {
+  font: 500 min(148px, 19dvh, calc((100vw - 64px) / var(--letters)), calc(450px / var(--letters))) / 1.17 var(--font-ja);
+  text-wrap: nowrap;
+}
+.kc-kana { font: 500 26px/1.45 var(--font-ja); color: var(--accent); }
+.kc-definition { font: 400 18px/1.65 var(--font-ja); color: var(--ink-2); max-width: 19em; text-wrap: balance; }
+.kc-variants { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font: 500 18px/1.6 var(--font-ja); }
+.kc-variants small { color: var(--ink-2); }
+.kc-tools { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.kc-tools .icon-button { color: var(--accent); background: var(--accent-soft); }
+.kc-tools small { font-size: 10px; }
+.kc-tools p { width: 100%; font-size: 16px; }
+.kc-tools [role="alert"] { color: var(--danger); }
+.kc-actions { display: grid; gap: 10px; }
+.kc-choices { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kc-choices button, .kc-grid button {
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-1);
+  font: 500 clamp(20px, 5.8vw, 26px)/1.4 var(--font-ja);
+  min-height: clamp(60px, 10dvh, 84px);
+  padding: 8px 4px;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.kc-choices button:active, .kc-grid button:active { background: var(--accent-soft); }
+.kc-choices button:disabled { opacity: 1; color: var(--ink-2); }
+.kc-choices button[data-result="right"] { color: var(--success); border-color: currentColor; background: color-mix(in srgb, currentColor 8%, var(--surface)); }
+.kc-choices button[data-result="wrong"] { color: var(--danger); border-color: currentColor; }
+.kc-choices svg { position: absolute; top: 3px; right: 4px; width: 15px; height: 15px; }
+.kc-feedback { font-weight: 600; }
+.kc-credit { margin-top: 18px; text-align: center; color: var(--ink-2); font-size: 11.5px; line-height: 1.5; }
+.kc-credit a { color: var(--accent); white-space: nowrap; }
+.kc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 7px; }
+.kc-grid button { min-height: 50px; border-radius: 10px; }
+.kc-browse { margin-top: 16px; }
+.kc-example { text-align: center; border-bottom: 1px solid var(--line); padding: 12px 0; }
+.kc-example p:first-child { font: 500 23px/1.6 var(--font-ja); }
+.kc-example .kc-variants { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font: 500 18px/1.6 var(--font-ja); }
+.kc-variants small { color: var(--ink-2); }
+.kc-tools { margin-top: 8px; }
+@media (max-height: 700px) {
+  .kc-focus { padding: 10px 0; gap: 6px; }
+  .kc-practice h2 { margin-top: 12px; }
+  .kc-choices button { min-height: 56px; }
+  .kc-credit { margin-top: 10px; }
+}

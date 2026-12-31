@@ -10,6 +10,8 @@ and effective is unknown. Code: `pwa/src/screens/review.tsx`, `pwa/src/learner/r
 **Review** (rail, library) shows how many words are ready and one primary action, **Start review**. Behind the options
 button are length (default 10 sentences), form (automatic, story, separate sentences) and focus (automatic, listening,
 reading). They are remembered (`prefs.review`) and never asked again. **Word exercises · N** is a quiet link.
+**Study kanji** opens [standalone reading practice](kanji-course.md) even before the first lesson.
+It shares per-character cards with word exercises and leaves the lesson and vocabulary queues alone.
 
 Start review prepares everything on the device, then has the existing practice pipeline write the text
 (`practice.md`), then opens the lesson in the ordinary player:

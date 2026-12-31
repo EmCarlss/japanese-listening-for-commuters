@@ -11,8 +11,8 @@ export type Route =
   | { readonly name: "lesson"; readonly id: string }
   | { readonly name: "lab" }
   | { readonly name: "words" }
-  /** Without a mode: the review screen. words: word exercises. quick: three word exercises between sentences. */
-  | { readonly name: "review"; readonly mode?: "words" | "quick" }
+  /** Without a mode: the review screen. words: word exercises. quick: three word exercises between sentences. kanji: standalone reading. */
+  | { readonly name: "review"; readonly mode?: "words" | "quick" | "kanji" }
   /** Without a section: all settings. news: the news catalogue's places and categories. */
   | { readonly name: "settings"; readonly section?: "news" };
 
@@ -24,6 +24,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (pathname === "/lab") return { name: "lab" };
   if (pathname === "/words") return { name: "words" };
   if (pathname === "/review") return { name: "review" };
+  if (pathname === "/review/kanji") return { name: "review", mode: "kanji" };
   if (pathname === "/review/quick") return { name: "review", mode: "quick" };
   if (pathname === "/review/words") return { name: "review", mode: "words" };
   if (pathname.startsWith("/review/")) return { name: "review" };

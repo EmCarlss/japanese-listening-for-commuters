@@ -361,3 +361,34 @@ export async function storageEstimate() {
     return { usage: undefined, quota: undefined, persisted: false };
   }
 }
+
+/** Read both kanji records and commit the cursor, FSRS card and evidence together.
+ * An old tab cannot grade a step that another tab already advanced. */
+export async function changeKanji<T>(change: (progress: unknown, cards: unknown) => { result: T; writes: readonly Write[] }): Promise<T> {
+  const db = await open();
+  if (!db) {
+    const kv = memoryStore("kv");
+    const { result, writes } = change(kv.get("kanji-study"), kv.get("kanji-cards"));
+    for (const write of writes) memoryStore(write.store).set(write.key, write.value);
+    return result;
+  }
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(["kv", "evidence"], "readwrite");
+    const kv = tx.objectStore("kv");
+    const progress = kv.get("kanji-study");
+    const cards = kv.get("kanji-cards");
+    let result: T;
+    cards.onsuccess = () => {
+      try {
+        const update = change(progress.result, cards.result);
+        for (const write of update.writes) tx.objectStore(write.store).put(write.value, write.key);
+        result = update.result;
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    };
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(tx.error);
+  });
+}

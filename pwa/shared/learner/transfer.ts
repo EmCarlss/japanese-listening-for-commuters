@@ -1,3 +1,4 @@
+import type { StudySnapshot } from "./kanji-study.ts";
 import { type LessonPosition, validOrigin } from "../catalog/state.ts";
 import { isLesson, type Lesson, type PartOfSpeech, type Segment } from "../lesson/model.ts";
 import { newsCategories, type NewsEntry } from "../news/model.ts";
@@ -163,6 +164,7 @@ export function mergeLexemes(a: Lexeme, b: Lexeme): Lexeme {
 export type LearnerExport = {
   readonly format: "japanese-listening-learner";
   readonly version: 5;
+  readonly kanji?: StudySnapshot;
   readonly exportedAt: string;
   readonly lexemes: readonly Lexeme[];
   readonly evidence: readonly Evidence[];
@@ -176,6 +178,7 @@ export type LearnerExport = {
 };
 
 export type ExportExtra = {
+  kanji?: StudySnapshot;
   exposures?: readonly Exposure[];
   examples?: readonly unknown[];
   level?: LevelState | null;
@@ -197,6 +200,7 @@ export function exportLearner(lexemes: readonly Lexeme[], evidence: readonly Evi
   return {
     format: "japanese-listening-learner",
     version: 5,
+    ...(extra.kanji ? { kanji: extra.kanji } : {}),
     exportedAt: now.toISOString(),
     lexemes,
     evidence,
@@ -290,6 +294,7 @@ function validEvidence(value: unknown): value is Evidence {
  * Version 1 files are converted as the database migration converts them.
  */
 export type ParsedExport = {
+  kanji?: unknown;
   ok: true;
   lexemes: Lexeme[];
   evidence: Evidence[];
@@ -315,7 +320,7 @@ function validExample(value: unknown): value is StoredExampleShape {
 }
 
 export function parseLearnerExport(value: unknown): ParsedExport | { ok: false; reason: string } {
-  const data = value as { format?: unknown; version?: unknown; items?: unknown; lexemes?: unknown; evidence?: unknown; exposures?: unknown; examples?: unknown; level?: unknown; lessons?: unknown; positions?: unknown; news?: { entries?: unknown; prefs?: unknown }; stories?: { proposals?: unknown; history?: unknown; challenge?: unknown } } | null;
+  const data = value as { kanji?: unknown; format?: unknown; version?: unknown; items?: unknown; lexemes?: unknown; evidence?: unknown; exposures?: unknown; examples?: unknown; level?: unknown; lessons?: unknown; positions?: unknown; news?: { entries?: unknown; prefs?: unknown }; stories?: { proposals?: unknown; history?: unknown; challenge?: unknown } } | null;
   const empty = { lessons: [], positions: {}, newsEntries: [], newsPrefs: undefined, proposals: [], storyHistory: null, challenge: null };
   if (data?.format === "japanese-listening-vocabulary" && data.version === 1 && Array.isArray(data.items)) {
     const items = data.items.filter((item): item is VocabularyItemV1 =>
@@ -345,6 +350,7 @@ export function parseLearnerExport(value: unknown): ParsedExport | { ok: false; 
       proposals: data.version === 5 && Array.isArray(data.stories?.proposals) ? data.stories.proposals.filter(validProposal) : [],
       storyHistory: data.version === 5 ? validHistory(data.stories?.history) : null,
       challenge: data.version === 5 ? validChallenge(data.stories?.challenge) : null,
+      ...(data.version === 5 && data.kanji ? { kanji: data.kanji } : {}),
       from: data.version,
     };
   }

@@ -1,8 +1,36 @@
-# Kanji reading course — phase 1
+# Kanji reading course — phase 2
 
-The course is local reference material. There is no study screen, scheduling change, automatic enrolment, audio
-generation, writing practice or lesson modification in this phase. The existing analysis panel still uses words
-the learner has actually met. No provider, account or extra service is needed.
+Open **Review → Study kanji** (`/review/kanji`). The standalone course works before the first listening
+lesson. It does not change lessons, create vocabulary encounters or affect listening proficiency. Lesson
+preparation and handwriting are outside this phase.
+
+## A session
+
+- Start with up to 15 characters. Due cards come first, oldest first, followed by up to five new characters
+  per local day by default. Change the daily maximum (0–10) under Kanji settings for the next session.
+  Zero keeps due reviews. A new character counts on the day of its first completed self-assessment.
+- Each due card asks for a silent reading of a whole word, rotating through the examples for that character.
+  A learner can request a Japanese meaning cue. Reveal shows a possible reading. Only the learner grades it.
+- New items first show one example with its reading, Japanese explanation and other words. Then match print
+  to kana and kana to print, followed by silent recall. The rounds shuffle independently. Each practice
+  question offers the target and three other first examples from the same four-entry group. Recheck
+  alternatives for collisions and valid variants when changing the sequence. Feedback never grades a card.
+- The existing FSRS scheduler runs only after reveal and self-assessment. A freshly taught word or an explicit
+  meaning hint counts as assisted. A supported success schedules as Hard. Only the target character changes.
+  The final count describes characters practised, not mastery or predicted comprehension.
+- Translations and Japanese word audio are opt-in. Audio uses the selected voice and the existing speech,
+  cache and spending controls. Uncached playback needs a connection and may use the provider budget.
+  Reading and self-assessment work offline after installation. The 100-character browser and analysis
+  panel are available outside due reviews. Browsing adds no review credit.
+
+## Persistence and portability
+
+`shared/learner/kanji-study.ts` defines the queue and transitions. `src/kanji/study.ts` checks the stored
+session ID, step and response before committing the cursor (`kv/kanji-study`), shared cards
+(`kv/kanji-cards`) and any kanji review event together. A reload retains hints, selected answers and reveal
+state. Storage fallback is temporary. **Words → Export** includes optional `kanji` data in format 5.
+Import merges valid cards by most recent review and restores a cursor on a fresh device only after checking
+it against local examples. Previous files remain usable. There is no background sync.
 
 ## Scope and ordering
 
@@ -41,8 +69,10 @@ From `pwa/`, run:
 ```sh
 npm run check-kanji-course
 npm run check-kanji-course -- 経市𠮟
-npm test -- test/unit/kanji-course.test.ts
+npm test -- kanji-course kanji-study
 npm run type-check
+npm run build
+npx playwright test kanji-study.spec.ts --project=chromium --project=webkit
 ```
 
 The command checks the filename digest and all example pairs, reports possible ambiguities and missing
@@ -57,5 +87,5 @@ After an edit rename the pilot using the first 12 hex characters of its SHA-256,
 KANJIDIC2, KRADFILE and JMdict are © James William Breen and the Electronic Dictionary Research and
 Development Group ([source terms](https://www.edrdg.org/edrdg/licence.html)). The pilot data, including
 the original glosses, is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-Code remains MIT. When adding the study UI, show credits and licence links on each data display and in
-Settings → Data sources, using the course and reference metadata.
+Code remains MIT. Keep attribution and licence links on the study screen, in the browser and in
+Settings → Data sources.

@@ -238,6 +238,9 @@ export function SettingsScreen({ onSignedOut }: { onSignedOut: () => void }) {
           <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project" target="_blank" rel="noreferrer">JMdict</a>
           {" · "}{format(labels.dataVersion, { version: frequencyDataVersion })}
         </p>
+        <p className="row-hint">{labels.courseSources}{" "}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>
+        </p>
         <p className="row-hint">{labels.dataSourcesAi}</p>
       </div>
 

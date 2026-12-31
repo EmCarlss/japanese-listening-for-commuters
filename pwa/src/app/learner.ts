@@ -16,6 +16,8 @@ import { validChallenge } from "../../shared/learner/challenge.ts";
 import { getPrefs, setPrefs, validNewsPrefs } from "./prefs.ts";
 import type { Lesson, Sentence, Word } from "../../shared/lesson/model.ts";
 import { api } from "./api.ts";
+import { importStudy, readStudy } from "../kanji/study.ts";
+import { loadKanjiCourse } from "../kanji/course.ts";
 import { all, evidenceFor, get, getMany, putAll, removeAll, type StoredExample, update, updateMany } from "./db.ts";
 import { estimate, type Estimator } from "../learner/estimator.ts";
 
@@ -214,7 +216,9 @@ export async function exportFile(now = new Date()) {
   ]);
   const positions = await getMany("kv", lessons.map(lesson => `position:${lesson.id}`));
   const byLesson = Object.fromEntries([...positions].map(([key, value]) => [key.slice("position:".length), value as LessonPosition]));
+  const kanji = await readStudy();
   const data = exportLearner(lexemes, evidence, now, {
+    ...(kanji.state.session || kanji.state.limit !== 5 || Object.keys(kanji.cards).length ? { kanji } : {}),
     exposures, examples, level: validLevelState(level), lessons, positions: byLesson, newsEntries, newsPrefs: getPrefs().news,
     proposals, storyHistory: validHistory(storyHistory), challenge: validChallenge(challenge),
   });
@@ -231,6 +235,14 @@ export async function importFile(text: string) {
   }
   const result = parseLearnerExport(parsed);
   if (!result.ok) return result;
+  let kanjiCount: number | undefined;
+  if (result.kanji) {
+    try {
+      kanjiCount = await importStudy(await loadKanjiCourse(), result.kanji);
+    } catch {
+      return { ok: false as const, reason: "Could not restore the kanji course. Please retry." };
+    }
+  }
   const merged = await Promise.all(result.lexemes.map(async lexeme => {
     const existing = await get("lexemes", lexeme.id);
     return existing ? mergeLexemes(existing, lexeme) : lexeme;
@@ -272,7 +284,7 @@ export async function importFile(text: string) {
   // News preferences apply only to a device where none were set, so an import never overrides choices made here.
   if (result.newsPrefs !== undefined && JSON.stringify(getPrefs().news) === JSON.stringify(defaultNewsPrefs)) setPrefs({ news: validNewsPrefs(result.newsPrefs) });
   notify();
-  return { ok: true as const, count: result.lexemes.length, events: result.evidence.length, lessons: result.lessons.filter(lesson => !localLessons.has(lesson.id)).length, from: result.from };
+  return { ok: true as const, count: result.lexemes.length, ...(kanjiCount !== undefined ? { kanjiCount } : {}), events: result.evidence.length, lessons: result.lessons.filter(lesson => !localLessons.has(lesson.id)).length, from: result.from };
 }
 
 /** How many words have senses that a semantic assessment could sort, and the request it would send. */
